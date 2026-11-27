@@ -281,6 +281,8 @@
   "vanilla.banner.title": "Modloader körs i vanilla-läge",
   "vanilla.banner.select": "Moddar och Modloaders funktioner i spelet är avstängda under den här spelsessionen. I vyn {target} väljer du ”{mode}” uppe till vänster och startar om spelet för att spela med moddar igen.",
   "vanilla.banner.restart": "Moddar och Modloaders funktioner i spelet är avstängda under den här spelsessionen. ”{mode}” är redan valt. Starta om spelet för att spela med moddar igen.",
+  "vanilla.banner.pendingTitle": "Vanilla-spel är valt",
+  "vanilla.banner.pending": "Starta om spelet eller servern för att aktivera vanilla-läget. Moddar och Modloaders funktioner i spelet stängs då av. För att spela med moddar igen väljer du ”{mode}” uppe till vänster och startar om en gång till.",
   "vanilla.serverWarning.title": "Aktivera serverns vanilla-läge?",
   "vanilla.serverWarning.prompt": "Är du säker på att du vill starta servern i vanilla-läge?",
   "vanilla.serverWarning.impact": "Efter nästa serveromstart kan du inte längre komma åt servern via ShroudForges fjärrhantering.",

@@ -281,6 +281,8 @@
   "vanilla.banner.title": "De Modloader draait in de vanilla-modus",
   "vanilla.banner.select": "Mods en spelfuncties van de Modloader zijn in deze sessie uitgeschakeld. Kies linksboven in de weergave {target} voor ‘{mode}’ en start het spel opnieuw om weer met mods te spelen.",
   "vanilla.banner.restart": "Mods en spelfuncties van de Modloader zijn in deze sessie uitgeschakeld. ‘{mode}’ is al geselecteerd. Start het spel opnieuw om weer met mods te spelen.",
+  "vanilla.banner.pendingTitle": "Vanilla-game is geselecteerd",
+  "vanilla.banner.pending": "Start het spel of de server opnieuw om de vanilla-modus te activeren. Mods en spelfuncties van de Modloader worden dan uitgeschakeld. Kies linksboven ‘{mode}’ en start nogmaals opnieuw om weer met mods te spelen.",
   "vanilla.serverWarning.title": "Vanilla-modus voor server inschakelen?",
   "vanilla.serverWarning.prompt": "Weet je zeker dat je de server in vanilla-modus wilt starten?",
   "vanilla.serverWarning.impact": "Na de volgende serverherstart heb je geen toegang meer tot de server via het externe beheer van ShroudForge.",

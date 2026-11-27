@@ -281,6 +281,8 @@
   "vanilla.banner.title": "Modloader 正在原版模式下运行",
   "vanilla.banner.select": "本次游戏会话已停用模组和 Modloader 的游戏内功能。请在左上角的{target}视图中选择“{mode}”，然后重启游戏，即可重新使用模组。",
   "vanilla.banner.restart": "本次游戏会话已停用模组和 Modloader 的游戏内功能。“{mode}”已选中，请重启游戏以重新使用模组。",
+  "vanilla.banner.pendingTitle": "已选择原版游戏",
+  "vanilla.banner.pending": "请重启游戏或服务器以启用原版模式。届时模组和 Modloader 的游戏内功能将停用。若要重新使用模组，请在左上角选择“{mode}”并再次重启。",
   "vanilla.serverWarning.title": "启用服务器原版模式？",
   "vanilla.serverWarning.prompt": "确定要以原版模式启动服务器吗？",
   "vanilla.serverWarning.impact": "服务器下次重启后，你将无法再通过 ShroudForge 远程管理访问该服务器。",

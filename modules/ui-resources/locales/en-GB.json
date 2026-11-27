@@ -281,6 +281,8 @@
   "vanilla.banner.title": "The Modloader is running in Vanilla mode",
   "vanilla.banner.select": "Mods and in-game Modloader features are disabled in this session. In the {target} view, select “{mode}” at the top left and restart the game to play with mods again.",
   "vanilla.banner.restart": "Mods and in-game Modloader features are disabled in this session. “{mode}” is already selected. Restart the game to play with mods again.",
+  "vanilla.banner.pendingTitle": "Vanilla Game is selected",
+  "vanilla.banner.pending": "Restart the game or server to activate Vanilla mode. Mods and in-game Modloader features will then be disabled. To play with mods again, select “{mode}” at the top left and restart once more.",
   "vanilla.serverWarning.title": "Enable server vanilla mode?",
   "vanilla.serverWarning.prompt": "Are you sure you want to start the server in vanilla mode?",
   "vanilla.serverWarning.impact": "After the next server restart, you will no longer have access to the server through ShroudForge remote management.",

@@ -239,9 +239,9 @@ export function App() {
   const vanillaRequested = data.settings.modulePreferences?.modloaderUi?.[vanillaKey] === true
   const gameModeDisabled = remoteTarget === 'server' && data.installationTarget !== 'server' &&
     (!serverAdminAuthenticated || data.vanillaSession === true)
-  const localVanillaRequested = data.settings.modulePreferences?.modloaderUi?.[
-    data.installationTarget === 'server' ? 'vanillaServer' : 'vanillaClient'
-  ] === true
+  const localTarget = data.installationTarget === 'server' ? 'server' : 'client'
+  const vanillaSessionActive = data.vanillaSession === true
+  const showVanillaBanner = vanillaRequested || vanillaSessionActive
   const selectGameMode = (nextVanilla: boolean) => {
     if (nextVanilla === vanillaRequested || gameModeDisabled) return
     if (remoteTarget === 'server' && nextVanilla) {
@@ -678,17 +678,19 @@ export function App() {
             </NavGroup>}
           </aside>
           <section className="content">
-            {data.vanillaSession === true && (
+            {showVanillaBanner && (
               <FeatureBanner
                 variant="warning"
                 brand="ShroudForge"
-                title={t('vanilla.banner.title')}
+                title={t(vanillaSessionActive ? 'vanilla.banner.title' : 'vanilla.banner.pendingTitle')}
                 titleId="vanilla-mode-banner-title"
-                description={t(localVanillaRequested
-                  ? 'vanilla.banner.select'
-                  : 'vanilla.banner.restart', {
+                description={t(!vanillaSessionActive
+                  ? 'vanilla.banner.pending'
+                  : vanillaRequested || remoteTarget !== localTarget
+                    ? 'vanilla.banner.select'
+                    : 'vanilla.banner.restart', {
                   mode: t('vanilla.enable'),
-                  target: t(data.installationTarget === 'server'
+                  target: t(localTarget === 'server'
                     ? 'settings.modules.serverTargetVisibility.serverTarget'
                     : 'settings.modules.serverTargetVisibility.clientTarget'),
                 })}

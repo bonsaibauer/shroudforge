@@ -281,6 +281,8 @@
   "vanilla.banner.title": "Der Modloader läuft im Vanilla-Modus",
   "vanilla.banner.select": "Mods und Spielfunktionen des Modloaders sind in dieser Sitzung deaktiviert. Wähle in der {target}-Ansicht links oben „{mode}“ und starte das Spiel neu, um wieder mit Mods zu spielen.",
   "vanilla.banner.restart": "Mods und Spielfunktionen des Modloaders sind in dieser Sitzung deaktiviert. „{mode}“ ist bereits ausgewählt. Starte das Spiel neu, um wieder mit Mods zu spielen.",
+  "vanilla.banner.pendingTitle": "Vanilla-Spiel ist ausgewählt",
+  "vanilla.banner.pending": "Starte das Spiel oder den Server neu, um den Vanilla-Modus zu aktivieren. Danach sind Mods und Spielfunktionen des Modloaders deaktiviert. Um wieder mit Mods zu spielen, wähle links oben „{mode}“ und starte erneut.",
   "vanilla.serverWarning.title": "Server-Vanilla aktivieren?",
   "vanilla.serverWarning.prompt": "Möchtest du den Server wirklich im Vanilla-Modus starten?",
   "vanilla.serverWarning.impact": "Nach dem nächsten Serverneustart hast du keinen Zugriff mehr auf die ShroudForge-Fernverwaltung des Servers.",
