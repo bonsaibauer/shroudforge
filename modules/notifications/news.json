@@ -74,10 +74,13 @@
       "message": "ShroudForge grew from work already happening in the Enshrouded modding community. Brabb3l's EML and kfc-parser opened important doors, and Shroudtopia showed how runtime mods could be loaded, unloaded, and configured while the game was running. I am grateful to everyone who shared tools, examples, discoveries, and time. ShroudForge brings mod management, asset preparation, and runtime features together, with the goal of keeping documented EML mods usable too. If you are new here, the guide will help you find your way around and get started.",
       "level": "info",
       "links": [
-        { "labelKey": "news.link.guide", "url": "https://bonsaibauer.github.io/shroudforge/{locale}/#play" },
-        { "labelKey": "news.link.eml", "url": "https://brabb3l.github.io/kfc-parser/eml/index.html" },
-        { "labelKey": "news.link.kfc", "url": "https://github.com/Brabb3l/kfc-parser" },
-        { "labelKey": "news.link.shroudtopia", "url": "https://github.com/s0t7x/shroudtopia" }
+        { "labelKey": "news.link.quickstartShroudforge", "url": "https://wiki.shroudforge.net/index.php/Quickstart:_Shroudforge" },
+        { "labelKey": "news.link.quickstartMultiplayer", "url": "https://wiki.shroudforge.net/index.php/Quickstart:_Multiplayer" },
+        { "labelKey": "news.link.installMod", "url": "https://wiki.shroudforge.net/index.php/Quickstart:_Install_a_Mod" },
+        { "labelKey": "news.link.tools", "url": "https://shroudforge.net/tools/modding/mod-settings/" }
+      ],
+      "actions": [
+        { "id": "open-wiki-tab", "kind": "open-wiki" }
       ]
     },
     {

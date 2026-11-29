@@ -524,3 +524,40 @@ body.reduced-motion .modded-dragon-flight{display:none}
   .updater-uninstall-data-choices { grid-template-columns: 1fr; }
   .updater-uninstall-data-choices .updater-uninstall-option { min-height: 36px; }
 }
+
+.notice footer { flex-wrap: wrap; gap: 8px; }
+.notice footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid rgba(83,173,215,.24);
+  border-radius: 7px;
+  color: var(--sf-blue);
+  background: rgba(83,173,215,.06);
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+.notice footer button .icon { width: 14px; height: 14px; }
+.notice footer button:hover {
+  border-color: rgba(83,173,215,.48);
+  color: var(--sf-text-strong);
+  background: rgba(83,173,215,.12);
+}
+.notice footer button:focus-visible { outline: 2px solid var(--sf-blue); outline-offset: 2px; }
+.notice footer button.notice-mark-read {
+  border-color: rgba(91,203,146,.3);
+  color: var(--sf-green);
+  background: rgba(91,203,146,.07);
+}
+.notice footer button.notice-mark-read:hover {
+  border-color: rgba(91,203,146,.5);
+  color: var(--sf-text-strong);
+  background: rgba(91,203,146,.14);
+}
