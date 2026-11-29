@@ -4,6 +4,7 @@ import { useI18n } from '../../ui-resources/i18n'
 import { Icon } from '../../ui-resources/show-icon'
 import { EnvironmentBadge } from '../../ui-resources/show-environment-badge'
 import { Loading } from '../../ui-resources/show-empty-state'
+import { CategoryBadge, uniqueCategories } from './show-category-badge'
 import { CatalogIcon } from './show-catalog-icon'
 import { DiscoverFilter } from './show-discover-filter'
 import { LoaderBadge } from './show-loader-badge'
@@ -37,6 +38,7 @@ type Props = {
   onInstall: (versionId?: string) => void
   onOpenProject: (projectId: string) => void
   onOpenLink: (url: string) => void
+  onCategory?: (category: string) => void
 }
 
 function safeUrl(value: string | undefined): string | undefined {
@@ -134,6 +136,7 @@ export function CatalogProjectPage({
   onInstall,
   onOpenProject,
   onOpenLink,
+  onCategory,
 }: Props) {
   const { t, locale } = useI18n()
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
@@ -268,7 +271,9 @@ export function CatalogProjectPage({
                 {project.author && <span>{project.author}</span>}
               </div>
               <div className="discover-badges">
-                {project.categories.map((category) => <span className="discover-badge" key={category}>{category}</span>)}
+                {uniqueCategories(project.categories).map((category) => (
+                  <CategoryBadge value={category} key={category} onSelect={onCategory} />
+                ))}
               </div>
             </div>
             <div className="discover-project-actions">

@@ -602,6 +602,42 @@
   white-space: nowrap;
 }
 
+.discover-badge.category {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.discover-badge.category > .icon {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  color: var(--sf-muted);
+}
+
+.discover-badge.category > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.discover-badge.discover-category-filter {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.discover-badge.discover-category-filter:hover,
+.discover-badge.discover-category-filter:focus-visible {
+  border-color: var(--sf-gold-bright);
+  color: var(--sf-gold-bright);
+}
+
+.discover-badge.discover-category-filter:hover > .icon,
+.discover-badge.discover-category-filter:focus-visible > .icon {
+  color: currentColor;
+}
+
 .discover-version-filter-tag {
   font-family: inherit;
   cursor: pointer;

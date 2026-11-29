@@ -1,4 +1,4 @@
-use super::{api_cache, ModUpdateCheckLock};
+use super::{ModUpdateCheckLock, api_cache};
 use crate::{
     catalog_item::{CatalogItem, CatalogSearchResult},
     mod_package::ResolveContentPlan,
@@ -7,7 +7,7 @@ use crate::{
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -879,7 +879,7 @@ pub fn fetch_catalog(
         .build()
         .map_err(|error| error.to_string())?;
     let search_key = api_cache::key(
-        "search-v2",
+        "search-v3",
         &provider.base_url,
         &serde_json::json!({
             "query": query,
@@ -1025,11 +1025,7 @@ pub fn fetch_catalog(
             ),
             latest_version_id: version_id,
             loaders,
-            categories: string_values(
-                value
-                    .get("display_categories")
-                    .or_else(|| value.get("categories")),
-            ),
+            categories: catalog_categories(value),
             game_versions,
             gallery: string_values(value.get("gallery")),
             installed_mod_id: (project_type == "mod")
@@ -1248,6 +1244,21 @@ fn string_values(value: Option<&serde_json::Value>) -> Vec<String> {
         .collect()
 }
 
+fn catalog_categories(project: &serde_json::Value) -> Vec<String> {
+    let categories = string_values(project.get("categories"));
+    let categories = if categories.is_empty() {
+        string_values(project.get("display_categories"))
+    } else {
+        categories
+    };
+    let mut seen = HashSet::new();
+    categories
+        .into_iter()
+        .map(|category| category.trim().to_owned())
+        .filter(|category| !category.is_empty() && seen.insert(category.to_ascii_lowercase()))
+        .collect()
+}
+
 fn fetch_catalog_api_options(
     client: &reqwest::blocking::Client,
     provider: &CatalogProviderConfig,
@@ -1427,7 +1438,7 @@ pub fn fetch_catalog_project(
         return Err("invalid ShroudEdit project ID".into());
     }
     let base = provider.base_url.trim_end_matches('/');
-    let detail_key = api_cache::key("project-detail", base, &serde_json::json!(project_id));
+    let detail_key = api_cache::key("project-detail-v2", base, &serde_json::json!(project_id));
     if let Some(mut cached) =
         api_cache::read::<serde_json::Value>(root, &detail_key, CATALOG_DETAIL_CACHE_SECONDS)
     {
@@ -1596,11 +1607,7 @@ pub fn fetch_catalog_project(
         "iconUrl": catalog_icon_url(&project),
         "links": links,
         "loaders": string_values(project.get("loaders")),
-        "categories": string_values(
-            project
-                .get("display_categories")
-                .or_else(|| project.get("categories")),
-        ),
+        "categories": catalog_categories(&project),
         "gameVersions": game_versions,
         "gallery": gallery,
         "versionsCount": advertised_versions,

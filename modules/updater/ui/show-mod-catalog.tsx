@@ -19,6 +19,7 @@ import { CatalogProjectPage, type ProjectVersionFilters } from './show-catalog-p
 import { CatalogIcon } from './show-catalog-icon'
 import { DiscoverFilter } from './show-discover-filter'
 import { LoaderBadge } from './show-loader-badge'
+import { CategoryBadge, uniqueCategories } from './show-category-badge'
 import type { ModInfo } from '../../modloader/ui/mod-types'
 import type { Snapshot } from '../../modloader/ui/ui-snapshot'
 import './discover.css'
@@ -313,6 +314,19 @@ export function Discover({
       searchTimer.current = undefined
       onCommand('search-catalog', { ...nextFilters, page: nextPage })
     }, CATALOG_SEARCH_DEBOUNCE_MS)
+  }
+
+  const searchByCategory = (projectType: SearchFilters['projectType'], category: string) => {
+    searchCatalog({
+      query: '',
+      projectType,
+      loader: [],
+      category: [category],
+      gameVersion: [],
+      environment: [],
+      sort: 'relevance',
+      limit: 20,
+    }, 1)
   }
 
   const openProjectById = (projectId: string) => {
@@ -687,7 +701,7 @@ export function Discover({
             value={filters.category}
             options={[
               { value: '', label: t('wiki.allCategories') },
-              ...strings(catalog.categories).map((category) => ({ value: category, label: category })),
+              ...uniqueCategories(catalog.categories).map((category) => ({ value: category, label: category })),
             ]}
             disabled={!actionsEnabled}
             onChange={(category) => searchCatalog({ ...filters, category }, 1)}
@@ -774,6 +788,9 @@ export function Discover({
           onInstall={installSelectedVersion}
           onOpenProject={openProjectById}
           onOpenLink={(url) => onCommand('open-url', { url })}
+          onCategory={actionsEnabled
+            ? (category) => searchByCategory(filters.projectType, category)
+            : undefined}
         />
       )}
       {!selectedProjectId && (catalog.state === 'loading' ? (
@@ -824,8 +841,14 @@ export function Discover({
                     <p className="discover-row-summary">{item.summary}</p>
                     <div className="discover-badges">
                       <EnvironmentBadge environment={item.environment} catalog />
-                      {strings(item.categories).map((category) => (
-                        <span className="discover-badge" key={category}>{category}</span>
+                      {uniqueCategories(item.categories).map((category) => (
+                        <CategoryBadge
+                          value={category}
+                          key={category}
+                          onSelect={actionsEnabled
+                            ? (value) => searchByCategory(item.projectType, value)
+                            : undefined}
+                        />
                       ))}
                       {strings(item.loaders).map((loader) => (
                         <LoaderBadge value={loader} key={loader} />

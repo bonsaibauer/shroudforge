@@ -1,5 +1,6 @@
 import { Icon } from '../../ui-resources/show-icon'
 import { loaderDisplayLabel, loaderIconName } from './show-loader-badge'
+import { categoryDisplayLabel, categoryIconName } from './show-category-badge'
 
 type DiscoverFilterBase = {
   name: string
@@ -23,35 +24,6 @@ type MultipleDiscoverFilter = DiscoverFilterBase & {
   onChange: (value: string[]) => void
 }
 
-const CATEGORY_ICON_VALUES = new Set([
-  'adventure',
-  'castle',
-  'cursed',
-  'decoration',
-  'economy',
-  'equipment',
-  'food',
-  'game-mechanics',
-  'home',
-  'library',
-  'magic',
-  'management',
-  'minigame',
-  'mobs',
-  'optimization',
-  'social',
-  'sparkworks',
-  'storage',
-  'technology',
-  'transportation',
-  'utility',
-  'worldgen',
-])
-
-const CATEGORY_DISPLAY_LABELS: Record<string, string> = {
-  worldgen: 'World Generation',
-}
-
 export function DiscoverFilter(props: SingleDiscoverFilter | MultipleDiscoverFilter) {
   const {
     name,
@@ -64,15 +36,13 @@ export function DiscoverFilter(props: SingleDiscoverFilter | MultipleDiscoverFil
   const optionLabel = (option?: { value: string; label: string }) => {
     if (!option) return ''
     if (!option.value) return option.label
-
     const titleCase = (value: string) => value
       .split(/[-_]+/)
       .map((part) => part ? `${part[0].toUpperCase()}${part.slice(1)}` : part)
       .join(' ')
 
     if (className === 'category') {
-      const normalized = option.value.trim().toLowerCase()
-      return CATEGORY_DISPLAY_LABELS[normalized] || titleCase(option.value)
+      return categoryDisplayLabel(option.value)
     }
     if (className === 'loader') {
       return loaderIconName(option.value) ? loaderDisplayLabel(option.value) : titleCase(option.label)
@@ -83,8 +53,8 @@ export function DiscoverFilter(props: SingleDiscoverFilter | MultipleDiscoverFil
   const optionIcon = (value: string) => {
     const normalized = value.trim().toLowerCase()
     let iconName: string | undefined
-    if (className === 'category' && CATEGORY_ICON_VALUES.has(normalized)) {
-      iconName = `category-${normalized}`
+    if (className === 'category') {
+      iconName = categoryIconName(value)
     } else if (className === 'loader') {
       iconName = loaderIconName(value)
     } else if (className === 'environment' && (normalized === 'client' || normalized === 'server')) {

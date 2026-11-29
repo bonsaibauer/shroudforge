@@ -192,6 +192,12 @@ export const iconPaths: Record<string, React.ReactNode> = {
   'category-worldgen': (
     <path d="M3.055 11H5a2 2 0 0 1 2 2v1a2 2 0 0 0 2 2 2 2 0 0 1 2 2v2.945M8 3.935V5.5A2.5 2.5 0 0 0 10.5 8h.5a2 2 0 0 1 2 2 2 2 0 1 0 4 0 2 2 0 0 1 2-2h1.064M15 20.488V18a2 2 0 0 1 2-2h3.064M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
   ),
+  tag: (
+    <>
+      <path d="M20.59 13.41 11 3.83V3H4v7h.83l9.58 9.59a2 2 0 0 0 2.83 0l3.35-3.35a2 2 0 0 0 0-2.83Z" />
+      <circle cx="7.5" cy="6.5" r=".5" />
+    </>
+  ),
   client: (
     <>
       <rect x="3" y="4" width="18" height="13" rx="2" />
