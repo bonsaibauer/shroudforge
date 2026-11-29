@@ -23,6 +23,7 @@ export function SettingsPage({
   openWikiCategory,
   notifyCommandResult,
   themes,
+  serverAdminAuthenticated,
   initialTab = 'general',
 }: {
   data: Snapshot
@@ -32,6 +33,7 @@ export function SettingsPage({
   openWikiCategory(category: string): void
   notifyCommandResult(result: CommandResult): void
   themes: ReactNode
+  serverAdminAuthenticated: boolean
   initialTab?: 'general' | 'themes'
 }) {
   const { t, locale, locales, setLocale } = useI18n()
@@ -386,6 +388,7 @@ export function SettingsPage({
           settings={settings}
           setSettings={setSettings}
           notifyCommandResult={notifyCommandResult}
+          serverAdminAuthenticated={serverAdminAuthenticated}
         />
       )}
       {tab === 'themes' && themes}

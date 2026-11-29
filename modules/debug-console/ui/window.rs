@@ -115,6 +115,7 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let log_path = shroudforge_loader_config::paths::current_log(&arguments.root);
     let mut user_enabled = preferences["enabled"] != false;
     let mut next_alert_scan = Instant::now();
+    let mut next_telemetry_flush = Instant::now();
     let mut next_activation_poll = Instant::now();
     let mut next_visibility_poll = Instant::now();
     let mut next_refresh = Instant::now();
@@ -132,6 +133,10 @@ pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
         match event {
             Event::NewEvents(StartCause::ResumeTimeReached { .. })
             | Event::NewEvents(StartCause::Init) => {
+                if Instant::now() >= next_telemetry_flush {
+                    shroudforge_logging::flush_pending_telemetry(&arguments.root);
+                    next_telemetry_flush = Instant::now() + Duration::from_secs(1);
+                }
                 if pending_window_geometry_save
                     .is_some_and(|deadline| Instant::now() >= deadline)
                 {

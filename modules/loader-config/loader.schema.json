@@ -951,6 +951,26 @@
           },
           "additionalProperties": false
         },
+        "sentry": {
+          "type": "object",
+          "required": ["enabled", "consentVersion", "categories"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "consentVersion": { "type": "integer", "enum": [0, 1] },
+            "categories": {
+              "type": "object",
+              "required": ["applicationErrors", "modStartupErrors", "updateFailures", "selectedWarnings"],
+              "properties": {
+                "applicationErrors": { "type": "boolean" },
+                "modStartupErrors": { "type": "boolean" },
+                "updateFailures": { "type": "boolean" },
+                "selectedWarnings": { "type": "boolean" }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
         "gameProfileDiscovery": {
           "type": "object",
           "properties": {

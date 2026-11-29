@@ -14,20 +14,24 @@ pub(crate) fn apply_loader_setting(
     module: Option<String>,
     key: String,
     setting: serde_json::Value,
+    target: Option<String>,
     request_id: String,
     arguments: &Arguments,
     webview: &wry::WebView,
     remote_proxy: EventLoopProxy<UiEvent>,
     next_refresh: &mut Instant,
 ) {
-    let selected_server = shroudforge_loader_config::config::read_loader(&arguments.root)
+    let selected_server = target
+        .as_deref()
+        .map(|target| target == "server")
+        .or_else(|| shroudforge_loader_config::config::read_loader(&arguments.root)
         .ok()
         .and_then(|config| {
             config
                 .pointer("/modules/modloaderUi/remoteTarget")
                 .and_then(serde_json::Value::as_str)
                 .map(|target| target == "server")
-        })
+        }))
         .unwrap_or(false);
     let local_setting = (module.as_deref() == Some("modloaderUi") && key == "remoteTarget")
         || (module.as_deref() == Some("themes") && key == "christmas");

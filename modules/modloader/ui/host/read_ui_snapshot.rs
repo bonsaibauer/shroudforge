@@ -70,6 +70,18 @@ pub(crate) fn read_ui_snapshot(
         root,
         &central["modules"]["runtimeDiagnostics"],
     );
+    let sentry_remote = shroudforge_loader_config::config::read_loader_file(
+        root,
+        &shroudforge_loader_config::paths::remote_server_config(root),
+    )
+    .ok()
+    .and_then(|config| config.pointer("/modules/sentry").cloned())
+    .unwrap_or_else(|| {
+        shroudforge_loader_config::config::read_loader_defaults()
+            .ok()
+            .and_then(|defaults| defaults.pointer("/modules/sentry").cloned())
+            .unwrap_or_else(|| serde_json::json!({}))
+    });
     let remote_target = if server {
         "server"
     } else {
@@ -136,6 +148,8 @@ pub(crate) fn read_ui_snapshot(
         vanilla_session: (!desktop).then_some(vanilla_session),
         installation_target: if server { "server" } else { "client" },
         diagnostics,
+        sentry_local: central["modules"]["sentry"].clone(),
+        sentry_remote,
         dll_candidates: shroudforge_package::dll_manager::discover_dll_candidates(root),
         dll_chain_entries: shroudforge_package::dll_manager::chain_load_entries(root),
         windows: shroudforge_loader_config::config::window_state(root),

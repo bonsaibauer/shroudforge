@@ -34,6 +34,7 @@ import { DEFAULT_WIKI_CATEGORY } from '../../wiki/mediawiki-api'
 import { createRoot } from 'react-dom/client'
 import flyingDragon from '../../../assets/flying_dragon.svg'
 import { ThemeEffects } from './themes/theme-effects'
+import { SentryConsentDialog } from './show-sentry-settings'
 import { isAnimatedTheme, themeForTarget } from './themes/theme-types'
 import type { AnimatedThemeId, ThemeId } from './themes/theme-types'
 import type { UpdaterCommand } from '../../updater/ui/update-types'
@@ -334,6 +335,42 @@ export function App() {
   const gameModeDisabled = remoteTarget === 'server' && data.installationTarget !== 'server' &&
     (!serverAdminAuthenticated || data.vanillaSession === true)
   const localTarget = data.installationTarget === 'server' ? 'server' : 'client'
+  const localSentryConsentPending = data.version !== '' && data.sentryLocal.consentVersion < 1
+  const remoteSentryConsentPending = data.version !== '' &&
+    data.installationTarget === 'client' &&
+    remoteTarget === 'server' &&
+    serverAdminAuthenticated &&
+    data.remoteServerState === 'connected' &&
+    data.sentryRemote.consentVersion < 1
+  const sentryConsentScope = localSentryConsentPending
+    ? 'local'
+    : remoteSentryConsentPending
+      ? 'remote'
+      : null
+  const sentryConsentValue = sentryConsentScope === 'remote'
+    ? data.sentryRemote
+    : data.sentryLocal
+  const sentryConsentTarget = sentryConsentScope === 'remote'
+    ? 'server'
+    : localTarget
+  const saveSentryConsent = (
+    value: import('../../loader-config/ui/loader-settings').SentrySettings,
+    target: 'local' | 'server',
+  ) => postRequest('save-setting', {
+    scope: 'module',
+    module: 'sentry',
+    key: 'settings',
+    target,
+    value,
+  })
+  const finishSentryConsent = (
+    value: import('../../loader-config/ui/loader-settings').SentrySettings,
+  ) => {
+    if (sentryConsentScope === 'remote')
+      setData((current) => ({ ...current, sentryRemote: value }))
+    else
+      setData((current) => ({ ...current, sentryLocal: value }))
+  }
   const vanillaSessionActive = data.vanillaSession === true
   const showVanillaBanner = vanillaRequested || vanillaSessionActive
   const selectGameMode = (nextVanilla: boolean) => {
@@ -941,6 +978,15 @@ export function App() {
           </section>
         </div>
       </PageZoomProvider>
+      {sentryConsentScope && (
+        <SentryConsentDialog
+          value={sentryConsentValue}
+          target={sentryConsentTarget}
+          saveTarget={sentryConsentScope === 'remote' ? 'server' : 'local'}
+          onSave={saveSentryConsent}
+          onSaved={finishSentryConsent}
+        />
+      )}
       {confirmServerVanilla && (
         <div className="overlay server-admin-overlay" role="presentation">
           <section className="modal server-admin-modal" role="alertdialog" aria-modal="true"

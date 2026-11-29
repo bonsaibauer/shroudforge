@@ -370,6 +370,16 @@
       "jobId": "runtime.overview",
       "requestId": 0
     },
+    "sentry": {
+      "enabled": false,
+      "consentVersion": 0,
+      "categories": {
+        "applicationErrors": true,
+        "modStartupErrors": true,
+        "updateFailures": true,
+        "selectedWarnings": true
+      }
+    },
     "gameProfileDiscovery": {
       "enabled": true
     },

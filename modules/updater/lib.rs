@@ -75,6 +75,7 @@ pub mod update_check;
 
 pub mod catalog_item;
 pub mod provider_config;
+mod telemetry;
 
 mod recycle_bin;
 
@@ -120,6 +121,7 @@ pub fn run_request(
     root: &std::path::Path,
     request: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    let _ = shroudforge_logging::initialize(root, false);
     if !root.is_dir() {
         return Err("updater request root is not a directory".into());
     }
@@ -128,6 +130,13 @@ pub fn run_request(
         || request["command"] == "run-post-install-maintenance")
         && let Err(error) = maintenance_jobs::run_after_install(root)
     {
+        crate::telemetry::report_update_failure(
+            root,
+            "updater-maintenance",
+            "updater_migration_failed",
+            "post-install-maintenance",
+            &error,
+        );
         let _ = shroudforge_logging::append(
             root,
             'E',
@@ -579,6 +588,9 @@ pub fn run_request(
         }
         _ => Err(format!("unsupported updater request: {command}")),
     })();
+    if let Err(error) = &result {
+        crate::telemetry::report_request_failure(root, command, request, error);
+    }
     if command != "check-mod-updates" || result.is_err() {
         match &result {
             Ok(_) => {

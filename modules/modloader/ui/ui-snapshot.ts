@@ -6,6 +6,7 @@ import type {
   BackupManagement,
 } from '../../updater/ui/update-types'
 import type { Settings } from '../../loader-config/ui/loader-settings'
+import type { SentrySettings } from '../../loader-config/ui/loader-settings'
 import { DEFAULT_UI_TARGET_SETTINGS } from '../../loader-config/ui/module-visibility'
 import type { ModInfo } from './mod-types'
 import type { DiagnosticStatus } from '../../runtime-diagnostics/ui/diagnostic-status'
@@ -25,6 +26,8 @@ export type Snapshot = {
   uiVanilla?: boolean
   installationTarget?: 'client' | 'server'
   diagnostics?: DiagnosticStatus
+  sentryLocal: SentrySettings
+  sentryRemote: SentrySettings
   dllCandidates: DllCandidate[]
   dllChainEntries: DllLoadEntry[]
   windows?: Record<
@@ -259,6 +262,26 @@ export const empty: Snapshot = {
     transaction: { pending: false },
     rollback: { systemUpdates: 0, modPackages: 0 },
     restore: { status: 'idle' },
+  },
+  sentryLocal: {
+    enabled: false,
+    consentVersion: 0,
+    categories: {
+      applicationErrors: true,
+      modStartupErrors: true,
+      updateFailures: true,
+      selectedWarnings: true,
+    },
+  },
+  sentryRemote: {
+    enabled: false,
+    consentVersion: 0,
+    categories: {
+      applicationErrors: true,
+      modStartupErrors: true,
+      updateFailures: true,
+      selectedWarnings: true,
+    },
   },
   settings: {
     targetUi: DEFAULT_UI_TARGET_SETTINGS,

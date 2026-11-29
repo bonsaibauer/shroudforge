@@ -1,5 +1,6 @@
 mod document;
 pub use document::{Document, Storage};
+mod diagnostics_consent;
 mod calculate_revision;
 mod claim_control_actions;
 pub mod documents;
@@ -46,6 +47,7 @@ pub const UPDATER_CONTROL_ACTIONS: &[&str] = &[
 
 pub mod config {
     pub use crate::calculate_revision::*;
+    pub use crate::diagnostics_consent::*;
     pub use crate::claim_control_actions::*;
     pub use crate::initialize_loader_settings::*;
     pub use crate::lock_installation::*;

@@ -242,6 +242,7 @@ jobs:
     runs-on: windows-latest
     env:
       CARGO_INCREMENTAL: "0"
+      SHROUDFORGE_SENTRY_DSN: ${{ secrets.SHROUDFORGE_SENTRY_DSN }}
     steps:
       - uses: actions/checkout@v7
 

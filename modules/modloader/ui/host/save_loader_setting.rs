@@ -133,6 +133,7 @@ pub(crate) fn save_setting_to(
     }
     let module = module.ok_or("missing module setting target")?;
     let module_setting_valid = match module {
+        "sentry" => key == "settings",
         "modDetection" => matches!(key, "enabled" | "tolerateUnknownManifestFields"),
         "dllManager" => matches!(key, "enabled" | "profiles" | "excludedDllNames"),
         "debugConsole" => {
@@ -187,6 +188,9 @@ pub(crate) fn save_setting_to(
     };
     if !module_setting_valid {
         return Err("unsupported module setting".into());
+    }
+    if module == "sentry" && key == "settings" {
+        return shroudforge_loader_config::config::save_sentry_settings(root, setting, remote_config);
     }
     if module == "schematics"
         && key == "conversionMode"

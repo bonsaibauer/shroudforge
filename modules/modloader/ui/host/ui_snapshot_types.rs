@@ -90,6 +90,8 @@ pub(crate) struct Snapshot {
     pub(crate) vanilla_session: Option<bool>,
     pub(crate) installation_target: &'static str,
     pub(crate) diagnostics: serde_json::Value,
+    pub(crate) sentry_local: serde_json::Value,
+    pub(crate) sentry_remote: serde_json::Value,
     pub(crate) dll_candidates: Vec<shroudforge_package::dll_manager::DllCandidate>,
     pub(crate) dll_chain_entries: Vec<shroudforge_package::dll_manager::CandidateLoadEntry>,
     pub(crate) windows: serde_json::Value,

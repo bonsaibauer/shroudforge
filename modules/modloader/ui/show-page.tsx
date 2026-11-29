@@ -204,6 +204,7 @@ export function Page({
   return (
     <SettingsPage key={id} data={data} settings={settings} setSettings={setSettings} openWikiHelpArticle={openWikiHelpArticle}
       openWikiCategory={openWikiCategory} notifyCommandResult={notifyCommandResult}
+      serverAdminAuthenticated={serverAdminAuthenticated}
       initialTab={id === 'themes' ? 'themes' : 'general'}
       themes={
         <ThemesSettings

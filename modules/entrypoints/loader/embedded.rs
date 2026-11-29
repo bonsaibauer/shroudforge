@@ -243,21 +243,49 @@ fn panic_detail(payload: &(dyn Any + Send)) -> String {
     }
 }
 
-fn prepare_native_dlls_before_game_entry(game: &Path) -> bool {
-    let is_server = std::env::current_exe()
+fn game_process_role() -> &'static str {
+    match std::env::current_exe()
         .ok()
         .and_then(|path| {
             path.file_name()
-                .map(|name| name.to_string_lossy().into_owned())
+                .map(|name| name.to_string_lossy().to_ascii_lowercase())
         })
-        .is_some_and(|name| name.eq_ignore_ascii_case("enshrouded_server.exe"));
+        .as_deref()
+    {
+        Some("enshrouded_server.exe" | "enshrouded_server") => "server",
+        Some("enshrouded.exe" | "enshrouded") => "client",
+        _ => "process",
+    }
+}
+
+fn prepare_native_dlls_before_game_entry(game: &Path) -> bool {
+    let role = game_process_role();
+    let is_server = role == "server";
     match std::panic::catch_unwind(|| shroudforge_api::prepare_native_dlls(game, is_server)) {
         Ok(Ok(())) => true,
         Ok(Err(error)) => {
+            shroudforge_logging::capture_diagnostic_error(
+                game,
+                shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+                role,
+                "native-mod-dll",
+                "native_mod_dll_preparation_failed",
+                "dll-prepare",
+                None,
+            );
             let _ = shroudforge_logging::append(game, 'E', "dll-manager", &error);
             false
         }
         Err(payload) => {
+            shroudforge_logging::capture_diagnostic_error(
+                game,
+                shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+                role,
+                "native-mod-dll",
+                "native_mod_dll_preparation_panicked",
+                "dll-prepare",
+                None,
+            );
             let _ = shroudforge_logging::append(
                 game,
                 'E',
@@ -288,9 +316,19 @@ pub unsafe extern "C" fn shroudforge_prepare_vanilla(game: *const u16) -> bool {
         let root = PathBuf::from(String::from_utf16_lossy(unsafe {
             std::slice::from_raw_parts(game, length)
         }));
+        let _ = shroudforge_logging::initialize(&root, false);
         match pregame::prepare_vanilla(&root) {
             Ok(()) => true,
             Err(error) => {
+                shroudforge_logging::capture_diagnostic_error(
+                    &root,
+                    shroudforge_logging::DiagnosticCategory::ApplicationErrors,
+                    game_process_role(),
+                    "startup-assets",
+                    "vanilla_asset_preparation_failed",
+                    "vanilla-restore",
+                    None,
+                );
                 let _ = shroudforge_logging::append(
                     &root,
                     'E',
@@ -332,6 +370,15 @@ pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
         let migrations_ready = match run_post_install_migrations(&game) {
             Ok(()) => true,
             Err(error) => {
+                shroudforge_logging::capture_diagnostic_error(
+                    &game,
+                    shroudforge_logging::DiagnosticCategory::UpdateFailures,
+                    game_process_role(),
+                    "updater-maintenance",
+                    "updater_migration_failed",
+                    "pre-startup-maintenance",
+                    None,
+                );
                 let _ = shroudforge_logging::append(
                     &game,
                     'E',
@@ -361,9 +408,30 @@ pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
                 true
             }
             Err(error) => {
-                let _ =
-                    shroudforge_logging::append(&game, 'W', "startup-assets", &error.to_string());
-                pregame::recover_failed_startup(&game, &error.to_string())
+                let detail = error.to_string();
+                let _ = shroudforge_logging::append(&game, 'W', "startup-assets", &detail);
+                let recovered = pregame::recover_failed_startup(&game, &detail);
+                if recovered {
+                    shroudforge_logging::capture_diagnostic_warning(
+                        &game,
+                        shroudforge_logging::DiagnosticCategory::SelectedWarnings,
+                        game_process_role(),
+                        "startup-assets",
+                        "startup_asset_failure_recovered",
+                        "recovery",
+                    );
+                } else {
+                    shroudforge_logging::capture_diagnostic_error(
+                        &game,
+                        shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+                        game_process_role(),
+                        "startup-assets",
+                        "startup_asset_preparation_failed",
+                        "asset-prepare",
+                        None,
+                    );
+                }
+                recovered
             }
         };
         assets_ready && prepare_native_dlls_before_game_entry(&game)
@@ -372,22 +440,21 @@ pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
         Err(payload) => {
             if let Some(game) = path(game) {
                 let _ = shroudforge_logging::initialize(&game, false);
-                let _ = shroudforge_logging::append(
+                let detail = format!(
+                    "Rust panic during startup asset preparation: {}",
+                    panic_detail(&*payload)
+                );
+                let _ = shroudforge_logging::capture_diagnostic_error(
                     &game,
-                    'E',
+                    shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+                    game_process_role(),
                     "startup-assets",
-                    &format!(
-                        "Rust panic during startup asset preparation: {}",
-                        panic_detail(&*payload)
-                    ),
+                    "startup_asset_preparation_panicked",
+                    "asset-prepare",
+                    None,
                 );
-                let assets_ready = pregame::recover_failed_startup(
-                    &game,
-                    &format!(
-                        "Rust panic during startup asset preparation: {}",
-                        panic_detail(&*payload)
-                    ),
-                );
+                let _ = shroudforge_logging::append(&game, 'E', "startup-assets", &detail);
+                let assets_ready = pregame::recover_failed_startup(&game, &detail);
                 return assets_ready && prepare_native_dlls_before_game_entry(&game);
             }
             false
@@ -445,6 +512,15 @@ pub unsafe extern "C" fn shroudforge_create(game: *const u16) -> *mut RuntimeHan
         match create_runtime(game.clone()) {
             Ok(handle) => Box::into_raw(Box::new(handle)),
             Err(error) => {
+                shroudforge_logging::capture_diagnostic_error(
+                    &game,
+                    shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+                    game_process_role(),
+                    "mod-runtime",
+                    "mod_runtime_initialization_failed",
+                    "runtime-create",
+                    None,
+                );
                 append_runtime_log(&game, &format!("Runtime initialization failed: {error}"));
                 std::ptr::null_mut()
             }

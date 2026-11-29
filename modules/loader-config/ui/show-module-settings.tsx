@@ -30,6 +30,7 @@ import { UpdatePreferences } from '../../updater/ui/edit-update-preferences'
 import { KeybindInput } from '../../hotkeys/ui/edit-keybind'
 import { refreshWikiSearchCache, WIKI_PAGE_SIZE_OPTIONS } from '../../wiki/mediawiki-api'
 import { WikiActions } from '../../wiki/ui/show-wiki-actions'
+import { SentryModuleSettings } from '../../modloader/ui/show-sentry-settings'
 
 function WindowGeometryControls({
   module,
@@ -200,11 +201,13 @@ export function ModulePreferencesEditor({
   settings,
   setSettings,
   notifyCommandResult,
+  serverAdminAuthenticated,
 }: {
   data: Snapshot
   settings: Settings
   setSettings(v: Settings): void
   notifyCommandResult(result: CommandResult): void
+  serverAdminAuthenticated: boolean
 }) {
   const { t, locale } = useI18n()
   const prefs = settings.modulePreferences || {}
@@ -288,6 +291,7 @@ export function ModulePreferencesEditor({
   const target = serverTargetSelected ? 'server' : 'client'
   const targetUi = resolveUiTargetSettings(settings.targetUi)
   const updaterAvailable = data.release.updaterAvailable === true
+  const sentryRemote = data.mode === 'SERVER' && data.installationTarget === 'client'
   const updatesEnabled = moduleEnabled('updates') && updaterAvailable
   const ranges: Record<string, [number, number]> = {
     intervalMilliseconds: [500, 60000],
@@ -302,6 +306,12 @@ export function ModulePreferencesEditor({
     isTargetUiVisible('modules', module, target, targetUi)
   return (
     <>
+      <SentryModuleSettings
+        value={sentryRemote ? data.sentryRemote : data.sentryLocal}
+        remote={sentryRemote}
+        authenticated={serverAdminAuthenticated}
+        target={sentryRemote ? 'server' : 'local'}
+      />
       {visibleInTarget('updates') && <UpdatePreferences
         system={system}
         automatic={automatic}

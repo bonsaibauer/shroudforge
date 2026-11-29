@@ -268,7 +268,19 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
                     return crate::finish_cancelled_queue::finish_cancelled_queue(root, &token);
                 }
                 Err(error) => {
+                    let phase = match item["kind"].as_str() {
+                        Some("maintenance") => "migration",
+                        Some("schematic") => "download-install",
+                        Some("installer") if item["operation"] == "uninstall" => "uninstall",
+                        Some("mod" | "modpack") if prepared.contains_key(id) => "install",
+                        Some("mod" | "modpack") => "download-prepare",
+                        Some("system" | "installer") if prepared.contains_key(id) => "replace",
+                        Some("system" | "installer") => "download-stage",
+                        _ if prepared.contains_key(id) => "install",
+                        _ => "prepare",
+                    };
                     prepared.remove(id);
+                    crate::telemetry::report_queue_item_failure(root, item, phase, &error);
                     set_update_item_state(root, id, "error", Some(&error))?;
                     shroudforge_logging::write_activity(
                         root,

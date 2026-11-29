@@ -1,5 +1,3 @@
-export type ModulePreferences = Record<string, Record<string, any>>
-
 export type TargetUiVisibility = {
   client: {
     pages: Record<string, boolean>
@@ -32,6 +30,21 @@ export type ProtectedHotkey = {
 export type ProtectedHotkeyGroups = {
   confirm: ProtectedHotkey[]
   cancel: ProtectedHotkey[]
+}
+
+export type SentrySettings = {
+  enabled: boolean
+  consentVersion: number
+  categories: {
+    applicationErrors: boolean
+    modStartupErrors: boolean
+    updateFailures: boolean
+    selectedWarnings: boolean
+  }
+}
+
+export type ModulePreferences = Record<string, Record<string, any>> & {
+  sentry?: SentrySettings
 }
 
 export type Settings = {

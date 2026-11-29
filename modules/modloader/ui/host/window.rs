@@ -1250,11 +1250,12 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             &mut active_provider,
                             &mut next_refresh,
                         ),
-                        Command::SaveSetting(scope, module, key, setting, request_id) => apply_loader_setting(
+                        Command::SaveSetting(scope, module, key, setting, target, request_id) => apply_loader_setting(
                             scope,
                             module,
                             key,
                             setting,
+                            target,
                             request_id,
                             &arguments,
                             &webview,
@@ -1498,14 +1499,31 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                         Command::UiLog(event) => {
                             super::record_ui_log::record_ui_log(&arguments.root, &webview, event)
                         }
-                        Command::UiError(message) => write_activity(
-                            &arguments.root,
-                            "modloader-ui",
-                            "WebView JavaScript error",
-                            "Failed",
-                            Some(&message),
-                            "error",
-                        ),
+                        Command::UiError(message) => {
+                            shroudforge_logging::capture_diagnostic_error(
+                                &arguments.root,
+                                shroudforge_logging::DiagnosticCategory::ApplicationErrors,
+                                if arguments.desktop {
+                                    "desktop"
+                                } else if arguments.server {
+                                    "server"
+                                } else {
+                                    "client"
+                                },
+                                "modloader-ui",
+                                "webview_error",
+                                "render",
+                                None,
+                            );
+                            write_activity(
+                                &arguments.root,
+                                "modloader-ui",
+                                "WebView JavaScript error",
+                                "Failed",
+                                Some(&message),
+                                "error",
+                            )
+                        }
                     }
                 }
                 if Instant::now() >= next_visibility_poll {

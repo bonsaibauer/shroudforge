@@ -92,6 +92,7 @@ impl IngameRuntime {
             &runner,
             &mut diagnostics,
             &mut errors,
+            is_server,
         )?;
         let world_editor_enabled = loader_config
             .pointer("/modules/worldEditor/enabled")

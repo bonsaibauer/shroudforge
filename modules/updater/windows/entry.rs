@@ -7,17 +7,62 @@ pub fn run_scheduled_worker() -> Result<(), String> {
         .find(|pair| pair[0] == "--root")
         .map(|pair| std::path::PathBuf::from(&pair[1]))
         .ok_or("missing --root")?;
-    let root = root
-        .canonicalize()
-        .map_err(|error| format!("could not resolve update worker installation: {error}"))?;
+    if root.is_dir() {
+        let _ = shroudforge_logging::initialize(&root, false);
+    }
+    let root = match root.canonicalize() {
+        Ok(root) => root,
+        Err(error) => {
+            let message = format!("could not resolve update worker installation: {error}");
+            crate::telemetry::report_update_failure(
+                &root,
+                "update-queue",
+                "update_queue_worker_start_failed",
+                "resolve-root",
+                &message,
+            );
+            return Err(message);
+        }
+    };
     let expected_token = args
         .windows(2)
         .find(|pair| pair[0] == "--run-id")
         .map(|pair| pair[1].as_str());
-    let worker_mutex = if expected_token.is_some() {
-        Some(wait_for_queue_worker_mutex(&root)?)
+    let worker_mutex_result = if expected_token.is_some() {
+        wait_for_queue_worker_mutex(&root).map(Some)
     } else {
-        acquire_queue_worker_mutex(&root)?
+        acquire_queue_worker_mutex(&root)
+    };
+    let worker_mutex = match worker_mutex_result {
+        Ok(worker_mutex) => worker_mutex,
+        Err(error) => {
+            let queue = read_update_queue_value(&root);
+            let queue_owned_by_worker = expected_token.is_some_and(|token| {
+                queue["run"]["state"] == "running"
+                    && crate::update_queue_storage::update_queue_run_token(&queue["run"]).as_deref()
+                        == Some(token)
+            });
+            if let Some(token) = expected_token.filter(|_| queue_owned_by_worker) {
+                if record_queue_worker_failure(&root, token, &error).is_err() {
+                    crate::telemetry::report_update_failure(
+                        &root,
+                        "update-queue",
+                        "update_queue_worker_start_failed",
+                        "lock",
+                        &error,
+                    );
+                }
+            } else {
+                crate::telemetry::report_update_failure(
+                    &root,
+                    "update-queue",
+                    "update_queue_worker_start_failed",
+                    "lock",
+                    &error,
+                );
+            }
+            return Err(error);
+        }
     };
     let Some(_worker_mutex) = worker_mutex else {
         let _ = shroudforge_logging::append(
@@ -87,6 +132,17 @@ pub fn run_scheduled_worker() -> Result<(), String> {
     })();
 
     let completed_queue = read_update_queue_value(&root);
+    if let Err(error) = &queue_result
+        && completed_queue["run"]["state"] != "error"
+    {
+        crate::telemetry::report_update_failure(
+            &root,
+            "update-queue",
+            "update_queue_worker_failed",
+            "worker",
+            error,
+        );
+    }
     let completed_token =
         crate::update_queue_storage::update_queue_run_token(&completed_queue["run"]);
     drop(_worker_mutex);
@@ -122,6 +178,13 @@ pub fn run_scheduled_worker() -> Result<(), String> {
         })
         .unwrap_or(false);
         if recorded {
+            crate::telemetry::report_update_failure(
+                &root,
+                "updater-maintenance",
+                "updater_migration_failed",
+                "post-install-maintenance",
+                &error,
+            );
             shroudforge_logging::write_activity(
                 &root,
                 "Updates",
@@ -239,6 +302,13 @@ fn record_desktop_restart_failure(
     expected_token: Option<&str>,
     message: &str,
 ) {
+    crate::telemetry::report_update_failure(
+        root,
+        "system-updater",
+        "shroudforge_update_restart_failed",
+        "restart",
+        message,
+    );
     let _ = shroudforge_logging::append(root, 'E', "updater", message);
     shroudforge_logging::write_activity(
         root,
@@ -388,6 +458,36 @@ pub(crate) fn record_queue_worker_failure(
     })?;
     if !recorded {
         return Ok(());
+    }
+    let queue = crate::update_queue_storage::read_update_queue_value(root);
+    let run_ids = queue["run"]["itemIds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .collect::<std::collections::HashSet<_>>();
+    let failed_items = queue["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| {
+            item["state"] == "error" && item["id"].as_str().is_some_and(|id| run_ids.contains(id))
+        })
+        .take(16)
+        .cloned()
+        .collect::<Vec<_>>();
+    if failed_items.is_empty() {
+        crate::telemetry::report_update_failure(
+            root,
+            "update-queue",
+            "update_queue_worker_failed",
+            "worker",
+            error,
+        );
+    } else {
+        for item in &failed_items {
+            crate::telemetry::report_queue_item_failure(root, item, "worker", error);
+        }
     }
     scheduled::write_status(root, "error", error);
     shroudforge_logging::write_activity(
