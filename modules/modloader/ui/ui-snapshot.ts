@@ -203,6 +203,7 @@ export type PageId =
   | 'compatibility'
   | 'settings'
   | 'server-management'
+  | 'themes'
   | 'wiki'
 
 export type LinkDefinition = {
@@ -221,6 +222,7 @@ export const startPageOptions: PageId[] = [
   'updates',
   'recycle-bin',
   'compatibility',
+  'themes',
   'settings',
 ]
 

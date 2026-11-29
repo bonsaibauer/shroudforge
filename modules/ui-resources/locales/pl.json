@@ -952,6 +952,7 @@
   "updates.schematics.modified": "Lokalny plik został zmieniony lub nie ma zweryfikowanej sumy kontrolnej. Nie zostanie zastąpiony.",
   "updates.modpacks.changes": "{count} zmian przypiętych modów",
   "updates.modpacks.removedRetained": "Mody usunięte z paczki pozostają zainstalowane i można nimi zarządzać osobno.",
+  "updates.lastChecked": "Ostatnio sprawdzono: {time} · {summary} · Błędy sprawdzania: {failed}",
   "updates.content.lastChecked": "Ostatnie sprawdzenie: {time}. Sprawdzono {checked} {type}, błędów: {failed}.",
   "updates.mods.empty.text": "Pojawiają się tu kompatybilne wydania ShroudEdit.",
   "updates.mods.empty.title": "Brak aktualizacji modu",
@@ -1142,5 +1143,19 @@
   "settings.modules.serverTargetVisibility.wikiLinkTarget.current": "Bieżący cel",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.client": "Klient",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.server": "Serwer",
-  "settings.advanced": "Widoki"
+  "settings.advanced": "Widoki",
+  "nav.themes": "Motywy",
+  "themes.title": "Motywy Modloadera",
+  "themes.description": "Widoki klienta i serwera otrzymują własną, subtelną atmosferę cząsteczek.",
+  "themes.choose": "Wybierz motyw",
+  "themes.targetNote": "Ten wybór zostanie zapisany dla widoku: {target}.",
+  "themes.clientSet": "Motywy klienta",
+  "themes.serverSet": "Motywy serwera",
+  "themes.standard": "Standardowy",
+  "themes.standardDescription": "Czysty wygląd ShroudForge bez cząsteczek motywu.",
+  "themes.flameborn": "Flameborn",
+  "themes.flamebornDescription": "Ciepłe, złote iskry unoszą się przez widok. Bez płomieni.",
+  "themes.frostwing": "Frostwing",
+  "themes.frostwingDescription": "Niebieskie kryształki lodu delikatnie opadają przez widok.",
+  "themes.selected": "Wybrano"
 }

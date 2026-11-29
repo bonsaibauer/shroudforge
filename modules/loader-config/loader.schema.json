@@ -766,6 +766,14 @@
           },
           "additionalProperties": false
         },
+        "themes": {
+          "type": "object",
+          "properties": {
+            "clientTheme": { "enum": ["standard", "flameborn"] },
+            "serverTheme": { "enum": ["standard", "frostwing"] }
+          },
+          "additionalProperties": false
+        },
         "network": {
           "type": "object",
           "properties": {
@@ -803,6 +811,7 @@
                 "updates",
                 "recycle-bin",
                 "compatibility",
+                "themes",
                 "settings"
               ]
             },
@@ -1263,6 +1272,7 @@
         "activity": { "type": "boolean" },
         "news": { "type": "boolean" },
         "compatibility": { "type": "boolean" },
+        "themes": { "type": "boolean" },
         "settings": { "type": "boolean" },
         "server-management": { "type": "boolean" },
         "wiki": { "type": "boolean" },

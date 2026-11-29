@@ -33,6 +33,10 @@ import type { TranslationKey } from '../../ui-resources/i18n'
 import { DEFAULT_WIKI_CATEGORY } from '../../wiki/mediawiki-api'
 import { createRoot } from 'react-dom/client'
 import flyingDragon from '../../../assets/flying_dragon.svg'
+import { ThemeEffects } from './themes/theme-effects'
+import { isAnimatedTheme, themeForTarget } from './themes/theme-types'
+import type { AnimatedThemeId, ThemeId } from './themes/theme-types'
+import type { UpdaterCommand } from '../../updater/ui/update-types'
 import './styles.css'
 
 function runtimeProblemMessage(code: RuntimeProblemCode | undefined): TranslationKey {
@@ -73,6 +77,16 @@ export function App() {
   const [confirmServerVanilla, setConfirmServerVanilla] = useState(false)
   const pendingServerLogin = useRef<string | null>(null)
   const pendingDragonRequest = useRef<string | null>(null)
+  const pendingThemeEffects = useRef(new Map<string, AnimatedThemeId>())
+  const pendingThemeSettings = useRef(new Map<string, { key: 'clientTheme' | 'serverTheme'; value: ThemeId; previous: ThemeId }>())
+  const themeEffectSequence = useRef(0)
+  const selectedTheme = themeForTarget(
+    settings.modulePreferences?.themes as Record<string, unknown> | undefined,
+    remoteTarget,
+  )
+  const selectedThemeRef = useRef<ThemeId>(selectedTheme)
+  selectedThemeRef.current = selectedTheme
+  const [themeBurst, setThemeBurst] = useState<{ id: number; theme: AnimatedThemeId } | null>(null)
   const [dragonFlight, setDragonFlight] = useState(0)
   const [read, setRead] = useState<Record<'client' | 'server', string[]>>({
     client: [],
@@ -114,6 +128,33 @@ export function App() {
         message?: string
         groupName?: string
       }>).detail
+      const pendingThemeSetting = result?.requestId
+        ? pendingThemeSettings.current.get(result.requestId)
+        : undefined
+      if (result?.requestId && pendingThemeSetting) {
+        pendingThemeSettings.current.delete(result.requestId)
+        if (!result.success) {
+          setSettings((current) => {
+            const themes = current.modulePreferences?.themes ?? {}
+            if (themes[pendingThemeSetting.key] !== pendingThemeSetting.value) return current
+            return {
+              ...current,
+              modulePreferences: {
+                ...current.modulePreferences,
+                themes: { ...themes, [pendingThemeSetting.key]: pendingThemeSetting.previous },
+              },
+            }
+          })
+        }
+      }
+      const requestedEffect = result?.requestId
+        ? pendingThemeEffects.current.get(result.requestId)
+        : undefined
+      if (result?.requestId && requestedEffect) {
+        pendingThemeEffects.current.delete(result.requestId)
+        if (result.success)
+          setThemeBurst({ id: ++themeEffectSequence.current, theme: requestedEffect })
+      }
       if (result?.requestId === pendingServerLogin.current) {
         pendingServerLogin.current = null
         setServerAdminLoginPending(false)
@@ -150,6 +191,40 @@ export function App() {
     const timeout = window.setTimeout(() => setDragonFlight(0), 9000)
     return () => window.clearTimeout(timeout)
   }, [dragonFlight])
+
+  useEffect(() => {
+    if (!themeBurst) return
+    const timeout = window.setTimeout(() => setThemeBurst(null), 1450)
+    return () => window.clearTimeout(timeout)
+  }, [themeBurst])
+
+  const rememberThemeEffectRequest = (requestId: string | void) => {
+    if (requestId && isAnimatedTheme(selectedThemeRef.current))
+      pendingThemeEffects.current.set(requestId, selectedThemeRef.current)
+  }
+  const onUpdaterCommand: UpdaterCommand = (command, payload = {}) => {
+    const requestId = postRequest(command, payload)
+    if (command === 'install-mod' && payload.contentType === 'mod')
+      rememberThemeEffectRequest(requestId)
+    return requestId
+  }
+  const changeTheme = (theme: ThemeId) => {
+    const key = remoteTarget === 'client' ? 'clientTheme' : 'serverTheme'
+    const themes = settings.modulePreferences?.themes ?? {}
+    const previous = themeForTarget(themes, remoteTarget)
+    if (theme === previous) return
+    setSettings((current) => ({
+      ...current,
+      modulePreferences: {
+        ...current.modulePreferences,
+        themes: { ...(current.modulePreferences?.themes ?? {}), [key]: theme },
+      },
+    }))
+    const requestId = postRequest('save-setting', {
+      scope: 'module', module: 'themes', key, value: theme,
+    })
+    pendingThemeSettings.current.set(requestId, { key, value: theme, previous })
+  }
 
   useEffect(() => {
     const onRemoteModData = (event: Event) => {
@@ -316,6 +391,7 @@ export function App() {
       'activity',
       'installed',
       'compatibility',
+      'themes',
       'discover',
       'updates',
       'recycle-bin',
@@ -523,7 +599,8 @@ export function App() {
   }
 
   return (
-    <main className={`shell ${remoteTarget === 'server' ? 'server-target-active' : ''}`}>
+    <main className={`shell ${remoteTarget === 'server' ? 'server-target-active' : ''}${selectedTheme !== 'standard' ? ` theme-active-${selectedTheme}` : ''}`}>
+      <ThemeEffects theme={selectedTheme} burst={themeBurst} reducedMotion={settings.reducedMotion} />
       {dragonFlight > 0 && (
         <img key={dragonFlight} className="modded-dragon-flight"
           src={flyingDragon} alt="" aria-hidden="true" draggable={false} />
@@ -589,6 +666,12 @@ export function App() {
               version={activeData.version}
               className="nav-group-modloader"
             >
+              {pageVisible('themes') && <Nav
+                icon="category-sparkworks"
+                label={t('nav.themes')}
+                active={!activeMod && page === 'themes'}
+                onClick={() => navigate('themes')}
+              />}
               {pageVisible('activity') && <Nav
                 icon="activity"
                 label={t('nav.activity')}
@@ -805,6 +888,7 @@ export function App() {
                   status={activeData.configuration?.modStates?.[activeMod.instanceKey ?? activeMod.id] ?? activeData.configuration?.modStates?.[activeMod.id]}
                   dependencyStates={activeData.configuration?.modStates || {}}
                   remoteTarget={remoteTarget}
+                  onEnableRequest={rememberThemeEffectRequest}
                 />}
               </>
             ) : (
@@ -827,7 +911,11 @@ export function App() {
                 runNoticeAction={runNoticeAction}
                 openNews={() => navigate('news')}
                 selectMod={setSelectedMod}
-                onUpdaterCommand={postRequest}
+                onUpdaterCommand={onUpdaterCommand}
+                themeTarget={remoteTarget}
+                selectedTheme={selectedTheme}
+                onThemeChange={changeTheme}
+                onThemeTargetChange={changeRemoteTarget}
                 compatibilityTab={compatibilityTab}
                 setCompatibilityTab={setCompatibilityTab}
                 installedTab={installedTab}

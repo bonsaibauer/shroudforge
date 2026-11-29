@@ -17,6 +17,8 @@ import { RecycleBin } from '../../updater/ui/show-recycle-bin'
 import type { ModUpdate, UpdaterCommand } from '../../updater/ui/update-types'
 import { WikiPage } from '../../wiki/ui/show-wiki'
 import { ServerManagement } from './show-server-management'
+import { ThemesPage } from './themes/show-themes'
+import type { ThemeId, ThemeTarget } from './themes/theme-types'
 
 export function Page({
   id,
@@ -43,6 +45,10 @@ export function Page({
   installedTab,
   setInstalledTab,
   serverAdminAuthenticated,
+  themeTarget,
+  selectedTheme,
+  onThemeChange,
+  onThemeTargetChange,
 }: {
   id: PageId
   data: Snapshot
@@ -68,6 +74,10 @@ export function Page({
   installedTab: 'mods' | 'schematics' | 'modpacks'
   setInstalledTab(tab: 'mods' | 'schematics' | 'modpacks'): void
   serverAdminAuthenticated: boolean
+  themeTarget: ThemeTarget
+  selectedTheme: ThemeId
+  onThemeChange(theme: ThemeId): void
+  onThemeTargetChange(target: ThemeTarget): void
 }) {
   const wikiPreferences = settings.modulePreferences?.wiki ?? data.settings.modulePreferences?.wiki
   const wikiModuleSettings = data.uiVanilla ? { ...wikiPreferences, enabled: false } : wikiPreferences
@@ -182,6 +192,15 @@ export function Page({
         onCommand={onUpdaterCommand}
         serverRights={data.serverRights}
         authenticated={serverAdminAuthenticated}
+      />
+    )
+  if (id === 'themes')
+    return (
+      <ThemesPage
+        target={themeTarget}
+        selected={selectedTheme}
+        onTargetChange={onThemeTargetChange}
+        onThemeChange={onThemeChange}
       />
     )
   return (

@@ -952,6 +952,7 @@
   "updates.schematics.modified": "Het lokale bestand is gewijzigd of heeft geen geverifieerde controlesom. Het wordt niet vervangen.",
   "updates.modpacks.changes": "{count} wijzigingen in vastgezette mods",
   "updates.modpacks.removedRetained": "Mods die uit het pakket zijn verwijderd blijven geïnstalleerd en kunnen apart worden beheerd.",
+  "updates.lastChecked": "Laatst gecontroleerd: {time} · {summary} · Controlefouten: {failed}",
   "updates.content.lastChecked": "Laatst gecontroleerd: {time}. {checked} {type} gecontroleerd, {failed} fouten.",
   "updates.mods.empty.text": "Compatibele releases van ShroudEdit verschijnen hier.",
   "updates.mods.empty.title": "Geen mod-updates",
@@ -1142,5 +1143,19 @@
   "settings.modules.serverTargetVisibility.wikiLinkTarget.current": "Huidig doel",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.client": "Client",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.server": "Server",
-  "settings.advanced": "Weergaven"
+  "settings.advanced": "Weergaven",
+  "nav.themes": "Thema’s",
+  "themes.title": "Modloader-thema’s",
+  "themes.description": "De Client- en Serverweergave krijgen elk hun eigen subtiele deeltjesatmosfeer.",
+  "themes.choose": "Kies een thema",
+  "themes.targetNote": "Deze keuze wordt opgeslagen voor de weergave {target}.",
+  "themes.clientSet": "Clientthema’s",
+  "themes.serverSet": "Serverthema’s",
+  "themes.standard": "Standaard",
+  "themes.standardDescription": "Strakke ShroudForge-weergave zonder themadeeltjes.",
+  "themes.flameborn": "Flameborn",
+  "themes.flamebornDescription": "Warme gouden vonken stijgen door de weergave. Geen vlammen.",
+  "themes.frostwing": "Frostwing",
+  "themes.frostwingDescription": "Blauwe ijskristallen dwarrelen rustig omlaag.",
+  "themes.selected": "Geselecteerd"
 }

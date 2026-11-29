@@ -13,6 +13,7 @@
             "activity": true,
             "news": true,
             "compatibility": true,
+            "themes": true,
             "settings": true,
             "server-management": false,
             "wiki": true,
@@ -40,6 +41,7 @@
             "activity": true,
             "news": true,
             "compatibility": true,
+            "themes": true,
             "settings": true,
             "server-management": true,
             "wiki": false,
@@ -343,6 +345,10 @@
       "window": {
         "position": null
       }
+    },
+    "themes": {
+      "clientTheme": "standard",
+      "serverTheme": "standard"
     },
     "wiki": {
       "enabled": true,

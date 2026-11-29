@@ -952,6 +952,7 @@
   "updates.schematics.modified": "ローカルファイルが変更されたか、検証済みのチェックサムがありません。置き換えません。",
   "updates.modpacks.changes": "固定されたMODの変更: {count}件",
   "updates.modpacks.removedRetained": "パックから削除されたMODはインストールされたままで、個別に管理できます。",
+  "updates.lastChecked": "最終確認: {time} · {summary} · 確認エラー: {failed}",
   "updates.content.lastChecked": "最終確認: {time}。{type}を{checked}件確認、エラー{failed}件。",
   "updates.mods.empty.text": "ShroudEditの対応リリースはこちら.",
   "updates.mods.empty.title": "Mod 更新なし",
@@ -1142,5 +1143,19 @@
   "settings.modules.serverTargetVisibility.wikiLinkTarget.current": "現在の対象",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.client": "クライアント",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.server": "サーバー",
-  "settings.advanced": "表示"
+  "settings.advanced": "表示",
+  "nav.themes": "テーマ",
+  "themes.title": "Modloaderテーマ",
+  "themes.description": "クライアントとサーバーの表示に、それぞれ控えめなパーティクル演出を設定します。",
+  "themes.choose": "テーマを選択",
+  "themes.targetNote": "この選択は{target}表示に保存されます。",
+  "themes.clientSet": "クライアントテーマ",
+  "themes.serverSet": "サーバーテーマ",
+  "themes.standard": "標準",
+  "themes.standardDescription": "テーマのパーティクルがない、すっきりしたShroudForge表示です。",
+  "themes.flameborn": "Flameborn",
+  "themes.flamebornDescription": "暖かな金色の火花が画面を上昇します。炎は表示されません。",
+  "themes.frostwing": "Frostwing",
+  "themes.frostwingDescription": "青い氷の結晶がゆっくりと画面を落ちていきます。",
+  "themes.selected": "選択中"
 }

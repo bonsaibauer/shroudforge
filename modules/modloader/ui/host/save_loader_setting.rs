@@ -166,6 +166,7 @@ pub(crate) fn save_setting_to(
         ),
         "worldEditor" => matches!(key, "enabled" | "toggleKey" | "refreshMilliseconds"),
         "schematics" => matches!(key, "enabled" | "conversionMode"),
+        "themes" => matches!(key, "clientTheme" | "serverTheme"),
         "network" => matches!(key, "enabled" | "serverSteamId" | "allowedClientSteamIds"),
         "gameProfileDiscovery" => key == "enabled",
         "runtimeDiagnostics" => matches!(
@@ -192,6 +193,16 @@ pub(crate) fn save_setting_to(
         && !matches!(setting.as_str(), Some("manual" | "automatic"))
     {
         return Err("schematic conversion mode must be manual or automatic".into());
+    }
+    if matches!((module, key), ("themes", "clientTheme"))
+        && !matches!(setting.as_str(), Some("standard" | "flameborn"))
+    {
+        return Err("client theme must be standard or flameborn".into());
+    }
+    if matches!((module, key), ("themes", "serverTheme"))
+        && !matches!(setting.as_str(), Some("standard" | "frostwing"))
+    {
+        return Err("server theme must be standard or frostwing".into());
     }
     if module == "updates"
         && key == "enabled"

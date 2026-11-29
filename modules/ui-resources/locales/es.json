@@ -952,6 +952,7 @@
   "updates.schematics.modified": "El archivo local cambió o no tiene una suma de verificación comprobada. No se reemplazará.",
   "updates.modpacks.changes": "{count} cambios en mods fijados",
   "updates.modpacks.removedRetained": "Los mods eliminados del paquete permanecen instalados y se pueden gestionar por separado.",
+  "updates.lastChecked": "Última comprobación: {time} · {summary} · Errores de comprobación: {failed}",
   "updates.content.lastChecked": "Última comprobación: {time}. {checked} {type} comprobados, {failed} errores.",
   "updates.mods.empty.text": "Aquí aparecerán las versiones compatibles de ShroudEdit.",
   "updates.mods.empty.title": "No hay actualizaciones de mods",
@@ -1142,5 +1143,19 @@
   "settings.modules.serverTargetVisibility.wikiLinkTarget.current": "Destino actual",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.client": "Cliente",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.server": "Servidor",
-  "settings.advanced": "Vistas"
+  "settings.advanced": "Vistas",
+  "nav.themes": "Temas",
+  "themes.title": "Temas del Modloader",
+  "themes.description": "Las vistas de cliente y servidor tienen su propio ambiente de partículas discreto.",
+  "themes.choose": "Elige un tema",
+  "themes.targetNote": "Esta selección se guarda para la vista de {target}.",
+  "themes.clientSet": "Temas de cliente",
+  "themes.serverSet": "Temas de servidor",
+  "themes.standard": "Estándar",
+  "themes.standardDescription": "Aspecto limpio de ShroudForge sin partículas del tema.",
+  "themes.flameborn": "Flameborn",
+  "themes.flamebornDescription": "Chispas doradas y cálidas ascienden por la vista. Sin llamas.",
+  "themes.frostwing": "Frostwing",
+  "themes.frostwingDescription": "Cristales de hielo azules descienden suavemente por la vista.",
+  "themes.selected": "Seleccionado"
 }

@@ -952,6 +952,7 @@
   "updates.schematics.modified": "स्थानीय फ़ाइल बदली गई है या उसका सत्यापित चेकसम नहीं है। इसे नहीं बदला जाएगा।",
   "updates.modpacks.changes": "पिन किए गए मॉड में {count} बदलाव",
   "updates.modpacks.removedRetained": "पैक से हटाए गए मॉड इंस्टॉल रहते हैं और अलग से प्रबंधित किए जा सकते हैं।",
+  "updates.lastChecked": "पिछली जाँच: {time} · {summary} · जाँच में त्रुटियाँ: {failed}",
   "updates.content.lastChecked": "अंतिम जाँच: {time}। {checked} {type} जाँचे गए, {failed} त्रुटियाँ।",
   "updates.mods.empty.text": "ShroudEdit से संगत रिलीज़ यहाँ दिखाई देते हैं।.",
   "updates.mods.empty.title": "कोई mod अद्यतन नहीं",
@@ -1142,5 +1143,19 @@
   "settings.modules.serverTargetVisibility.wikiLinkTarget.current": "मौजूदा लक्ष्य",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.client": "क्लाइंट",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.server": "सर्वर",
-  "settings.advanced": "दृश्य"
+  "settings.advanced": "दृश्य",
+  "nav.themes": "थीम",
+  "themes.title": "मोडलोडर थीम",
+  "themes.description": "क्लाइंट और सर्वर दृश्यों के लिए अलग-अलग हल्का कण वातावरण चुनें।",
+  "themes.choose": "थीम चुनें",
+  "themes.targetNote": "यह चयन {target} दृश्य के लिए सहेजा जाता है।",
+  "themes.clientSet": "क्लाइंट थीम",
+  "themes.serverSet": "सर्वर थीम",
+  "themes.standard": "मानक",
+  "themes.standardDescription": "थीम कणों के बिना ShroudForge का साफ़ रूप।",
+  "themes.flameborn": "Flameborn",
+  "themes.flamebornDescription": "गर्म सुनहरी चिंगारियाँ दृश्य में ऊपर उठती हैं। आग की लपटें नहीं।",
+  "themes.frostwing": "Frostwing",
+  "themes.frostwingDescription": "नीले बर्फ़ीले क्रिस्टल धीरे से नीचे गिरते हैं।",
+  "themes.selected": "चुना गया"
 }

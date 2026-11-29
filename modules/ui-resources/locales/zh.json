@@ -952,6 +952,7 @@
   "updates.schematics.modified": "本地文件已更改或没有经过验证的校验和，因此不会被替换。",
   "updates.modpacks.changes": "固定模组有 {count} 项变更",
   "updates.modpacks.removedRetained": "从模组包移除的模组仍保持安装，可以单独管理。",
+  "updates.lastChecked": "上次检查：{time} · {summary} · 检查错误：{failed}",
   "updates.content.lastChecked": "上次检查：{time}。已检查 {checked} 个{type}，{failed} 个错误。",
   "updates.mods.empty.text": "ShroudEdit 的兼容版本显示在此处。",
   "updates.mods.empty.title": "无模组更新",
@@ -1142,5 +1143,19 @@
   "settings.modules.serverTargetVisibility.wikiLinkTarget.current": "当前目标",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.client": "客户端",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.server": "服务器",
-  "settings.advanced": "视图"
+  "settings.advanced": "视图",
+  "nav.themes": "主题",
+  "themes.title": "Modloader 主题",
+  "themes.description": "为客户端和服务器视图分别设置克制的粒子氛围。",
+  "themes.choose": "选择主题",
+  "themes.targetNote": "此选择将保存到{target}视图。",
+  "themes.clientSet": "客户端主题",
+  "themes.serverSet": "服务器主题",
+  "themes.standard": "标准",
+  "themes.standardDescription": "简洁的 ShroudForge 外观，不显示主题粒子。",
+  "themes.flameborn": "Flameborn",
+  "themes.flamebornDescription": "温暖的金色火花向上升起，不显示火焰。",
+  "themes.frostwing": "Frostwing",
+  "themes.frostwingDescription": "蓝色冰晶轻柔地向下飘落。",
+  "themes.selected": "已选择"
 }

@@ -952,6 +952,7 @@
   "updates.schematics.modified": "Le fichier local a été modifié ou n'a pas de somme de contrôle vérifiée. Il ne sera pas remplacé.",
   "updates.modpacks.changes": "{count} modifications des mods épinglés",
   "updates.modpacks.removedRetained": "Les mods retirés du pack restent installés et peuvent être gérés séparément.",
+  "updates.lastChecked": "Dernière vérification : {time} · {summary} · Erreurs de vérification : {failed}",
   "updates.content.lastChecked": "Dernière vérification : {time}. {checked} {type} vérifiés, {failed} erreurs.",
   "updates.mods.empty.text": "Les versions compatibles de ShroudEdit apparaîtront ici.",
   "updates.mods.empty.title": "Aucune mise à jour de mod",
@@ -1142,5 +1143,19 @@
   "settings.modules.serverTargetVisibility.wikiLinkTarget.current": "Cible actuelle",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.client": "Client",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.server": "Serveur",
-  "settings.advanced": "Vues"
+  "settings.advanced": "Vues",
+  "nav.themes": "Thèmes",
+  "themes.title": "Thèmes du Modloader",
+  "themes.description": "Les vues Client et Serveur ont chacune leur ambiance discrète de particules.",
+  "themes.choose": "Choisir un thème",
+  "themes.targetNote": "Ce choix est enregistré pour la vue {target}.",
+  "themes.clientSet": "Thèmes Client",
+  "themes.serverSet": "Thèmes Serveur",
+  "themes.standard": "Standard",
+  "themes.standardDescription": "Interface ShroudForge épurée, sans particules de thème.",
+  "themes.flameborn": "Flameborn",
+  "themes.flamebornDescription": "Des étincelles dorées et chaleureuses montent dans la vue. Sans flammes.",
+  "themes.frostwing": "Frostwing",
+  "themes.frostwingDescription": "Des cristaux de glace bleus descendent doucement dans la vue.",
+  "themes.selected": "Sélectionné"
 }

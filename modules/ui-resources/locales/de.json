@@ -952,6 +952,7 @@
   "updates.schematics.modified": "Die lokale Datei wurde verändert oder hat keine verifizierte Prüfsumme. Sie wird nicht ersetzt.",
   "updates.modpacks.changes": "{count} Änderungen an gebundenen Mods",
   "updates.modpacks.removedRetained": "Aus dem Modpack entfernte Mods bleiben installiert und können einzeln verwaltet werden.",
+  "updates.lastChecked": "Zuletzt geprüft: {time} · {summary} · Prüffehler: {failed}",
   "updates.content.lastChecked": "Zuletzt geprüft: {time}. {checked} {type} geprüft, {failed} Fehler.",
   "updates.mods.empty.text": "Kompatible Veröffentlichungen aus ShroudEdit erscheinen hier.",
   "updates.mods.empty.title": "Keine Mod-Updates",
@@ -1142,5 +1143,19 @@
   "settings.modules.serverTargetVisibility.wikiLinkTarget.current": "Aktuelles Ziel",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.client": "Client",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.server": "Server",
-  "settings.advanced": "Ansichten"
+  "settings.advanced": "Ansichten",
+  "nav.themes": "Themes",
+  "themes.title": "Modloader-Themes",
+  "themes.description": "Client- und Serveransicht erhalten ihre eigene, dezente Partikelstimmung.",
+  "themes.choose": "Theme auswählen",
+  "themes.targetNote": "Diese Auswahl wird für die {target}-Ansicht gespeichert.",
+  "themes.clientSet": "Client-Themes",
+  "themes.serverSet": "Server-Themes",
+  "themes.standard": "Standard",
+  "themes.standardDescription": "Klare ShroudForge-Ansicht ohne Theme-Partikel.",
+  "themes.flameborn": "Flameborn",
+  "themes.flamebornDescription": "Warme goldene Funken steigen durch die Ansicht. Ohne Flammen.",
+  "themes.frostwing": "Frostwing",
+  "themes.frostwingDescription": "Blau leuchtende Eiskristalle schweben sanft nach unten.",
+  "themes.selected": "Ausgewählt"
 }

@@ -952,6 +952,7 @@
   "updates.schematics.modified": "The local file was changed or has no verified checksum. It will not be replaced.",
   "updates.modpacks.changes": "{count} changes to pinned mods",
   "updates.modpacks.removedRetained": "Mods removed from the pack remain installed and can be managed separately.",
+  "updates.lastChecked": "Last checked: {time} · {summary} · Check errors: {failed}",
   "updates.content.lastChecked": "Last checked: {time}. Checked {checked} {type}, {failed} errors.",
   "updates.mods.empty.text": "Compatible releases from ShroudEdit appear here.",
   "updates.mods.empty.title": "No mod updates",
@@ -1142,5 +1143,19 @@
   "settings.modules.serverTargetVisibility.wikiLinkTarget.current": "Current target",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.client": "Client",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.server": "Server",
-  "settings.advanced": "Views"
+  "settings.advanced": "Views",
+  "nav.themes": "Themes",
+  "themes.title": "Modloader themes",
+  "themes.description": "Give Client and Server views their own restrained particle atmosphere.",
+  "themes.choose": "Choose a theme",
+  "themes.targetNote": "This selection is saved for the {target} view.",
+  "themes.clientSet": "Client themes",
+  "themes.serverSet": "Server themes",
+  "themes.standard": "Standard",
+  "themes.standardDescription": "Clean ShroudForge look with no theme particles.",
+  "themes.flameborn": "Flameborn",
+  "themes.flamebornDescription": "Warm golden sparks rise through the view. No flames.",
+  "themes.frostwing": "Frostwing",
+  "themes.frostwingDescription": "Blue ice crystals drift gently down the view.",
+  "themes.selected": "Selected"
 }

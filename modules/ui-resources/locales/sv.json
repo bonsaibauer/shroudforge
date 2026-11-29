@@ -952,6 +952,7 @@
   "updates.schematics.modified": "Den lokala filen har ändrats eller saknar verifierad kontrollsumma. Den ersätts inte.",
   "updates.modpacks.changes": "{count} ändringar i låsta moddar",
   "updates.modpacks.removedRetained": "Moddar som tagits bort från paketet förblir installerade och kan hanteras separat.",
+  "updates.lastChecked": "Senast kontrollerat: {time} · {summary} · Kontrollfel: {failed}",
   "updates.content.lastChecked": "Senast kontrollerad: {time}. {checked} {type} kontrollerade, {failed} fel.",
   "updates.mods.empty.text": "Kompatibla releaser från ShroudEdit visas här.",
   "updates.mods.empty.title": "Inga mod-uppdateringar",
@@ -1142,5 +1143,19 @@
   "settings.modules.serverTargetVisibility.wikiLinkTarget.current": "Aktuellt mål",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.client": "Klient",
   "settings.modules.serverTargetVisibility.wikiLinkTarget.server": "Server",
-  "settings.advanced": "Vyer"
+  "settings.advanced": "Vyer",
+  "nav.themes": "Teman",
+  "themes.title": "Modloader-teman",
+  "themes.description": "Klient- och servervyn får varsin diskret partikelatmosfär.",
+  "themes.choose": "Välj ett tema",
+  "themes.targetNote": "Valet sparas för vyn {target}.",
+  "themes.clientSet": "Klientteman",
+  "themes.serverSet": "Serverteman",
+  "themes.standard": "Standard",
+  "themes.standardDescription": "Rent ShroudForge-utseende utan temapartiklar.",
+  "themes.flameborn": "Flameborn",
+  "themes.flamebornDescription": "Varma gyllene gnistor stiger genom vyn. Inga lågor.",
+  "themes.frostwing": "Frostwing",
+  "themes.frostwingDescription": "Blå iskristaller faller mjukt genom vyn.",
+  "themes.selected": "Valt"
 }

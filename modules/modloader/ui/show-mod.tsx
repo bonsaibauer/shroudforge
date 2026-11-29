@@ -40,15 +40,17 @@ export function ModPage({
   status,
   dependencyStates,
   remoteTarget,
+  onEnableRequest,
 }: {
   mod: ModInfo
   status?: { state: string; code?: string; detail: string }
   dependencyStates: Record<string, { state: string; detail: string }>
   remoteTarget: 'client' | 'server'
+  onEnableRequest?(requestId: string | void): void
 }) {
   const { t } = useI18n()
   const { enabled, values, save, updateSetting, setEnabled } =
-    useModSettings(mod)
+    useModSettings(mod, onEnableRequest)
   const groupedKeys = new Set(mod.groups.flatMap((group) => group.settings))
   const groups = [
     ...mod.groups,
