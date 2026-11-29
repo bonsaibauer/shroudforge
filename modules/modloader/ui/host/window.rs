@@ -207,7 +207,8 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
             }
         }
     }
-    if !arguments.desktop && !arguments.vanilla_session
+    if !arguments.desktop
+        && !arguments.vanilla_session
         && read_central_config(&arguments.root)["modules"]["modloaderUi"]["enabled"] == false
     {
         return Ok(());
@@ -295,21 +296,23 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
         game_pid,
         arguments.desktop,
     );
-    let mut native_menu_toggle = if !arguments.desktop && !arguments.server && !arguments.vanilla_session {
-        let enabled = read_central_config(&arguments.root)
-            .pointer("/general/showNativeModMenu")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
-        match NativeMenuToggle::new(game_pid, enabled, hotkey_proxy.clone()) {
-            Ok(toggle) => toggle,
-            Err(error) => {
-                let _ = shroudforge_logging::append(&arguments.root, 'W', "native-menu", &error);
-                None
+    let mut native_menu_toggle =
+        if !arguments.desktop && !arguments.server && !arguments.vanilla_session {
+            let enabled = read_central_config(&arguments.root)
+                .pointer("/general/showNativeModMenu")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            match NativeMenuToggle::new(game_pid, enabled, hotkey_proxy.clone()) {
+                Ok(toggle) => toggle,
+                Err(error) => {
+                    let _ =
+                        shroudforge_logging::append(&arguments.root, 'W', "native-menu", &error);
+                    None
+                }
             }
-        }
-    } else {
-        None
-    };
+        } else {
+            None
+        };
     let control_sender = sender.clone();
     let (updater_request_sender, updater_request_receiver) =
         mpsc::channel::<UpdaterRequestResult>();
@@ -477,12 +480,13 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
     let mut loaded_settings_revision = live_settings_revision(&arguments.root);
     let mut keybind_layout_revision = shroudforge_hotkeys::layout_revision();
     let mut pending_window_geometry_save: Option<Instant> = None;
-    let main_menu_preload_event_name = (!arguments.desktop && !arguments.server && !arguments.vanilla_session).then(|| {
-        format!(
-            "Local\\ShroudForge.ModloaderUI.MainMenu.{}",
-            arguments.game_pid
-        )
-    });
+    let main_menu_preload_event_name =
+        (!arguments.desktop && !arguments.server && !arguments.vanilla_session).then(|| {
+            format!(
+                "Local\\ShroudForge.ModloaderUI.MainMenu.{}",
+                arguments.game_pid
+            )
+        });
     let mut main_menu_preload_event = main_menu_preload_event_name
         .as_deref()
         .map(open_event)
@@ -1548,7 +1552,8 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                 }
                 if Instant::now() >= next_window_state_refresh {
                     let windows = shroudforge_loader_config::config::window_state(&arguments.root);
-                    if let Ok(payload) = serde_json::to_string(&windows)
+                    if ui_ready
+                        && let Ok(payload) = serde_json::to_string(&windows)
                         && payload != last_window_state
                         && webview
                             .evaluate_script(&format!("window.__shroudforgeWindowState({payload});"))
