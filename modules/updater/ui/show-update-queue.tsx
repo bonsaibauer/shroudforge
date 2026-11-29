@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { useI18n, type TranslationKey } from '../../ui-resources/i18n'
 import type { Release, UpdateQueue, UpdateQueueItem, UpdaterCommand } from './update-types'
 import { Card } from '../../ui-resources/show-card'
@@ -20,6 +21,21 @@ export type AvailableUpdate = {
   blocked?: string
 }
 
+const completedVisibilityMs = 20_000
+const dismissedCompletionsKey = 'sf-updater-dismissed-completions'
+
+const completionKey = (item: UpdateQueueItem) =>
+  JSON.stringify([item.runId || '', item.id, item.finishedAt || 0])
+
+function readDismissedCompletions(): Set<string> {
+  try {
+    const stored = JSON.parse(localStorage.getItem(dismissedCompletionsKey) || '[]')
+    return new Set(Array.isArray(stored) ? stored.filter((key): key is string => typeof key === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
 export function UpdateQueuePanel({
   queue, available, tab, release, disabled = false, cancelDisabled = false, onCommand,
 }: {
@@ -32,25 +48,65 @@ export function UpdateQueuePanel({
   onCommand: UpdaterCommand
 }) {
   const { t } = useI18n()
+  const [dismissedCompletions, setDismissedCompletions] = useState(readDismissedCompletions)
+  const [, refreshExpiredCompletions] = useState(0)
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === dismissedCompletionsKey) setDismissedCompletions(readDismissedCompletions())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
   const running = queue.run?.state === 'running'
   const activeIds = new Set(running ? queue.run?.itemIds : [])
   const history = tab === 'history'
   const matchesTab = (item: UpdateQueueItem) => tab === 'all' || history ||
     (tab === 'system' ? ['system', 'installer', 'maintenance'].includes(item.kind) : `${item.kind}s` === tab)
   const candidates = new Map(available.map((entry) => [entry.item.id, entry]))
+  const now = Date.now()
+  const recentlyCompleted = (item: UpdateQueueItem) => item.state === 'complete' &&
+    Boolean(item.finishedAt) && item.finishedAt! * 1000 + completedVisibilityMs > now &&
+    !dismissedCompletions.has(completionKey(item))
   const currentItems = queue.items.filter((item) => {
+    if (item.state === 'complete') return recentlyCompleted(item)
     const latest = candidates.get(item.id)?.item.payload?.versionId
-    return !latest || !['complete', 'error', 'cancelled'].includes(item.state) || latest === item.payload?.versionId
+    return !latest || !['error', 'cancelled'].includes(item.state) || latest === item.payload?.versionId
   })
   const queuedIds = new Set(currentItems.map((item) => item.id))
-  const completedVersions = new Set((queue.history || []).filter((item) => item.state === 'complete').map((item) => `${item.id}:${item.payload?.versionId || item.version}`))
+  const completed = [...(queue.history || []), ...queue.items].filter((item) => item.state === 'complete')
+  const completedSystemIds = new Set(completed.filter((item) => item.kind === 'system').map((item) => item.id))
+  const completedVersions = new Set(completed.filter((item) => item.kind !== 'system')
+    .map((item) => `${item.id}:${item.payload?.versionId || item.version}`))
+  const wasCompleted = (item: UpdateQueueItem) => item.kind === 'system'
+    ? completedSystemIds.has(item.id)
+    : completedVersions.has(`${item.id}:${item.payload?.versionId || item.version}`)
   const items = (history
     ? (queue.history || queue.items.filter((item) => item.finishedAt))
-    : [...currentItems, ...available.filter(({ item }) => !queuedIds.has(item.id) && !completedVersions.has(`${item.id}:${item.payload?.versionId || item.version}`)).map(({ item }) => item)])
+    : [...currentItems, ...available.filter(({ item }) => !queuedIds.has(item.id) && !wasCompleted(item)).map(({ item }) => item)])
     .filter(matchesTab)
     .sort((a, b) => history
       ? (b.finishedAt || 0) - (a.finishedAt || 0)
       : Number(b.selected || (activeIds.has(b.id) && !b.finishedAt)) - Number(a.selected || (activeIds.has(a.id) && !a.finishedAt)))
+  const visibleCompleted = history ? [] : items.filter((item) => item.state === 'complete')
+  const nextExpiry = Math.min(...visibleCompleted.map((item) => item.finishedAt! * 1000 + completedVisibilityMs))
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return
+    const timer = window.setTimeout(() => refreshExpiredCompletions((value) => value + 1),
+      Math.max(0, nextExpiry - Date.now()) + 1)
+    return () => window.clearTimeout(timer)
+  }, [nextExpiry])
+  const clearCompleted = () => {
+    const next = new Set(dismissedCompletions)
+    for (const item of visibleCompleted) next.add(completionKey(item))
+    const bounded = new Set([...next].slice(-200))
+    setDismissedCompletions(bounded)
+    try { localStorage.setItem(dismissedCompletionsKey, JSON.stringify([...bounded])) }
+    catch { /* The current view still hides completed items when storage is unavailable. */ }
+  }
+  const emptyMessage: TranslationKey = history ? 'updates.history.empty.text'
+    : release.state === 'checking' ? 'updates.checking'
+    : completed.length > 0 ? 'updates.queue.nonePending'
+    : release.state === 'idle' ? 'updates.none.notChecked' : 'updates.content.empty.text'
   const uninstallPending = queue.items.some((item) => item.kind === 'installer' && item.operation === 'uninstall' && !['complete', 'error', 'cancelled'].includes(item.state))
   const selectable = items.filter((item) => !history && !activeIds.has(item.id) && !item.required &&
     item.state !== 'complete' && !candidates.get(item.id)?.blocked &&
@@ -71,13 +127,18 @@ export function UpdateQueuePanel({
   return (
     <Card title={t(history ? 'updates.history' : 'updates.queue.title')}>
       <div className="update-queue-summary">
-        {selectable.length > 0 && <button className="button ghost" disabled={disabled}
-          onClick={() => select(selectable, !allSelected)}>
-          {t(allSelected ? 'updates.queue.selectNone' : 'updates.queue.selectAll')}
-        </button>}
+        {!history && <div className="update-queue-summary-actions">
+          {selectable.length > 0 && <button className="button ghost" disabled={disabled}
+            onClick={() => select(selectable, !allSelected)}>
+            {t(allSelected ? 'updates.queue.selectNone' : 'updates.queue.selectAll')}
+          </button>}
+          <button className="button ghost" disabled={visibleCompleted.length === 0} onClick={clearCompleted}>
+            {t('updates.queue.clearCompleted')}
+          </button>
+        </div>}
         <span>{t('updates.queue.count', { count: items.length })}</span>
       </div>
-      {items.length === 0 ? <p className="hint">{t(history ? 'updates.history.empty.text' : release.state === 'idle' ? 'updates.none.notChecked' : release.state === 'checking' ? 'updates.checking' : 'updates.content.empty.text')}</p> : (
+      {items.length === 0 ? <p className="hint">{t(emptyMessage)}</p> : (
         <div className="update-queue-list">
           {items.map((item, index) => {
             const candidate = history ? undefined : candidates.get(item.id)
