@@ -33,6 +33,15 @@ export function UpdateProgress({ release, compact = false }: { release: Release;
   const speed = release.state === 'downloading' && release.bytesPerSecond
     ? `${(release.bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s`
     : ''
+  const fileOrTransferDetails = installPhase
+    ? release.currentFile || ''
+    : !cancellationPending && (total || downloaded) > 0
+      ? total
+        ? `${(downloaded / 1024 / 1024).toFixed(1)} / ${(total / 1024 / 1024).toFixed(1)} MB`
+        : `${(downloaded / 1024 / 1024).toFixed(1)} MB`
+      : ''
+  const progressDetails = speed || (progress !== undefined
+    ? t('updater.progress', { percent: Math.floor(progress) }) : '')
   const stepKeys: Record<string, TranslationKey> = {
     queued: 'updater.step.queued',
     downloading: 'updater.step.downloading',
@@ -60,18 +69,11 @@ export function UpdateProgress({ release, compact = false }: { release: Release;
           style={progress === undefined ? undefined : { width: `${progress}%` }}
         />
       </div>
-      <div className="updater-progress-meta">
-        {!cancellationPending && !installPhase && (total || downloaded) > 0 && (
-          <span>
-            {total
-              ? `${(downloaded / 1024 / 1024).toFixed(1)} / ${(total / 1024 / 1024).toFixed(1)} MB`
-              : `${(downloaded / 1024 / 1024).toFixed(1)} MB`}
-          </span>
-        )}
-        {installPhase && release.currentFile && (
-          <span>{release.currentFile}</span>
-        )}
-        {compact && <span>{speed || (progress !== undefined ? t('updater.progress', { percent: Math.floor(progress) }) : '')}</span>}
+      <div className={`updater-progress-meta${compact ? ' compact' : ''}`}>
+        {compact ? <>
+          <span aria-hidden={!fileOrTransferDetails}>{fileOrTransferDetails || '\u00a0'}</span>
+          <span aria-hidden={!progressDetails}>{progressDetails || '\u00a0'}</span>
+        </> : fileOrTransferDetails && <span>{fileOrTransferDetails}</span>}
       </div>
     </div>
   )
