@@ -1157,5 +1157,7 @@
   "themes.flamebornDescription": "Warm golden sparks rise through the view. No flames.",
   "themes.frostwing": "Frostwing",
   "themes.frostwingDescription": "Blue ice crystals drift gently down the view.",
+  "themes.christmas": "Christmas",
+  "themes.christmasDescription": "Show the animated Santa and reindeer in the top bar for both views.",
   "themes.selected": "Selected"
 }

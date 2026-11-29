@@ -348,7 +348,8 @@
     },
     "themes": {
       "clientTheme": "flameborn",
-      "serverTheme": "frostwing"
+      "serverTheme": "frostwing",
+      "christmas": true
     },
     "wiki": {
       "enabled": true,

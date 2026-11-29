@@ -118,6 +118,8 @@ pub(crate) fn read_ui_snapshot(
         central["modules"].clone()
     };
     module_preferences["modloaderUi"]["remoteTarget"] = remote_target.into();
+    module_preferences["themes"]["christmas"] =
+        central["modules"]["themes"]["christmas"].clone();
     let notification_mods: Vec<_> = mods
         .iter()
         .map(|item| shroudforge_news::ModNotification {

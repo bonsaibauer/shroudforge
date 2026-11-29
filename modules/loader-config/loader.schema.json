@@ -770,7 +770,8 @@
           "type": "object",
           "properties": {
             "clientTheme": { "enum": ["standard", "flameborn"] },
-            "serverTheme": { "enum": ["standard", "frostwing"] }
+            "serverTheme": { "enum": ["standard", "frostwing"] },
+            "christmas": { "type": "boolean" }
           },
           "additionalProperties": false
         },

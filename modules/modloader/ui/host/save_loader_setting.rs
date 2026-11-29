@@ -166,7 +166,7 @@ pub(crate) fn save_setting_to(
         ),
         "worldEditor" => matches!(key, "enabled" | "toggleKey" | "refreshMilliseconds"),
         "schematics" => matches!(key, "enabled" | "conversionMode"),
-        "themes" => matches!(key, "clientTheme" | "serverTheme"),
+        "themes" => matches!(key, "clientTheme" | "serverTheme" | "christmas"),
         "network" => matches!(key, "enabled" | "serverSteamId" | "allowedClientSteamIds"),
         "gameProfileDiscovery" => key == "enabled",
         "runtimeDiagnostics" => matches!(
@@ -203,6 +203,9 @@ pub(crate) fn save_setting_to(
         && !matches!(setting.as_str(), Some("standard" | "frostwing"))
     {
         return Err("server theme must be standard or frostwing".into());
+    }
+    if matches!((module, key), ("themes", "christmas")) && !setting.is_boolean() {
+        return Err("christmas theme setting must be boolean".into());
     }
     if module == "updates"
         && key == "enabled"

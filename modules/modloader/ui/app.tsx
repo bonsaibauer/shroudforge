@@ -78,12 +78,13 @@ export function App() {
   const pendingServerLogin = useRef<string | null>(null)
   const pendingDragonRequest = useRef<string | null>(null)
   const pendingThemeEffects = useRef(new Map<string, AnimatedThemeId>())
-  const pendingThemeSettings = useRef(new Map<string, { key: 'clientTheme' | 'serverTheme'; value: ThemeId; previous: ThemeId }>())
+  const pendingThemeSettings = useRef(new Map<string, { key: 'clientTheme' | 'serverTheme' | 'christmas'; value: ThemeId | boolean; previous: ThemeId | boolean }>())
   const themeEffectSequence = useRef(0)
   const selectedTheme = themeForTarget(
     settings.modulePreferences?.themes as Record<string, unknown> | undefined,
     remoteTarget,
   )
+  const christmasEnabled = settings.modulePreferences?.themes?.christmas === true
   const selectedThemeRef = useRef<ThemeId>(selectedTheme)
   selectedThemeRef.current = selectedTheme
   const [themeBurst, setThemeBurst] = useState<{ id: number; theme: AnimatedThemeId } | null>(null)
@@ -224,6 +225,21 @@ export function App() {
       scope: 'module', module: 'themes', key, value: theme,
     })
     pendingThemeSettings.current.set(requestId, { key, value: theme, previous })
+  }
+  const changeChristmas = (enabled: boolean) => {
+    const previous = settings.modulePreferences?.themes?.christmas === true
+    if (enabled === previous) return
+    setSettings((current) => ({
+      ...current,
+      modulePreferences: {
+        ...current.modulePreferences,
+        themes: { ...(current.modulePreferences?.themes ?? {}), christmas: enabled },
+      },
+    }))
+    const requestId = postRequest('save-setting', {
+      scope: 'module', module: 'themes', key: 'christmas', value: enabled,
+    })
+    pendingThemeSettings.current.set(requestId, { key: 'christmas', value: enabled, previous })
   }
 
   useEffect(() => {
@@ -631,6 +647,7 @@ export function App() {
         onOpenWikiCategory={openWikiCategory}
         onOpenWikiArticle={openWikiHelpArticle}
         showChirper={pageVisible('news')}
+        christmasEnabled={christmasEnabled}
         isWikiPage={page === 'wiki'}
         unread={unread.length}
         severity={chirperSeverity}
@@ -914,6 +931,8 @@ export function App() {
                 onUpdaterCommand={onUpdaterCommand}
                 themeTarget={remoteTarget}
                 selectedTheme={selectedTheme}
+                christmasEnabled={christmasEnabled}
+                onChristmasChange={changeChristmas}
                 onThemeChange={changeTheme}
                 onThemeTargetChange={changeRemoteTarget}
                 compatibilityTab={compatibilityTab}

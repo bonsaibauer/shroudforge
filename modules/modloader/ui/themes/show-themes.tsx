@@ -34,11 +34,15 @@ function ThemePreview({ theme }: { theme: ThemeId }) {
 export function ThemesPage({
   target,
   selected,
+  christmasEnabled,
+  onChristmasChange,
   onTargetChange,
   onThemeChange,
 }: {
   target: ThemeTarget
   selected: ThemeId
+  christmasEnabled: boolean
+  onChristmasChange(enabled: boolean): void
   onTargetChange(target: ThemeTarget): void
   onThemeChange(theme: ThemeId): void
 }) {
@@ -93,6 +97,18 @@ export function ThemesPage({
           )
         })}
       </div>
+      <label className="themes-christmas-setting">
+        <span>
+          <strong>{t('themes.christmas')}</strong>
+          <small>{t('themes.christmasDescription')}</small>
+        </span>
+        <input
+          className="settings-checkbox"
+          type="checkbox"
+          checked={christmasEnabled}
+          onChange={(event) => onChristmasChange(event.currentTarget.checked)}
+        />
+      </label>
     </div>
   )
 }

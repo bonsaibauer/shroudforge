@@ -47,6 +47,8 @@ export function Page({
   serverAdminAuthenticated,
   themeTarget,
   selectedTheme,
+  christmasEnabled,
+  onChristmasChange,
   onThemeChange,
   onThemeTargetChange,
 }: {
@@ -76,6 +78,8 @@ export function Page({
   serverAdminAuthenticated: boolean
   themeTarget: ThemeTarget
   selectedTheme: ThemeId
+  christmasEnabled: boolean
+  onChristmasChange(enabled: boolean): void
   onThemeChange(theme: ThemeId): void
   onThemeTargetChange(target: ThemeTarget): void
 }) {
@@ -199,6 +203,8 @@ export function Page({
       <ThemesPage
         target={themeTarget}
         selected={selectedTheme}
+        christmasEnabled={christmasEnabled}
+        onChristmasChange={onChristmasChange}
         onTargetChange={onThemeTargetChange}
         onThemeChange={onThemeChange}
       />
