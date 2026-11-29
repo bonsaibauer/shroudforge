@@ -68,13 +68,8 @@ export function UpdateQueuePanel({
     }
   }
 
-  const queueError = queue.error || (queue.run?.error && !items.some((item) => item.state === 'error') ? queue.run.error : undefined)
   return (
     <Card title={t(history ? 'updates.history' : 'updates.queue.title')}>
-      {queueError && <div className="notice error" role="alert">
-        <span className="notice-icon"><Icon name="warning" /></span>
-        <div><p>{queueError}</p></div>
-      </div>}
       <div className="update-queue-summary">
         {selectable.length > 0 && <button className="button ghost" disabled={disabled}
           onClick={() => select(selectable, !allSelected)}>

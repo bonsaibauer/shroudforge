@@ -68,7 +68,7 @@ export function useUiUpdates({
     window.__shroudforgeUpdate = (next, opening) => {
       const snapshot = next as Snapshot
       const start = snapshot.settings.modulePreferences?.modloaderUi?.startPage
-      const validStart = startPageOptions.includes(start)
+      const validStart = start === 'themes' || startPageOptions.includes(start)
       const visible = Boolean(snapshot.windows?.modloaderUi?.visible)
       if (!localeHydrated.current && snapshot.locale) {
         localeHydrated.current = true
@@ -84,7 +84,7 @@ export function useUiUpdates({
       }
       if (previousWindowVisible.current === false && visible) {
         const nextPage = pendingStartPage.current || start
-        setPage(startPageOptions.includes(nextPage) ? nextPage : 'news')
+        setPage(nextPage === 'themes' || startPageOptions.includes(nextPage) ? nextPage : 'news')
         pendingStartPage.current = undefined
       }
       if (start) previousStartPage.current = start

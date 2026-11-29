@@ -17,7 +17,7 @@ import { RecycleBin } from '../../updater/ui/show-recycle-bin'
 import type { ModUpdate, UpdaterCommand } from '../../updater/ui/update-types'
 import { WikiPage } from '../../wiki/ui/show-wiki'
 import { ServerManagement } from './show-server-management'
-import { ThemesPage } from './themes/show-themes'
+import { ThemesSettings } from './themes/show-themes'
 import type { ThemeId, ThemeTarget } from './themes/theme-types'
 
 export function Page({
@@ -198,19 +198,20 @@ export function Page({
         authenticated={serverAdminAuthenticated}
       />
     )
-  if (id === 'themes')
-    return (
-      <ThemesPage
-        target={themeTarget}
-        selected={selectedTheme}
-        christmasEnabled={christmasEnabled}
-        onChristmasChange={onChristmasChange}
-        onTargetChange={onThemeTargetChange}
-        onThemeChange={onThemeChange}
-      />
-    )
   return (
-    <SettingsPage data={data} settings={settings} setSettings={setSettings} openWikiHelpArticle={openWikiHelpArticle}
-      openWikiCategory={openWikiCategory} notifyCommandResult={notifyCommandResult} />
+    <SettingsPage key={id} data={data} settings={settings} setSettings={setSettings} openWikiHelpArticle={openWikiHelpArticle}
+      openWikiCategory={openWikiCategory} notifyCommandResult={notifyCommandResult}
+      initialTab={id === 'themes' ? 'themes' : 'general'}
+      themes={
+        <ThemesSettings
+          target={themeTarget}
+          selected={selectedTheme}
+          christmasEnabled={christmasEnabled}
+          onChristmasChange={onChristmasChange}
+          onTargetChange={onThemeTargetChange}
+          onThemeChange={onThemeChange}
+        />
+      }
+    />
   )
 }

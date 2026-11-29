@@ -203,7 +203,7 @@ export type PageId =
   | 'compatibility'
   | 'settings'
   | 'server-management'
-  | 'themes'
+  | 'themes' // Legacy start page, opens the Themes tab in Settings.
   | 'wiki'
 
 export type LinkDefinition = {
@@ -222,7 +222,6 @@ export const startPageOptions: PageId[] = [
   'updates',
   'recycle-bin',
   'compatibility',
-  'themes',
   'settings',
 ]
 

@@ -83,7 +83,7 @@ html, body { margin: 0; background: #050c15; }
 
 @keyframes shroudforge-start-turn {
   from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  to { transform: rotate(-360deg); }
 }
 
 body.reduced-motion #start-screen,

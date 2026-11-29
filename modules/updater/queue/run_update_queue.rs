@@ -357,6 +357,11 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
             );
             let success = errors.is_empty();
             if !uninstall || !success {
+                let status_message = if success {
+                    "Selected installations completed".to_owned()
+                } else {
+                    errors.join("\n")
+                };
                 scheduled::write_status(
                     root,
                     if !success {
@@ -366,11 +371,7 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
                     } else {
                         "ready"
                     },
-                    if success {
-                        "Selected installations completed"
-                    } else {
-                        "One or more installations failed"
-                    },
+                    &status_message,
                 );
             }
             shroudforge_logging::write_activity(

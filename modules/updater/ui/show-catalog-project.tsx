@@ -278,11 +278,10 @@ export function CatalogProjectPage({
               <button className="button ghost" type="button" onClick={onClose}>{t('discover.detail.backToResults')}</button>
             </div>
           </header>
-          {installation && <div className={`notice ${installation.state === 'error' ? 'error' : ''}`} role="status">
+          {installation && installation.state !== 'error' && <div className="notice" role="status">
             <Icon name={installation.state === 'waitingForGame' ? 'refresh' : installation.state === 'complete' ? 'check' : 'download'} />
             {t(updateStateLabels[installation.state] || 'updates.queue.state.queued')}
-            {installation.state === 'error' && <p>{installation.message}</p>}
-            {installation.progress && installation.state !== 'error' && installation.state !== 'cancelled' &&
+            {installation.progress && installation.state !== 'cancelled' &&
               <UpdateProgress release={{ currentVersion: '', updateAvailable: false, staged: false,
                 ...installation.progress, state: installation.state === 'complete' ? 'installed' : installation.state }} />}
           </div>}

@@ -22,15 +22,17 @@ export function useUpdateQueueToasts(queue: UpdateQueue | undefined, notify: (re
     const latestUserRun = queue.items.some((item) => item.kind !== 'maintenance' && item.runId === queue.run?.runId)
       ? queue.run.runId
       : [...recorded].sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0))[0]?.runId
+    const eventKey = (item: UpdateQueueItem) =>
+      `${item.runId}:${item.id}:${item.state}${item.state === 'error' ? `:${item.message || ''}` : ''}`
     const events = [...new Map(recorded.filter((item) => item.runId === latestUserRun)
-      .map((item) => [`${item.runId}:${item.id}:${item.state}`, item])).values()]
-    const fresh = events.filter((item) => !seen.current!.has(`${item.runId}:${item.id}:${item.state}`))
+      .map((item) => [eventKey(item), item])).values()]
+    const fresh = events.filter((item) => !seen.current!.has(eventKey(item)))
     const runErrorKey = queue.run.error ? `${queue.run.runId}:error:${queue.run.error}` : ''
     const runError = runErrorKey && !seen.current.has(runErrorKey) && !events.some((item) => item.state === 'error')
       ? queue.run.error : undefined
     if (!fresh.length && !runError) return
     if (runErrorKey) seen.current.add(runErrorKey)
-    for (const item of fresh) seen.current.add(`${item.runId}:${item.id}:${item.state}`)
+    for (const item of fresh) seen.current.add(eventKey(item))
     const keys = [...seen.current].slice(-200)
     seen.current = new Set(keys)
     try { localStorage.setItem('sf-updater-results', JSON.stringify(keys)) } catch { /* In-memory deduplication still applies. */ }
@@ -50,6 +52,16 @@ export function useUpdateQueueToasts(queue: UpdateQueue | undefined, notify: (re
       }
       return parts.join(' ')
     }
+    const describeFailures = (items: UpdateQueueItem[]) => items.map((item) => {
+      const title = item.operation === 'uninstall'
+        ? t('updater.uninstall.queueTitle')
+        : ['system', 'installer'].includes(item.kind) ? 'ShroudForge' : item.title
+      const detail = item.message?.trim()
+      const version = item.version?.trim()
+      return detail
+        ? `${title}${version ? ` ${version}` : ''}: ${detail}`
+        : t('updates.toast.failed', { title })
+    }).join(' ')
     for (const [items, key, level] of [
       [failures, 'updates.toast.failed', 'error'],
       [completed, 'updates.toast.completed', 'info'],
@@ -58,7 +70,7 @@ export function useUpdateQueueToasts(queue: UpdateQueue | undefined, notify: (re
     ] as const) {
       if (!items.length) continue
       notifyRef.current({ requestId: queue.run.runId, success: level !== 'error',
-        level, message: describe(items, key), ecosystem: 'SF' })
+        level, message: level === 'error' ? describeFailures(items) : describe(items, key), ecosystem: 'SF' })
     }
     if (runError && !failures.length) notifyRef.current({ requestId: queue.run.runId,
       success: false, level: 'error', message: runError, ecosystem: 'SF' })

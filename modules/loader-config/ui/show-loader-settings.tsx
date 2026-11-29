@@ -1,6 +1,6 @@
 import type { Settings } from './loader-settings'
 import { postRequest } from '../../transport/ui/send-host-command'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Locale, TranslationKey, useI18n } from '../../ui-resources/i18n'
 import type { PageId, Snapshot } from '../../modloader/ui/ui-snapshot'
 import type { CommandResult } from '../../notifications/ui/notification-types'
@@ -22,6 +22,8 @@ export function SettingsPage({
   openWikiHelpArticle,
   openWikiCategory,
   notifyCommandResult,
+  themes,
+  initialTab = 'general',
 }: {
   data: Snapshot
   settings: Settings
@@ -29,10 +31,12 @@ export function SettingsPage({
   openWikiHelpArticle?(articleId: string): void
   openWikiCategory(category: string): void
   notifyCommandResult(result: CommandResult): void
+  themes: ReactNode
+  initialTab?: 'general' | 'themes'
 }) {
   const { t, locale, locales, setLocale } = useI18n()
   const { setZoomPercent } = usePageZoom()
-  const [tab, setTab] = useState('general')
+  const [tab, setTab] = useState<string>(initialTab)
   const [messageNameDraft, setMessageNameDraft] = useState(
     settings.messageNameFallback || 'Flameborn',
   )
@@ -42,10 +46,11 @@ export function SettingsPage({
   )
   const modulePreferences = settings.modulePreferences || {}
   const modloaderPreferences = modulePreferences.modloaderUi || {}
+  const startPage = modloaderPreferences.startPage === 'themes' ? 'settings' : modloaderPreferences.startPage
   const configuredStartPage = startPageOptions.includes(
-    modloaderPreferences.startPage,
+    startPage,
   )
-    ? modloaderPreferences.startPage
+    ? startPage
     : 'news'
   const save = () => postRequest('save-settings', { settings })
   const reload = () => {
@@ -156,6 +161,7 @@ export function SettingsPage({
         items={[
           ['general', t('settings.general')],
           ['modules', t('settings.modules')],
+          ['themes', t('nav.themes')],
           ['paths', t('settings.paths.title')],
           ['advanced', t('settings.advanced')],
         ]}
@@ -382,6 +388,7 @@ export function SettingsPage({
           notifyCommandResult={notifyCommandResult}
         />
       )}
+      {tab === 'themes' && themes}
       {tab === 'paths' && <StoragePathsEditor data={data} />}
       {tab === 'advanced' && (
         <AdvancedSettingsEditor settings={settings} setSettings={setSettings} />

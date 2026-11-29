@@ -1,6 +1,5 @@
 import type React from 'react'
 import { useI18n } from '../../../ui-resources/i18n'
-import { PageHeader } from '../../../ui-resources/show-page-header'
 import { Icon } from '../../../ui-resources/show-icon'
 import { Segmented } from '../../../ui-resources/choose-segment'
 import type { ThemeId, ThemeTarget } from './theme-types'
@@ -31,7 +30,7 @@ function ThemePreview({ theme }: { theme: ThemeId }) {
   )
 }
 
-export function ThemesPage({
+export function ThemesSettings({
   target,
   selected,
   christmasEnabled,
@@ -50,11 +49,7 @@ export function ThemesPage({
   const availableThemes = target === 'client' ? clientThemes : serverThemes
   return (
     <div className={`themes-page themes-page-${target}`}>
-      <PageHeader
-        eyebrow="SHROUDFORGE · THEMES"
-        title={t('themes.title')}
-        subtitle={t('themes.description')}
-      />
+      <p className="hint">{t('themes.description')}</p>
       <div className="themes-target-control">
         <Segmented
           value={target}

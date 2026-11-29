@@ -396,7 +396,7 @@ export function App() {
     [settings.targetUi],
   )
   const pageVisible = (id: PageId, target: 'client' | 'server' = remoteTarget) =>
-    isTargetUiVisible('pages', id, target, targetUi) &&
+    isTargetUiVisible('pages', id === 'themes' ? 'settings' : id, target, targetUi) &&
     (id !== 'compatibility' ||
       ['modDetection', 'dllManager', 'modloaderUi', 'runtimeDiagnostics'].some((module) =>
         isTargetUiVisible('modules', module, target, targetUi),
@@ -407,7 +407,6 @@ export function App() {
       'activity',
       'installed',
       'compatibility',
-      'themes',
       'discover',
       'updates',
       'recycle-bin',
@@ -683,12 +682,6 @@ export function App() {
               version={activeData.version}
               className="nav-group-modloader"
             >
-              {pageVisible('themes') && <Nav
-                icon="category-sparkworks"
-                label={t('nav.themes')}
-                active={!activeMod && page === 'themes'}
-                onClick={() => navigate('themes')}
-              />}
               {pageVisible('activity') && <Nav
                 icon="activity"
                 label={t('nav.activity')}
@@ -715,7 +708,7 @@ export function App() {
               {pageVisible('settings') && <Nav
                 icon="settings"
                 label={t('nav.settings')}
-                active={!activeMod && page === 'settings'}
+                active={!activeMod && (page === 'settings' || page === 'themes')}
                 onClick={() => navigate('settings')}
               />}
               {pageVisible('server-management') && <Nav
