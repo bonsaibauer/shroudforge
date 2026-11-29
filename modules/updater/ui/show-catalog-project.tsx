@@ -231,11 +231,13 @@ export function CatalogProjectPage({
       ) : project ? (
         <>
           <header className="discover-project-header">
-            <CatalogIcon
-              key={project.id}
-              url={project.iconUrl}
-              className="discover-project-icon"
-            />
+            <div className="discover-project-icon">
+              <CatalogIcon
+                key={project.id}
+                url={project.iconUrl}
+                className="discover-project-icon-image"
+              />
+            </div>
             <div className="discover-project-heading">
               <h2>{project.name}</h2>
               <p>{project.summary}</p>
@@ -245,9 +247,7 @@ export function CatalogProjectPage({
                 {project.author && <span>{project.author}</span>}
               </div>
               <div className="discover-badges">
-                <EnvironmentBadge environment={versions[0]?.environment} catalog />
                 {project.categories.map((category) => <span className="discover-badge" key={category}>{category}</span>)}
-                {project.loaders.map((loader) => <span className="discover-badge loader" key={loader}>{loader}</span>)}
               </div>
             </div>
             <div className="discover-project-actions">

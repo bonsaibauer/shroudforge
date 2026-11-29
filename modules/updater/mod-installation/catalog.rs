@@ -1596,7 +1596,11 @@ pub fn fetch_catalog_project(
         "iconUrl": catalog_icon_url(&project),
         "links": links,
         "loaders": string_values(project.get("loaders")),
-        "categories": string_values(project.get("categories")),
+        "categories": string_values(
+            project
+                .get("display_categories")
+                .or_else(|| project.get("categories")),
+        ),
         "gameVersions": game_versions,
         "gallery": gallery,
         "versionsCount": advertised_versions,
