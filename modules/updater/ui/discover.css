@@ -591,16 +591,10 @@
   white-space: nowrap;
 }
 
-.discover-install-button::before {
-  display: inline-grid;
-  width: 15px;
-  height: 19px;
-  flex: 0 0 15px;
-  place-items: center;
-  content: "+";
-  font-size: 19px;
-  font-weight: 500;
-  line-height: 1;
+.discover-install-button .icon {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
 }
 
 .discover-install-button:hover:not(:disabled) {
@@ -610,18 +604,10 @@
 }
 
 .discover-install-button:disabled {
-  gap: 0;
   border-color: var(--sf-line);
   color: var(--sf-muted);
   background: rgba(255, 255, 255, 0.025);
   cursor: default;
-}
-
-.discover-install-button:disabled::before {
-  content: "";
-  width: 0;
-  height: 0;
-  flex-basis: 0;
 }
 
 .discover-row-meta {

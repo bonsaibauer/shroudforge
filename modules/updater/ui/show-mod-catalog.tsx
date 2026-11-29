@@ -848,6 +848,7 @@ export function Discover({
                           }
                         }}
                       >
+                        <Icon name="download" />
                         {item.projectType === 'schematic'
                           ? t('schematics.import')
                           : item.projectType === 'modpack'
