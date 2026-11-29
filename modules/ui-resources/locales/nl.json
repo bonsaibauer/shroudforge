@@ -841,6 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Meld je aan als serverbeheerder om de Sentry-instellingen van de server te wijzigen.",
   "sentryConsent.title": "Foutrapporten voor {target} toestaan?",
   "sentryConsent.description": "Rapporten bevatten de ShroudForge-versie, de herkende Enshrouded-versie, het besturingssysteem en de architectuur, de procesrol, foutcode en foutfase. Modstartfouten bevatten ook de mod-ID. Ze bevatten geen gebruikersnamen, lokale paden, volledige logs, ongefilterde foutmeldingen of geheugendumps. Technische codeverwijzingen bevatten alleen de bronbestandsnaam en het regelnummer, geen lokale paden.",
+  "sentryConsent.logContext": "Er worden ook enkele gefilterde diagnostische vermeldingen rond de fout verzonden, zoals het fouttype en de bewerkingsfase. Volledige logs en onbewerkte foutmeldingen blijven op je apparaat.",
   "sentryConsent.target.client": "Client",
   "sentryConsent.target.server": "Server",
   "sentryConsent.enable": "Geselecteerde rapporten verzenden",

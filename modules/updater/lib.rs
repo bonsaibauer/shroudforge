@@ -588,6 +588,9 @@ pub fn run_request(
         }
         _ => Err(format!("unsupported updater request: {command}")),
     })();
+    if let Ok(value) = &result {
+        crate::telemetry::report_request_result(root, command, value);
+    }
     if let Err(error) = &result {
         crate::telemetry::report_request_failure(root, command, request, error);
     }

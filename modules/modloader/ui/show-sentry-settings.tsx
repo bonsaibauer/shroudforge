@@ -171,6 +171,7 @@ export function SentryConsentDialog({
         </header>
         <div className="modal-body">
           <p id="sentry-consent-description">{t('sentryConsent.description')}</p>
+          <p className="hint sentry-consent-log-context">{t('sentryConsent.logContext')}</p>
           <div className="sentry-consent-options">
             {categories.map(([key, label, detail]) => (
               <div key={key}>

@@ -841,6 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Inicia sesión como administrador del servidor para cambiar la configuración de Sentry del servidor.",
   "sentryConsent.title": "¿Permitir informes de errores para {target}?",
   "sentryConsent.description": "Los informes incluyen la versión de ShroudForge, la versión detectada de Enshrouded, el sistema operativo y la arquitectura, el rol del proceso, el código de error y la fase del fallo. Los fallos de inicio de mods también incluyen el ID del mod. No incluyen nombres de usuario, rutas locales, registros completos, mensajes de error sin filtrar ni volcados de memoria. Las ubicaciones técnicas del código solo incluyen el nombre del archivo fuente y el número de línea, no rutas locales.",
+  "sentryConsent.logContext": "También se envían algunas entradas de diagnóstico filtradas relacionadas con el fallo, como el tipo de fallo y la fase de la operación. Los registros completos y los mensajes de error originales permanecen en tu dispositivo.",
   "sentryConsent.target.client": "Cliente",
   "sentryConsent.target.server": "Servidor",
   "sentryConsent.enable": "Enviar informes seleccionados",

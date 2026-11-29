@@ -28,8 +28,8 @@ mod initialize_logging;
 pub use initialize_logging::initialize;
 mod sentry_telemetry;
 pub use sentry_telemetry::{
-    DiagnosticCategory, capture_diagnostic_error, capture_diagnostic_warning,
-    flush_pending_telemetry, initialize_telemetry,
+    DiagnosticCategory, capture_diagnostic_error, capture_diagnostic_error_with_summary,
+    capture_diagnostic_warning, flush_pending_telemetry, flush_telemetry, initialize_telemetry,
 };
 mod append_log;
 pub use append_log::append;

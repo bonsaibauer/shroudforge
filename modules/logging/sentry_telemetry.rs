@@ -1,6 +1,7 @@
 use std::{
     path::{Path, PathBuf},
     sync::OnceLock,
+    time::Duration,
 };
 
 const CONSENT_VERSION: u64 = 1;
@@ -82,7 +83,22 @@ pub fn initialize_telemetry(root: &Path) -> bool {
                             .insert("diagnostics.role".into(), "process".into());
                     }
 
-                    event.message = Some("ShroudForge unexpected failure".into());
+                    let component = event
+                        .tags
+                        .get("diagnostics.component")
+                        .map(String::as_str)
+                        .unwrap_or("process");
+                    let code = event
+                        .tags
+                        .get("diagnostics.code")
+                        .map(String::as_str)
+                        .unwrap_or("unexpected_failure");
+                    let phase = event
+                        .tags
+                        .get("diagnostics.phase")
+                        .map(String::as_str)
+                        .unwrap_or("runtime");
+                    event.message = Some(format!("ShroudForge {component}: {code} during {phase}"));
                     event.logentry = None;
                     event.culprit = None;
                     event.transaction = None;
@@ -91,18 +107,56 @@ pub fn initialize_telemetry(root: &Path) -> bool {
                     event.request = None;
                     event.server_name = None;
                     event.contexts.clear();
+                    let log_summary = event.tags.remove("diagnostics.log_summary");
                     event.extra.clear();
+                    if let Some(summary) = log_summary.filter(|value| safe_summary(value)) {
+                        event
+                            .extra
+                            .insert("diagnostics.log_context".into(), summary.clone().into());
+                    }
                     event.modules.clear();
                     event.threads.values.clear();
                     event.breadcrumbs.values.retain(|breadcrumb| {
                         breadcrumb.category.as_deref() == Some("shroudforge::diagnostics")
+                            && std::time::SystemTime::now()
+                                .duration_since(breadcrumb.timestamp)
+                                .is_ok_and(|age| age <= Duration::from_secs(300))
                     });
+                    if event.breadcrumbs.values.len() > 8 {
+                        let excess = event.breadcrumbs.values.len() - 8;
+                        event.breadcrumbs.values.drain(..excess);
+                    }
                     for breadcrumb in &mut event.breadcrumbs.values {
-                        breadcrumb.message = Some("ShroudForge diagnostic context".into());
+                        let component = breadcrumb
+                            .data
+                            .get("component")
+                            .and_then(serde_json::Value::as_str)
+                            .filter(|value| safe_identifier(value))
+                            .unwrap_or("process");
+                        let code = breadcrumb
+                            .data
+                            .get("code")
+                            .and_then(serde_json::Value::as_str)
+                            .filter(|value| safe_identifier(value))
+                            .unwrap_or("diagnostic");
+                        let phase = breadcrumb
+                            .data
+                            .get("phase")
+                            .and_then(serde_json::Value::as_str)
+                            .filter(|value| safe_identifier(value))
+                            .unwrap_or("runtime");
+                        breadcrumb.message =
+                            Some(format!("ShroudForge {component}: {code} during {phase}"));
                         breadcrumb.data.retain(|key, _| {
                             matches!(
                                 key.as_str(),
-                                "category" | "role" | "component" | "code" | "phase" | "mod_id"
+                                "category"
+                                    | "role"
+                                    | "component"
+                                    | "code"
+                                    | "phase"
+                                    | "mod_id"
+                                    | "summary"
                             )
                         });
                     }
@@ -145,6 +199,12 @@ pub fn flush_pending_telemetry(root: &Path) {
     }
 }
 
+pub fn flush_telemetry(timeout: Duration) -> bool {
+    sentry::Hub::current()
+        .client()
+        .is_some_and(|client| client.flush(Some(timeout)))
+}
+
 pub fn capture_diagnostic_error(
     root: &Path,
     category: DiagnosticCategory,
@@ -163,6 +223,29 @@ pub fn capture_diagnostic_error(
         code,
         phase,
         mod_id,
+        None,
+    )
+}
+
+pub fn capture_diagnostic_error_with_summary(
+    root: &Path,
+    category: DiagnosticCategory,
+    role: &str,
+    component: &str,
+    code: &str,
+    phase: &str,
+    summary: &str,
+) -> Option<String> {
+    capture(
+        root,
+        category,
+        sentry::Level::Error,
+        role,
+        component,
+        code,
+        phase,
+        None,
+        Some(summary),
     )
 }
 
@@ -183,6 +266,7 @@ pub fn capture_diagnostic_warning(
         code,
         phase,
         None,
+        None,
     )
 }
 
@@ -195,6 +279,7 @@ fn capture(
     code: &str,
     phase: &str,
     mod_id: Option<&str>,
+    summary: Option<&str>,
 ) -> Option<String> {
     if !category_allowed(root, category.config_key()) || !sentry::Hub::current().client().is_some()
     {
@@ -211,6 +296,7 @@ fn capture(
         code,
         phase,
         mod_id = mod_id.filter(|id| valid_mod_id(id)),
+        summary = summary.filter(|value| safe_summary(value)),
         "ShroudForge diagnostic context"
     );
 
@@ -222,6 +308,9 @@ fn capture(
                 scope.set_tag("diagnostics.component", component);
                 scope.set_tag("diagnostics.code", code);
                 scope.set_tag("diagnostics.phase", phase);
+                if let Some(summary) = summary.filter(|value| safe_summary(value)) {
+                    scope.set_tag("diagnostics.log_summary", summary);
+                }
                 scope.set_tag("internal.consent_root", root.to_string_lossy().as_ref());
                 if let Some(mod_id) = mod_id.filter(|id| valid_mod_id(id)) {
                     scope.set_tag("diagnostics.mod_id", mod_id);
@@ -238,6 +327,23 @@ fn capture(
         )
         .to_string(),
     )
+}
+
+fn safe_summary(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 160
+        && value.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric()
+                || matches!(byte, b' ' | b'.' | b',' | b':' | b'\'' | b'-' | b'(' | b')')
+        })
+}
+
+fn safe_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 96
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
 }
 
 fn category_allowed(root: &Path, category: &str) -> bool {
@@ -311,6 +417,7 @@ fn flush_pending_bootstrap_events(root: &Path) {
                 code,
                 phase,
                 None,
+                Some("A native startup failure was recorded before regular logging was ready."),
             );
         }
     }

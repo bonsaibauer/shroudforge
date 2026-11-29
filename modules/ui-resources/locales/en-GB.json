@@ -841,6 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Sign in as a server admin to change the server’s Sentry settings.",
   "sentryConsent.title": "Allow error reports for {target}?",
   "sentryConsent.description": "Reports include the ShroudForge version, detected Enshrouded version, operating system and architecture, process role, error code and failure phase. Mod startup failures also include the mod ID. They do not include usernames, local paths, full logs, unfiltered error messages or memory dumps. Technical code locations include only the source filename and line number, not local paths.",
+  "sentryConsent.logContext": "A few filtered diagnostic entries around the failure are also sent, such as the failure type and operation phase. Full logs and raw error messages stay on your device.",
   "sentryConsent.target.client": "Client",
   "sentryConsent.target.server": "Server",
   "sentryConsent.enable": "Send selected reports",

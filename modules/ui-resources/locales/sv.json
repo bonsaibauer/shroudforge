@@ -841,6 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Logga in som serveradministratör för att ändra serverns Sentry-inställningar.",
   "sentryConsent.title": "Tillåta felrapporter för {target}?",
   "sentryConsent.description": "Rapporterna innehåller ShroudForge-versionen, identifierad Enshrouded-version, operativsystem och arkitektur, processroll, felkod och felsteg. Fel vid modstart innehåller även moddens ID. De innehåller inte användarnamn, lokala sökvägar, fullständiga loggar, ofiltrerade felmeddelanden eller minnesdumpar. Tekniska kodplatser innehåller endast källfilens namn och radnummer, inte lokala sökvägar.",
+  "sentryConsent.logContext": "Några filtrerade diagnostikposter kring felet skickas också, till exempel feltyp och åtgärdsfas. Fullständiga loggar och ofiltrerade felmeddelanden stannar på enheten.",
   "sentryConsent.target.client": "Klient",
   "sentryConsent.target.server": "Server",
   "sentryConsent.enable": "Skicka valda rapporter",

@@ -841,6 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Zum Ändern der Sentry-Einstellungen des Servers musst du als Server-Admin angemeldet sein.",
   "sentryConsent.title": "Fehlerberichte für {target} erlauben?",
   "sentryConsent.description": "Gesendet werden die ShroudForge-Version, die erkannte Enshrouded-Version, Betriebssystem und Architektur, Prozessrolle, Fehlercode und Fehlerphase. Bei Mod-Startfehlern kommt die Mod-ID dazu. Keine Benutzernamen, lokalen Pfade, vollständigen Logs, ungefilterten Fehlermeldungen oder Speicherabbilder. Technische Code-Stellen enthalten nur Dateiname und Zeilennummer, keine lokalen Pfade.",
+  "sentryConsent.logContext": "Zusätzlich werden wenige gefilterte Diagnoseeinträge rund um den Fehler übertragen, etwa Fehlerart und Ablaufphase. Vollständige Logs und rohe Fehlermeldungen bleiben lokal.",
   "sentryConsent.target.client": "Client",
   "sentryConsent.target.server": "Server",
   "sentryConsent.enable": "Ausgewählte Berichte senden",

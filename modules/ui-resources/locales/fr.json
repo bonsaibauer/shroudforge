@@ -841,6 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Connectez-vous comme administrateur du serveur pour modifier ses paramètres Sentry.",
   "sentryConsent.title": "Autoriser les rapports d’erreurs pour {target} ?",
   "sentryConsent.description": "Les rapports contiennent la version de ShroudForge, la version détectée d’Enshrouded, le système d’exploitation et l’architecture, le rôle du processus, le code d’erreur et la phase de l’échec. Les échecs de démarrage des mods incluent aussi l’identifiant du mod. Ils ne contiennent ni nom d’utilisateur, ni chemin local, ni journal complet, ni message d’erreur non filtré, ni vidage mémoire. Les emplacements techniques du code indiquent uniquement le nom du fichier source et le numéro de ligne, sans chemin local.",
+  "sentryConsent.logContext": "Quelques entrées de diagnostic filtrées autour de l’échec sont également envoyées, comme le type d’échec et l’étape de l’opération. Les journaux complets et les messages d’erreur bruts restent sur votre appareil.",
   "sentryConsent.target.client": "Client",
   "sentryConsent.target.server": "Serveur",
   "sentryConsent.enable": "Envoyer les rapports sélectionnés",

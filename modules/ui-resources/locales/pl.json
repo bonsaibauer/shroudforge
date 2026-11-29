@@ -841,6 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Zaloguj się jako administrator serwera, aby zmienić jego ustawienia Sentry.",
   "sentryConsent.title": "Zezwolić na raporty błędów dla {target}?",
   "sentryConsent.description": "Raporty zawierają wersję ShroudForge, wykrytą wersję Enshrouded, system operacyjny i architekturę, rolę procesu, kod błędu i etap awarii. Błędy uruchamiania modów zawierają również identyfikator moda. Nie zawierają nazw użytkowników, lokalnych ścieżek, pełnych logów, nieprzefiltrowanych komunikatów błędów ani zrzutów pamięci. Techniczne lokalizacje kodu zawierają tylko nazwę pliku źródłowego i numer wiersza, bez lokalnych ścieżek.",
+  "sentryConsent.logContext": "Wysyłanych jest też kilka przefiltrowanych wpisów diagnostycznych dotyczących awarii, takich jak jej typ i etap operacji. Pełne logi i surowe komunikaty błędów pozostają na urządzeniu.",
   "sentryConsent.target.client": "Klient",
   "sentryConsent.target.server": "Serwer",
   "sentryConsent.enable": "Wyślij wybrane raporty",
