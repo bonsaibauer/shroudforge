@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CatalogMarkdown } from '../../modloader/ui/catalog-markdown'
-import { useI18n } from '../../ui-resources/i18n'
+import { useI18n, type TranslationKey } from '../../ui-resources/i18n'
 import { Icon } from '../../ui-resources/show-icon'
 import { EnvironmentBadge } from '../../ui-resources/show-environment-badge'
 import { Loading } from '../../ui-resources/show-empty-state'
+import { CatalogServerDetails } from './show-catalog-server-details'
 import { CategoryBadge, uniqueCategories } from './show-category-badge'
 import { CatalogIcon } from './show-catalog-icon'
 import { DiscoverFilter } from './show-discover-filter'
@@ -90,6 +91,30 @@ function safeLinks(project: CatalogProject): Array<[string, string]> {
     if (url) links.push([name, url])
   }
   return links
+}
+
+const PROJECT_LINKS: Record<string, { label: TranslationKey; icon: string }> = {
+  site: { label: 'discover.link.site', icon: 'globe' },
+  website: { label: 'discover.link.site', icon: 'globe' },
+  homepage: { label: 'discover.link.site', icon: 'globe' },
+  store: { label: 'discover.link.store', icon: 'store' },
+  discord: { label: 'discover.link.discord', icon: 'discord' },
+  wiki: { label: 'discover.link.wiki', icon: 'wiki' },
+  source: { label: 'discover.link.source', icon: 'code' },
+  github: { label: 'discover.link.source', icon: 'github' },
+  issues: { label: 'discover.link.issues', icon: 'issue' },
+  donate: { label: 'discover.link.donate', icon: 'heart' },
+}
+
+function projectLinkPresentation(name: string, t: (key: TranslationKey) => string) {
+  const key = name.trim().toLowerCase().replaceAll(/[-_\s]+/g, '')
+  const known = PROJECT_LINKS[key]
+  return {
+    label: known
+      ? t(known.label)
+      : name.replaceAll(/[-_]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()),
+    icon: known?.icon || 'external',
+  }
 }
 
 function serverFields(value: Record<string, unknown> | null | undefined) {
@@ -266,9 +291,10 @@ export function CatalogProjectPage({
               <h2>{project.name}</h2>
               <p>{project.summary}</p>
               <div className="discover-project-stats">
-                {typeof project.downloads === 'number' && <span><Icon name="download" /> {t(project.downloads === 1 ? 'discover.detail.download' : 'discover.detail.downloads', { count: formatNumber(project.downloads, locale) || '0' })}</span>}
-                {typeof project.follows === 'number' && <span><Icon name="heart" /> {t(project.follows === 1 ? 'discover.detail.follower' : 'discover.detail.followers', { count: formatNumber(project.follows, locale) || '0' })}</span>}
+                {!projectIsServer && typeof project.downloads === 'number' && <span><Icon name="download" /> {t(project.downloads === 1 ? 'discover.detail.download' : 'discover.detail.downloads', { count: formatNumber(project.downloads, locale) || '0' })}</span>}
+                {!projectIsServer && typeof project.follows === 'number' && <span><Icon name="heart" /> {t(project.follows === 1 ? 'discover.detail.follower' : 'discover.detail.followers', { count: formatNumber(project.follows, locale) || '0' })}</span>}
                 {project.author && <span>{project.author}</span>}
+                {projectIsServer && <span className="discover-project-type"><Icon name="server" />{t('discover.server.projectType')}</span>}
               </div>
               <div className="discover-badges">
                 {uniqueCategories(project.categories).map((category) => (
@@ -281,11 +307,10 @@ export function CatalogProjectPage({
             </div>
           </header>
           {projectIsServer && project.enshroudedServer && (
-            <section className="discover-project-data" aria-label={t('discover.detail.serverDetails')}>
-              {serverFields(project.enshroudedServer).map(([key, value]) => (
-                <div key={key}><span>{key.replaceAll('_', ' ')}</span><strong>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</strong></div>
-              ))}
-            </section>
+            <CatalogServerDetails
+              server={project.enshroudedServer}
+              onJoin={(url) => onOpenLink(url)}
+            />
           )}
           {(projectType === 'schematic' || project.projectTypes.includes('schematic')) && project.schematic && (
             <section className="discover-project-data" aria-label={t('discover.detail.schematicDetails')}>
@@ -324,9 +349,14 @@ export function CatalogProjectPage({
                   <section>
                     <h3>{t('discover.detail.links')}</h3>
                     <div className="discover-project-links">
-                      {projectLinks.map(([name, url]) => (
-                        <button type="button" key={name} onClick={() => openLink(url)}>{name.replaceAll('_', ' ')}</button>
-                      ))}
+                      {projectLinks.map(([name, url]) => {
+                        const presentation = projectLinkPresentation(name, t)
+                        return <button className="discover-project-link" type="button" key={name} onClick={() => openLink(url)}>
+                          <Icon name={presentation.icon} />
+                          <span>{presentation.label}</span>
+                          <Icon name="external" />
+                        </button>
+                      })}
                     </div>
                   </section>
                 )}

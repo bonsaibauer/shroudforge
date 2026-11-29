@@ -154,7 +154,7 @@ export type CatalogProject = {
   dependencies: Array<{ id: string; name: string; summary: string }>
   schematic?: Record<string, unknown> | null
   enshroudedMod?: Record<string, unknown> | null
-  enshroudedServer?: Record<string, unknown> | null
+  enshroudedServer?: CatalogEnshroudedServer | null
   installedModId?: string
 }
 
@@ -192,6 +192,41 @@ export type CatalogProjectVersion = {
     }
   }>
   dependencies: Array<Record<string, unknown>>
+}
+
+export type CatalogEnshroudedServerGroup = {
+  name?: string
+  role?: string
+  can_kick_ban?: boolean
+  can_access_inventories?: boolean
+  can_edit_world?: boolean
+  can_edit_base?: boolean
+  can_extend_base?: boolean
+  reserved_slots?: number
+  password_visibility?: string
+}
+
+export type CatalogEnshroudedServer = {
+  address?: string
+  query_port?: number
+  verified_plays_2w?: number
+  region?: string | null
+  languages?: string[]
+  voice_chat_enabled?: boolean
+  voice_chat_mode?: string
+  text_chat_enabled?: boolean
+  user_groups?: CatalogEnshroudedServerGroup[]
+  ping?: {
+    data?: {
+      latency?: { secs?: number; nanos?: number } | null
+      name?: string
+      game_version?: string
+      map?: string
+      players_online?: number
+      players_max?: number
+      password_protected?: boolean
+    } | null
+  } | null
 }
 
 export type ModUpdate = {
