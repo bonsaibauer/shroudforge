@@ -60,6 +60,7 @@ export function App() {
   const { t, setLocale } = useI18n()
   const [data, setData] = useState<Snapshot>(empty)
   const [page, setPage] = useState<PageId>('news')
+  const [discoverHomeRequest, setDiscoverHomeRequest] = useState(0)
   const [installedTab, setInstalledTab] = useState<'mods' | 'schematics' | 'modpacks'>('mods')
   const [selectedMod, setSelectedMod] = useState<string | null>(null)
   const [selectedWikiArticle, setSelectedWikiArticle] = useState<string | null>(null)
@@ -542,6 +543,7 @@ export function App() {
       return
     }
     if (!pageVisible(next)) return
+    if (next === 'discover') setDiscoverHomeRequest((current) => current + 1)
     setSelectedMod(null)
     setSelectedWikiArticle(null)
     setPage(next)
@@ -904,6 +906,7 @@ export function App() {
             ) : (
               <Page
                 id={page}
+                discoverHomeRequest={discoverHomeRequest}
                 data={activeData}
                 settings={settings}
                 setSettings={setSettings}

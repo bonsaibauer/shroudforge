@@ -22,6 +22,7 @@ import type { ThemeId, ThemeTarget } from './themes/theme-types'
 
 export function Page({
   id,
+  discoverHomeRequest,
   data,
   settings,
   setSettings,
@@ -53,6 +54,7 @@ export function Page({
   onThemeTargetChange,
 }: {
   id: PageId
+  discoverHomeRequest: number
   data: Snapshot
   settings: Settings
   setSettings(v: Settings): void
@@ -101,6 +103,7 @@ export function Page({
   if (id === 'discover')
     return (
       <Discover
+        homeRequest={discoverHomeRequest}
         catalog={data.catalog}
         updaterAvailable={data.release.updaterAvailable === true}
         enabled={data.settings.modulePreferences?.updates?.enabled === true}

@@ -164,6 +164,7 @@ function compactNumber(value: number, locale: string) {
 }
 
 export function Discover({
+  homeRequest,
   catalog: currentCatalog,
   updaterAvailable,
   enabled,
@@ -174,6 +175,7 @@ export function Discover({
   gameVersion,
   onCommand,
 }: {
+  homeRequest: number
   catalog?: Catalog
   updaterAvailable: boolean
   enabled: boolean
@@ -193,7 +195,7 @@ export function Discover({
     Math.max(1, Number(new URLSearchParams(window.location.search).get('page')) || catalog.page || 1),
   )
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(() =>
-    new URLSearchParams(window.location.search).get('project'),
+    homeRequest === 0 ? new URLSearchParams(window.location.search).get('project') : null,
   )
   const [projectTab, setProjectTab] = useState<ProjectTab>(() =>
     readProjectTab(new URLSearchParams(window.location.search).get('tab')),
@@ -359,6 +361,14 @@ export function Discover({
     setDetailLoading(false)
     writeUrl(filters, page, null)
   }
+
+  useEffect(() => {
+    if (homeRequest === 0) return
+    setPendingPack(null)
+    if (selectedProjectId || new URLSearchParams(window.location.search).has('project')) {
+      closeProject()
+    }
+  }, [homeRequest])
 
   useEffect(() => {
     if (!started.current) {
