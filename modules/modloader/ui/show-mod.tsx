@@ -1,4 +1,4 @@
-import type { ModInfo, SettingDefinition } from './mod-types'
+import type { ModInfo, ModReleaseChannel, SettingDefinition } from './mod-types'
 import { postRequest } from '../../transport/ui/send-host-command'
 import { TranslationKey, useI18n } from '../../ui-resources/i18n'
 import { LinkDefinition } from './ui-snapshot'
@@ -16,6 +16,12 @@ import { useEffect, useState } from 'react'
 import { ModSetting, settingIsEnabled } from './edit-mod-setting'
 import { useModSettings } from './save-mod-settings'
 import linkOrder from '../mod_link_order.json'
+
+const releaseChannelMessages: Record<ModReleaseChannel, TranslationKey> = {
+  release: 'mod.channel.release',
+  beta: 'mod.channel.beta',
+  alpha: 'mod.channel.alpha',
+}
 
 export function NativeModPage({ mod, openDllManager, remoteTarget }: { mod: ModInfo; openDllManager: () => void; remoteTarget: 'client' | 'server' }) {
   const { t } = useI18n()
@@ -213,17 +219,24 @@ export function ModPage({
         }
       />
       <section className="mod-status-row">
-        <strong
-          className={'mod-state-chip ' + stateCode}
-          title={
-            status?.code === 'native-dll-disable-pending'
-              ? t('mod.status.disablePending')
-              : status?.detail
-          }
-        >
-          {stateCode === 'restart' && <Icon name="refresh" />}
-          {stateLabel}
-        </strong>
+        <div className="mod-status-badges">
+          <strong
+            className={'mod-state-chip ' + stateCode}
+            title={
+              status?.code === 'native-dll-disable-pending'
+                ? t('mod.status.disablePending')
+                : status?.detail
+            }
+          >
+            {stateCode === 'restart' && <Icon name="refresh" />}
+            {stateLabel}
+          </strong>
+          {mod.releaseChannel && (
+            <strong className={`mod-state-chip mod-channel-chip ${mod.releaseChannel}`}>
+              {t(releaseChannelMessages[mod.releaseChannel])}
+            </strong>
+          )}
+        </div>
         <div className="mod-enable-group">
           <span>{t('common.active')}</span>
           <SettingSwitch

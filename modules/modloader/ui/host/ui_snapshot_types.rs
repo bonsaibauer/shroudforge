@@ -30,6 +30,7 @@ pub(crate) struct ModInfo {
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) version: String,
+    pub(crate) release_channel: Option<shroudforge_package::ModReleaseChannel>,
     pub(crate) dependencies: Vec<ModDependencyInfo>,
     pub(crate) ecosystem: &'static str,
     pub(crate) target: String,

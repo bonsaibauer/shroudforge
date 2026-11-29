@@ -131,6 +131,9 @@ pub(crate) fn read_mods(root: &Path, locale: &str) -> Vec<ModInfo> {
                 .and_then(|value| value.as_str())
                 .unwrap_or("unknown")
                 .into(),
+            release_channel: value
+                .get("releaseChannel")
+                .and_then(|channel| serde_json::from_value(channel.clone()).ok()),
             dependencies,
             ecosystem,
             target: value

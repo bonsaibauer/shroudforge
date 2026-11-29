@@ -562,3 +562,8 @@ body.reduced-motion .modded-dragon-flight{display:none}
   color: var(--sf-text-strong);
   background: rgba(91,203,146,.14);
 }
+
+.mod-status-badges{display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0}
+.mod-channel-chip.release{color:var(--sf-green);background:var(--sf-green-soft);border-color:rgba(98,214,154,.32)}
+.mod-channel-chip.beta{color:var(--sf-orange);background:var(--sf-orange-soft);border-color:rgba(233,173,91,.32)}
+.mod-channel-chip.alpha{color:var(--sf-red);background:var(--sf-red-soft);border-color:rgba(255,112,120,.32)}
