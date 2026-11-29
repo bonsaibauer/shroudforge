@@ -823,6 +823,7 @@ export function Discover({
                 : undefined
               const canInstall = Boolean(item.latestVersionId) && !installed && item.projectType !== 'server'
               const updated = relativeDate(item.dateModified, locale)
+              const categories = uniqueCategories(item.categories)
               return (
                 <article className="discover-row" key={item.id} onClick={(event) => {
                   if (!(event.target as HTMLElement).closest('button, a, input, select')) openProject(item)
@@ -840,8 +841,7 @@ export function Discover({
                     </div>
                     <p className="discover-row-summary">{item.summary}</p>
                     <div className="discover-badges">
-                      <EnvironmentBadge environment={item.environment} catalog />
-                      {uniqueCategories(item.categories).map((category) => (
+                      {categories.map((category) => (
                         <CategoryBadge
                           value={category}
                           key={category}
@@ -850,9 +850,9 @@ export function Discover({
                             : undefined}
                         />
                       ))}
-                      {strings(item.loaders).map((loader) => (
-                        <LoaderBadge value={loader} key={loader} />
-                      ))}
+                      {categories.length > 0 && <span className="discover-badge-line-break" aria-hidden="true" />}
+                      {strings(item.loaders).map((loader) => <LoaderBadge value={loader} key={loader} />)}
+                      <EnvironmentBadge environment={item.environment} catalog />
                       {installed && <span className="discover-badge installed">{t('mod.installed')} · {installed.version}</span>}
                       {update && <span className="discover-badge update">{t('discover.status.update', { version: update.latestVersion || '' })}</span>}
                     </div>

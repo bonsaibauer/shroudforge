@@ -34,7 +34,7 @@ export function uniqueCategories(values: string[] | undefined) {
   return (values || []).flatMap((value) => {
     const category = value.trim()
     const key = category.toLowerCase()
-    if (!category || seen.has(key)) return []
+    if (!category || key === 'eml' || key === 'shroudforge' || seen.has(key)) return []
     seen.add(key)
     return [category]
   })

@@ -588,6 +588,12 @@
   gap: 5px;
 }
 
+.discover-badge-line-break {
+  flex: 0 0 100%;
+  width: 0;
+  height: 0;
+}
+
 .discover-badge {
   max-width: 100%;
   padding: 4px 8px;

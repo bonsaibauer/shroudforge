@@ -1245,17 +1245,21 @@ fn string_values(value: Option<&serde_json::Value>) -> Vec<String> {
 }
 
 fn catalog_categories(project: &serde_json::Value) -> Vec<String> {
-    let categories = string_values(project.get("display_categories"));
-    let categories = if categories.is_empty() {
-        string_values(project.get("categories"))
-    } else {
-        categories
-    };
+    let categories = ["display_categories", "additional_categories", "categories"]
+        .into_iter()
+        .map(|field| string_values(project.get(field)))
+        .find(|categories| !categories.is_empty())
+        .unwrap_or_default();
     let mut seen = HashSet::new();
     categories
         .into_iter()
         .map(|category| category.trim().to_owned())
-        .filter(|category| !category.is_empty() && seen.insert(category.to_ascii_lowercase()))
+        .filter(|category| {
+            let key = category.to_ascii_lowercase();
+            !category.is_empty()
+                && !matches!(key.as_str(), "eml" | "shroudforge")
+                && seen.insert(key)
+        })
         .collect()
 }
 
@@ -1438,7 +1442,7 @@ pub fn fetch_catalog_project(
         return Err("invalid ShroudEdit project ID".into());
     }
     let base = provider.base_url.trim_end_matches('/');
-    let detail_key = api_cache::key("project-detail-v2", base, &serde_json::json!(project_id));
+    let detail_key = api_cache::key("project-detail-v3", base, &serde_json::json!(project_id));
     if let Some(mut cached) =
         api_cache::read::<serde_json::Value>(root, &detail_key, CATALOG_DETAIL_CACHE_SECONDS)
     {
