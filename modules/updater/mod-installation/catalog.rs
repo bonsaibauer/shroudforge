@@ -1445,24 +1445,32 @@ pub fn fetch_catalog_project(
         let id = cached
             .get("id")
             .and_then(serde_json::Value::as_str)
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .to_owned();
         let slug = cached
             .get("slug")
             .and_then(serde_json::Value::as_str)
-            .unwrap_or_default();
-        cached["installedModId"] = installed_mod_for_catalog_project(root, id, slug)
+            .unwrap_or_default()
+            .to_owned();
+        cached["installedModId"] = installed_mod_for_catalog_project(root, &id, &slug)
             .map(serde_json::Value::String)
             .unwrap_or(serde_json::Value::Null);
+        if let Some(project) = cached.as_object_mut() {
+            project.remove("serverAccessPasswords");
+        }
+        if cached
+            .get("enshroudedServer")
+            .is_some_and(serde_json::Value::is_object)
+        {
+            if let Ok(client) = catalog_project_client() {
+                cached["serverAccessPasswords"] = serde_json::Value::Array(
+                    fetch_public_server_passwords(&client, base, &id),
+                );
+            }
+        }
         return Ok(cached);
     }
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(20))
-        .user_agent(format!(
-            "ShroudForge/{} (catalog-project)",
-            env!("CARGO_PKG_VERSION")
-        ))
-        .build()
-        .map_err(|error| error.to_string())?;
+    let client = catalog_project_client()?;
     let mut projects = fetch_catalog_projects(&client, base, &[project_id.to_owned()])?;
     let project = projects
         .remove(project_id)
@@ -1619,7 +1627,43 @@ pub fn fetch_catalog_project(
         "installedModId": installed_mod_id
     });
     api_cache::write(root, detail_key, &detail);
+    let mut detail = detail;
+    if detail
+        .get("enshroudedServer")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        detail["serverAccessPasswords"] = serde_json::Value::Array(
+            fetch_public_server_passwords(&client, base, &project_id),
+        );
+    }
     Ok(detail)
+}
+
+fn catalog_project_client() -> Result<reqwest::blocking::Client, String> {
+    reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .user_agent(format!(
+            "ShroudForge/{} (catalog-project)",
+            env!("CARGO_PKG_VERSION")
+        ))
+        .build()
+        .map_err(|error| error.to_string())
+}
+
+fn fetch_public_server_passwords(
+    client: &reqwest::blocking::Client,
+    base: &str,
+    project_id: &str,
+) -> Vec<serde_json::Value> {
+    client
+        .get(format!("{base}/v3/project/{project_id}/server-access"))
+        .timeout(Duration::from_secs(5))
+        .send()
+        .ok()
+        .filter(|response| response.status().is_success())
+        .and_then(|response| response.json::<serde_json::Value>().ok())
+        .and_then(|value| value.as_array().cloned())
+        .unwrap_or_default()
 }
 
 pub fn read_catalog_install_registry(root: &Path) -> serde_json::Value {

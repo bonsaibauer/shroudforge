@@ -155,6 +155,7 @@ export type CatalogProject = {
   schematic?: Record<string, unknown> | null
   enshroudedMod?: Record<string, unknown> | null
   enshroudedServer?: CatalogEnshroudedServer | null
+  serverAccessPasswords?: CatalogServerAccessPassword[]
   installedModId?: string
 }
 
@@ -227,6 +228,11 @@ export type CatalogEnshroudedServer = {
       password_protected?: boolean
     } | null
   } | null
+}
+
+export type CatalogServerAccessPassword = {
+  group_name: string
+  password: string
 }
 
 export type ModUpdate = {

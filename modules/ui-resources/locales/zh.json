@@ -374,6 +374,7 @@
   "discover.server.copyAddress": "复制地址",
   "discover.server.addressCopied": "已复制服务器地址",
   "discover.server.copied": "已复制",
+  "discover.server.copyPassword": "复制密码",
   "discover.server.play": "开始游戏",
   "discover.server.information": "服务器信息",
   "discover.server.gameVersion": "游戏版本",

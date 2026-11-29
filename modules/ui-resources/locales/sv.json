@@ -374,6 +374,7 @@
   "discover.server.copyAddress": "Kopiera adress",
   "discover.server.addressCopied": "Serveradressen har kopierats",
   "discover.server.copied": "Kopierat",
+  "discover.server.copyPassword": "Kopiera lösenord",
   "discover.server.play": "Spela",
   "discover.server.information": "Serverinformation",
   "discover.server.gameVersion": "Spelversion",

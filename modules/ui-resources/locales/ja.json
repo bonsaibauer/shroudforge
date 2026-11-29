@@ -374,6 +374,7 @@
   "discover.server.copyAddress": "アドレスをコピー",
   "discover.server.addressCopied": "サーバーアドレスをコピーしました",
   "discover.server.copied": "コピーしました",
+  "discover.server.copyPassword": "パスワードをコピー",
   "discover.server.play": "プレイ",
   "discover.server.information": "サーバー情報",
   "discover.server.gameVersion": "ゲームバージョン",

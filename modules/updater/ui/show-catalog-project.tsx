@@ -309,6 +309,7 @@ export function CatalogProjectPage({
           {projectIsServer && project.enshroudedServer && (
             <CatalogServerDetails
               server={project.enshroudedServer}
+              publicPasswords={project.serverAccessPasswords}
               onJoin={(url) => onOpenLink(url)}
             />
           )}

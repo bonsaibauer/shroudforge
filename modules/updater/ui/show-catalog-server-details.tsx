@@ -2,10 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { writeClipboardText } from '../../ui-resources/copy-to-clipboard'
 import { useI18n, type TranslationKey } from '../../ui-resources/i18n'
 import { Icon } from '../../ui-resources/show-icon'
-import type { CatalogEnshroudedServer, CatalogEnshroudedServerGroup } from './update-types'
+import type {
+  CatalogEnshroudedServer,
+  CatalogEnshroudedServerGroup,
+  CatalogServerAccessPassword,
+} from './update-types'
 
 type Props = {
   server: CatalogEnshroudedServer
+  publicPasswords?: CatalogServerAccessPassword[]
   onJoin: (url: string) => void
 }
 
@@ -69,10 +74,12 @@ function groupIcon(role: string | undefined): string {
   return 'user'
 }
 
-export function CatalogServerDetails({ server, onJoin }: Props) {
+export function CatalogServerDetails({ server, publicPasswords = [], onJoin }: Props) {
   const { t, locale } = useI18n()
   const [copied, setCopied] = useState(false)
+  const [copiedPasswordGroup, setCopiedPasswordGroup] = useState<string | null>(null)
   const resetCopied = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const resetPasswordCopied = useRef<ReturnType<typeof setTimeout> | null>(null)
   const address = server.address?.trim() || ''
   const port = typeof server.query_port === 'number' && Number.isInteger(server.query_port) && server.query_port > 0 && server.query_port <= 65535
     ? server.query_port
@@ -89,9 +96,15 @@ export function CatalogServerDetails({ server, onJoin }: Props) {
     : undefined
   const groups = Array.isArray(server.user_groups) ? server.user_groups : []
   const languages = Array.isArray(server.languages) ? server.languages.filter(Boolean) : []
+  const passwordsByGroup = new Map(
+    publicPasswords
+      .filter((entry) => entry.group_name.trim() && entry.password)
+      .map((entry) => [entry.group_name.trim().toLowerCase(), entry.password]),
+  )
 
   useEffect(() => () => {
     if (resetCopied.current) clearTimeout(resetCopied.current)
+    if (resetPasswordCopied.current) clearTimeout(resetPasswordCopied.current)
   }, [])
 
   const copyAddress = async () => {
@@ -103,6 +116,17 @@ export function CatalogServerDetails({ server, onJoin }: Props) {
       resetCopied.current = setTimeout(() => setCopied(false), 1800)
     } catch {
       setCopied(false)
+    }
+  }
+
+  const copyPassword = async (groupName: string, password: string) => {
+    try {
+      await writeClipboardText(password)
+      setCopiedPasswordGroup(groupName)
+      if (resetPasswordCopied.current) clearTimeout(resetPasswordCopied.current)
+      resetPasswordCopied.current = setTimeout(() => setCopiedPasswordGroup(null), 1800)
+    } catch {
+      setCopiedPasswordGroup(null)
     }
   }
 
@@ -221,6 +245,9 @@ export function CatalogServerDetails({ server, onJoin }: Props) {
           <h3>{t('discover.server.access')}</h3>
           <div className="discover-server-group-list">
             {groups.map((group, index) => {
+              const groupKey = group.name?.trim().toLowerCase() || ''
+              const publicPassword = passwordsByGroup.get(groupKey)
+              const passwordCopied = copiedPasswordGroup === groupKey
               const permissions = PERMISSION_LABELS
                 .filter(([key]) => group[key] === true)
                 .map(([, key]) => t(key))
@@ -232,7 +259,21 @@ export function CatalogServerDetails({ server, onJoin }: Props) {
                     <span className="discover-server-role">{groupRole(group.role, t)}</span>
                   </div>
                   <div className="discover-server-tags">
-                    <span className="discover-server-tag"><Icon name={group.password_visibility === 'none' ? 'lock-open' : 'lock'} />{passwordVisibility(group.password_visibility, t)}</span>
+                    {!publicPassword && (
+                      <span className="discover-server-tag"><Icon name={group.password_visibility === 'none' ? 'lock-open' : 'lock'} />{passwordVisibility(group.password_visibility, t)}</span>
+                    )}
+                    {publicPassword && (
+                      <button
+                        className={`discover-server-copy-password${passwordCopied ? ' copied' : ''}`}
+                        type="button"
+                        onClick={() => copyPassword(groupKey, publicPassword)}
+                        aria-label={t(passwordCopied ? 'discover.server.copied' : 'discover.server.copyPassword')}
+                        title={t(passwordCopied ? 'discover.server.copied' : 'discover.server.copyPassword')}
+                      >
+                        <Icon name={passwordCopied ? 'check' : 'copy'} />
+                        <span>{t(passwordCopied ? 'discover.server.copied' : 'discover.server.copyPassword')}</span>
+                      </button>
+                    )}
                     {typeof group.reserved_slots === 'number' && group.reserved_slots > 0 && (
                       <span className="discover-server-tag"><Icon name="users" />{t('discover.server.reservedSlots', { count: formatNumber(group.reserved_slots, locale) })}</span>
                     )}

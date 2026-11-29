@@ -374,6 +374,7 @@
   "discover.server.copyAddress": "Copiar dirección",
   "discover.server.addressCopied": "Dirección del servidor copiada",
   "discover.server.copied": "Copiado",
+  "discover.server.copyPassword": "Copiar contraseña",
   "discover.server.play": "Jugar",
   "discover.server.information": "Información del servidor",
   "discover.server.gameVersion": "Versión del juego",

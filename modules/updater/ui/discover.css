@@ -1513,6 +1513,38 @@
   height: 14px;
 }
 
+.discover-server-copy-password {
+  display: inline-flex;
+  min-height: 30px;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--sf-line-strong);
+  border-radius: 7px;
+  color: var(--sf-gold-bright);
+  background: rgba(202, 170, 103, 0.08);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.discover-server-copy-password:hover,
+.discover-server-copy-password.copied {
+  border-color: rgba(202, 170, 103, 0.62);
+  background: rgba(202, 170, 103, 0.16);
+}
+
+.discover-server-copy-password:focus-visible {
+  outline: 2px solid var(--sf-gold-bright);
+  outline-offset: 2px;
+}
+
+.discover-server-copy-password > .icon {
+  width: 14px;
+  height: 14px;
+}
+
 .discover-server-play {
   min-height: 42px;
   gap: 8px;
