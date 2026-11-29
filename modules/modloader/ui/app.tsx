@@ -196,7 +196,7 @@ export function App() {
 
   useEffect(() => {
     if (!themeBurst) return
-    const timeout = window.setTimeout(() => setThemeBurst(null), 1450)
+    const timeout = window.setTimeout(() => setThemeBurst(null), 4800)
     return () => window.clearTimeout(timeout)
   }, [themeBurst])
 

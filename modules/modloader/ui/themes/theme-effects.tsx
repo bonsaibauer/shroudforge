@@ -12,14 +12,14 @@ function particles(count: number) {
 function styleFor(index: number, burst: boolean): React.CSSProperties {
   const x = (index * 37 + 13) % 100
   const delay = burst ? (index % 8) * 0.012 : -(index % 29) * 0.38
-  const duration = burst ? 0.9 + (index % 6) * 0.12 : 7.5 + (index % 13) * 0.72
-  const size = burst ? 2 + (index % 4) : 2 + (index % 3)
+  const duration = burst ? 2.4 + (index % 6) * 0.4 : 7.5 + (index % 13) * 0.72
+  const size = burst ? 16 + (index % 9) * 3 : 2 + (index % 3)
   return {
     '--particle-x': `${x}%`,
     '--particle-delay': `${delay}s`,
     '--particle-duration': `${duration}s`,
     '--particle-size': `${size}px`,
-    '--particle-drift': `${((index * 23) % 120) - 60}px`,
+    '--particle-drift': `${((index * 23) % (burst ? 720 : 120)) - (burst ? 360 : 60)}px`,
     '--particle-opacity': `${0.38 + (index % 5) * 0.12}`,
   } as React.CSSProperties
 }
@@ -27,7 +27,7 @@ function styleFor(index: number, burst: boolean): React.CSSProperties {
 function ParticleField({ theme, burst = false }: { theme: AnimatedThemeId; burst?: boolean }) {
   return (
     <div className={`theme-particle-field theme-particle-field-${theme}${burst ? ' theme-particle-field-burst' : ''}`} aria-hidden="true">
-      {particles(burst ? 34 : theme === 'flameborn' ? 48 : 34).map((index) => (
+      {particles(burst ? 72 : theme === 'flameborn' ? 48 : 34).map((index) => (
         <span className="theme-particle" key={index} style={styleFor(index, burst)}>
           {theme === 'frostwing' && <span className="theme-snow-crystal">✦</span>}
         </span>
