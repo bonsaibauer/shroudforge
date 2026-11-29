@@ -7,9 +7,7 @@ import { Loading } from '../../ui-resources/show-empty-state'
 import { CatalogIcon } from './show-catalog-icon'
 import { DiscoverFilter } from './show-discover-filter'
 import { LoaderBadge } from './show-loader-badge'
-import { UpdateProgress } from './show-update-progress'
-import { updateStateLabels } from './show-update-queue'
-import type { UpdateQueueItem, CatalogGalleryImage, CatalogProject, CatalogProjectVersion } from './update-types'
+import type { CatalogGalleryImage, CatalogProject, CatalogProjectVersion } from './update-types'
 
 type ProjectTab = 'description' | 'versions' | 'gallery'
 
@@ -30,7 +28,6 @@ type Props = {
   error?: string | null
   enabled: boolean
   installed: boolean
-  installation?: UpdateQueueItem
   onClose: () => void
   onTab: (tab: ProjectTab) => void
   onVersion: (versionId: string) => void
@@ -128,7 +125,6 @@ export function CatalogProjectPage({
   error,
   enabled,
   installed,
-  installation,
   onClose,
   onTab,
   onVersion,
@@ -279,14 +275,6 @@ export function CatalogProjectPage({
               <button className="button ghost" type="button" onClick={onClose}>{t('discover.detail.backToResults')}</button>
             </div>
           </header>
-          {installation && installation.state !== 'error' && <div className="notice" role="status">
-            <Icon name={installation.state === 'waitingForGame' ? 'refresh' : installation.state === 'complete' ? 'check' : 'download'} />
-            {t(updateStateLabels[installation.state] || 'updates.queue.state.queued')}
-            {installation.progress && installation.state !== 'cancelled' &&
-              <UpdateProgress release={{ currentVersion: '', updateAvailable: false, staged: false,
-                ...installation.progress, state: installation.state === 'complete' ? 'installed' : installation.state }} />}
-          </div>}
-
           {projectIsServer && project.enshroudedServer && (
             <section className="discover-project-data" aria-label={t('discover.detail.serverDetails')}>
               {serverFields(project.enshroudedServer).map(([key, value]) => (

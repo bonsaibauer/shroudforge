@@ -331,7 +331,7 @@
   "discover.detail.loading": "Projektdetails werden geladen …",
   "discover.detail.failed": "Projektdetails konnten nicht geladen werden.",
   "discover.detail.description": "Beschreibung",
-  "discover.detail.backToResults": "Zurück zu den Ergebnissen",
+  "discover.detail.backToResults": "Zurück",
   "discover.detail.download": "{count} Download",
   "discover.detail.downloads": "{count} Downloads",
   "discover.detail.follower": "{count} Follower",

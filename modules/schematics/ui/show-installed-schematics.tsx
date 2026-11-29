@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { postRequest } from '../../transport/ui/send-host-command'
+import { logUiEvent } from '../../logging/ui/log-ui-event'
 import type { SchematicInfo } from './schematic-types'
 import { useI18n } from '../../ui-resources/i18n'
 import { Card } from '../../ui-resources/show-card'
@@ -56,7 +57,11 @@ export function InstalledSchematics({
   const readCover = (file?: File) => {
     if (!file || !coverTarget) return
     if (file.size > 64 * 1024 * 1024) {
-      window.alert(t('schematics.importTooLarge'))
+      logUiEvent({
+        level: 'ERROR', source: 'modloader', operation: 'set-schematic-cover', subject: file.name,
+        message: `Schematic cover exceeds the 64 MiB limit (${file.size} bytes).`,
+        notify: true, notifyMessage: t('schematics.importTooLarge'),
+      })
       setCoverTarget(null)
       return
     }
@@ -73,7 +78,11 @@ export function InstalledSchematics({
   const importSchematic = (file?: File) => {
     if (!file) return
     if (file.size > 64 * 1024 * 1024) {
-      window.alert(t('schematics.importTooLarge'))
+      logUiEvent({
+        level: 'ERROR', source: 'modloader', operation: 'import-schematic', subject: file.name,
+        message: `Schematic file exceeds the 64 MiB limit (${file.size} bytes).`,
+        notify: true, notifyMessage: t('schematics.importTooLarge'),
+      })
       return
     }
     const suggestedName = file.name
@@ -86,7 +95,11 @@ export function InstalledSchematics({
     reader.onload = () => {
       if (typeof reader.result === 'string') manage('import', name, reader.result)
     }
-    reader.onerror = () => window.alert(t('schematics.importFailed'))
+    reader.onerror = () => logUiEvent({
+      level: 'ERROR', source: 'modloader', operation: 'import-schematic', subject: file.name,
+      message: `Failed to read schematic file: ${reader.error?.message || 'Unknown file read error.'}`,
+      notify: true, notifyMessage: t('schematics.importFailed'),
+    })
     reader.readAsDataURL(file)
   }
 

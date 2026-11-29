@@ -771,9 +771,6 @@ export function Discover({
           onVersionFiltersChange={(nextFilters) =>
             navigateProject('versions', null, 1, nextFilters)
           }
-          installation={detail ? pendingItem(detail.id) || queue?.items
-            .filter((item) => item.payload?.projectId === detail.id)
-            .sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0))[0] : undefined}
           onInstall={installSelectedVersion}
           onOpenProject={openProjectById}
           onOpenLink={(url) => onCommand('open-url', { url })}
