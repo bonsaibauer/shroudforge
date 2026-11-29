@@ -53,6 +53,12 @@ export const iconPaths: Record<string, React.ReactNode> = {
       <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
     </>
   ),
+  'category-castle': (
+    <>
+      <path d="M3 21V8h4v3h3V8h4v3h3V8h4v13H3Z" />
+      <path d="M3 8V4h4v4m3 0V4h4v4m3 0V4h4v4M9 21v-5a3 3 0 0 1 6 0v5" />
+    </>
+  ),
   'category-cursed': (
     <>
       <rect x="7" y="7.5" width="10" height="14" rx="5" />
@@ -103,6 +109,12 @@ export const iconPaths: Record<string, React.ReactNode> = {
       <line x1="1" y1="14" x2="7" y2="14" />
       <line x1="9" y1="8" x2="15" y2="8" />
       <line x1="17" y1="16" x2="23" y2="16" />
+    </>
+  ),
+  'category-home': (
+    <>
+      <path d="m2 11 10-8 10 8M5 9v12h14V9M9 21v-7h6v7" />
+      <path d="M17 5V3h3v5" />
     </>
   ),
   'category-library': (

@@ -6,6 +6,7 @@ import { EnvironmentBadge } from '../../ui-resources/show-environment-badge'
 import { Loading } from '../../ui-resources/show-empty-state'
 import { CatalogIcon } from './show-catalog-icon'
 import { DiscoverFilter } from './show-discover-filter'
+import { LoaderBadge } from './show-loader-badge'
 import { UpdateProgress } from './show-update-progress'
 import { updateStateLabels } from './show-update-queue'
 import type { UpdateQueueItem, CatalogGalleryImage, CatalogProject, CatalogProjectVersion } from './update-types'
@@ -343,7 +344,7 @@ export function CatalogProjectPage({
                       <strong className="discover-latest-version">{latestVersion.versionNumber || latestVersion.name}</strong>
                       <div className="discover-project-tags">
                         {latestVersion.gameVersions.map((value) => <span className="discover-badge" key={value}>{value}</span>)}
-                        {latestVersion.loaders.map((value) => <span className="discover-badge loader" key={value}>{value}</span>)}
+                        {latestVersion.loaders.map((value) => <LoaderBadge value={value} key={value} />)}
                       </div>
                       {renderInstallButton(latestVersionId)}
                       {latestVersion.published && <p className="discover-project-date">{t('discover.detail.published')} {formatDate(latestVersion.published, locale)}</p>}
@@ -489,16 +490,12 @@ export function CatalogProjectPage({
                         </td>
                         <td>
                           {version.loaders.map((value) => (
-                            <button
-                              className="discover-badge loader discover-version-filter-tag"
-                              type="button"
-                              data-no-row-click
-                              aria-pressed={versionFilters.platform.includes(value)}
+                            <LoaderBadge
+                              value={value}
+                              pressed={versionFilters.platform.includes(value)}
                               key={value}
                               onClick={() => toggleVersionFilter('platform', value)}
-                            >
-                              {value}
-                            </button>
+                            />
                           ))}
                           <EnvironmentBadge environment={version.environment} catalog />
                         </td>
@@ -566,9 +563,7 @@ export function CatalogProjectPage({
                     <section>
                       <h3>{t('discover.detail.loaders')}</h3>
                       <div className="discover-version-tags">
-                        {selectedVersion.loaders.map((value) => (
-                          <span className="discover-badge loader" key={value}>{value}</span>
-                        ))}
+                        {selectedVersion.loaders.map((value) => <LoaderBadge value={value} key={value} />)}
                         {!selectedVersion.loaders.length && (
                           <span className="discover-version-compatibility-empty">—</span>
                         )}

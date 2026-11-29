@@ -1,4 +1,5 @@
 import { Icon } from '../../ui-resources/show-icon'
+import { loaderDisplayLabel, loaderIconName } from './show-loader-badge'
 
 type DiscoverFilterBase = {
   name: string
@@ -24,12 +25,14 @@ type MultipleDiscoverFilter = DiscoverFilterBase & {
 
 const CATEGORY_ICON_VALUES = new Set([
   'adventure',
+  'castle',
   'cursed',
   'decoration',
   'economy',
   'equipment',
   'food',
   'game-mechanics',
+  'home',
   'library',
   'magic',
   'management',
@@ -47,18 +50,6 @@ const CATEGORY_ICON_VALUES = new Set([
 
 const CATEGORY_DISPLAY_LABELS: Record<string, string> = {
   worldgen: 'World Generation',
-}
-
-const LOADER_ICON_VALUES = new Set([
-  'eml',
-  'shroudforge',
-  'shroudtopia',
-])
-
-const LOADER_DISPLAY_LABELS: Record<string, string> = {
-  eml: 'EML',
-  shroudforge: 'ShroudForge',
-  shroudtopia: 'Shroudtopia',
 }
 
 export function DiscoverFilter(props: SingleDiscoverFilter | MultipleDiscoverFilter) {
@@ -80,20 +71,25 @@ export function DiscoverFilter(props: SingleDiscoverFilter | MultipleDiscoverFil
       .join(' ')
 
     if (className === 'category') {
-      return CATEGORY_DISPLAY_LABELS[option.value] || titleCase(option.value)
+      const normalized = option.value.trim().toLowerCase()
+      return CATEGORY_DISPLAY_LABELS[normalized] || titleCase(option.value)
     }
     if (className === 'loader') {
-      return LOADER_DISPLAY_LABELS[option.value] || titleCase(option.label)
+      return loaderIconName(option.value) ? loaderDisplayLabel(option.value) : titleCase(option.label)
     }
     if (className === 'version-channel') return titleCase(option.label)
     return option.label
   }
   const optionIcon = (value: string) => {
-    const iconName = className === 'category' && CATEGORY_ICON_VALUES.has(value)
-      ? `category-${value}`
-      : className === 'loader' && LOADER_ICON_VALUES.has(value)
-        ? `loader-${value}`
-        : undefined
+    const normalized = value.trim().toLowerCase()
+    let iconName: string | undefined
+    if (className === 'category' && CATEGORY_ICON_VALUES.has(normalized)) {
+      iconName = `category-${normalized}`
+    } else if (className === 'loader') {
+      iconName = loaderIconName(value)
+    } else if (className === 'environment' && (normalized === 'client' || normalized === 'server')) {
+      iconName = normalized
+    }
 
     return iconName ? <Icon name={iconName} /> : null
   }
@@ -135,7 +131,11 @@ export function DiscoverFilter(props: SingleDiscoverFilter | MultipleDiscoverFil
   ) : (
     <div className="discover-filter-menu" role="radiogroup" aria-label={label}>
       {options.map((option) => (
-        <label key={option.value}>
+        <label
+          key={option.value}
+          className={`discover-filter-option discover-filter-radio${className ? ` ${className}` : ''}${props.value === option.value ? ' is-selected' : ''}${disabled ? ' is-disabled' : ''}`}
+          data-filter-value={option.value}
+        >
           <input
             type="radio"
             name={name}
@@ -144,7 +144,9 @@ export function DiscoverFilter(props: SingleDiscoverFilter | MultipleDiscoverFil
             disabled={disabled}
             onChange={() => props.onChange(option.value)}
           />
-          {option.label}
+          {optionIcon(option.value)}
+          <span>{optionLabel(option)}</span>
+          <span className="discover-filter-option-check" aria-hidden="true">✓</span>
         </label>
       ))}
     </div>

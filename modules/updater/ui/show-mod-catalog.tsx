@@ -18,6 +18,7 @@ import { UpdaterAvailability } from './show-updater-availability'
 import { CatalogProjectPage, type ProjectVersionFilters } from './show-catalog-project'
 import { CatalogIcon } from './show-catalog-icon'
 import { DiscoverFilter } from './show-discover-filter'
+import { LoaderBadge } from './show-loader-badge'
 import type { ModInfo } from '../../modloader/ui/mod-types'
 import type { Snapshot } from '../../modloader/ui/ui-snapshot'
 import './discover.css'
@@ -395,7 +396,7 @@ export function Discover({
 
       page
         .querySelectorAll<HTMLDetailsElement>(
-          '.discover-option-filter[open], .discover-environment-filter[open]',
+          '.discover-option-filter[open]',
         )
         .forEach((filter) => {
           if (!filter.contains(target)) filter.open = false
@@ -405,7 +406,7 @@ export function Discover({
       if (event.key !== 'Escape') return
       discoverPageRef.current
         ?.querySelectorAll<HTMLDetailsElement>(
-          '.discover-option-filter[open], .discover-environment-filter[open]',
+          '.discover-option-filter[open]',
         )
         .forEach((filter) => {
           filter.open = false
@@ -635,35 +636,22 @@ export function Discover({
             />
           )}
           {(filters.projectType === 'mod' || filters.projectType === 'modpack') && (
-            <details className="discover-environment-filter">
-              <summary>
-                <span className="discover-filter-visible"><strong>{t('discover.filter.environment')}</strong></span>
-                <span className="discover-filter-measure" aria-hidden="true">
-                  {(['client', 'server'] as const).map((side) => (
-                    <span key={side}><Icon name={side} />{t(side === 'client' ? 'mod.environment.client' : 'mod.environment.server')}</span>
-                  ))}
-                </span>
-              </summary>
-              <div className="discover-filter-menu">
-                {(['client', 'server'] as const).map((side) => (
-                  <label key={side}>
-                    <input
-                      type="checkbox"
-                      disabled={!actionsEnabled}
-                      checked={filters.environment.includes(side)}
-                      onChange={(event) => searchCatalog({
-                        ...filters,
-                        environment: event.target.checked
-                          ? [...filters.environment, side]
-                          : filters.environment.filter((value) => value !== side),
-                      }, 1)}
-                    />
-                    <Icon name={side} />
-                    {t(side === 'client' ? 'mod.environment.client' : 'mod.environment.server')}
-                  </label>
-                ))}
-              </div>
-            </details>
+            <DiscoverFilter
+              name="discover-environment"
+              className="environment"
+              multiple
+              allValue=""
+              label={t('discover.filter.environment')}
+              summary="label"
+              value={filters.environment}
+              options={[
+                { value: '', label: t('common.all') },
+                { value: 'client', label: t('mod.environment.client') },
+                { value: 'server', label: t('mod.environment.server') },
+              ]}
+              disabled={!actionsEnabled}
+              onChange={(environment) => searchCatalog({ ...filters, environment }, 1)}
+            />
           )}
           <DiscoverFilter
             name="discover-sort"
@@ -843,7 +831,7 @@ export function Discover({
                         <span className="discover-badge" key={category}>{category}</span>
                       ))}
                       {strings(item.loaders).map((loader) => (
-                        <span className="discover-badge loader" key={loader}>{loader}</span>
+                        <LoaderBadge value={loader} key={loader} />
                       ))}
                       {installed && <span className="discover-badge installed">{t('mod.installed')} · {installed.version}</span>}
                       {update && <span className="discover-badge update">{t('discover.status.update', { version: update.latestVersion || '' })}</span>}
