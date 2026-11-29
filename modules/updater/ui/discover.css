@@ -252,13 +252,6 @@
   width: max-content;
   align-items: center;
   gap: 6px;
-  padding-inline: 12px;
-}
-
-.discover-filter-measure > span::before {
-  width: 15px;
-  flex: 0 0 15px;
-  content: "";
 }
 
 .discover-option-filter .discover-filter-visible > span {
@@ -277,17 +270,15 @@
   white-space: nowrap;
 }
 
-.discover-option-filter.version-channel > summary { min-width: 170px; }
-.discover-option-filter.version-game > summary { min-width: 190px; }
-
 .discover-filter-menu {
   position: absolute;
   z-index: 20;
   box-sizing: border-box;
   display: grid;
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
+  max-width: calc(100vw - 24px);
   gap: 2px;
-  min-width: 0;
   max-height: min(340px, 60vh);
   margin-top: 4px;
   overflow-y: auto;
