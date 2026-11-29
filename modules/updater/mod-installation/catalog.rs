@@ -1245,9 +1245,9 @@ fn string_values(value: Option<&serde_json::Value>) -> Vec<String> {
 }
 
 fn catalog_categories(project: &serde_json::Value) -> Vec<String> {
-    let categories = string_values(project.get("categories"));
+    let categories = string_values(project.get("display_categories"));
     let categories = if categories.is_empty() {
-        string_values(project.get("display_categories"))
+        string_values(project.get("categories"))
     } else {
         categories
     };
@@ -1773,7 +1773,44 @@ pub fn optional_string_field(value: &serde_json::Value, names: &[&str]) -> Optio
 
 #[cfg(test)]
 mod tests {
-    use super::{catalog_candidate_is_newer, catalog_search_facets_for_type};
+    use super::{catalog_candidate_is_newer, catalog_categories, catalog_search_facets_for_type};
+
+    #[test]
+    fn catalog_categories_fall_back_to_assigned_categories_when_display_categories_are_empty() {
+        let project = serde_json::json!({
+            "categories": [" Technology ", "technology", "utility"],
+            "display_categories": []
+        });
+        assert_eq!(catalog_categories(&project), vec!["Technology", "utility"]);
+    }
+
+    #[test]
+    fn catalog_categories_prefer_display_categories_when_both_lists_are_present() {
+        let project = serde_json::json!({
+            "categories": ["technology"],
+            "display_categories": ["utility"]
+        });
+        assert_eq!(catalog_categories(&project), vec!["utility"]);
+    }
+
+    #[test]
+    fn catalog_category_filters_are_applied_to_each_discover_project_type() {
+        for project_type in ["mod", "modpack", "schematic", "server"] {
+            let facets = catalog_search_facets_for_type(
+                project_type,
+                &[],
+                &["technology".into()],
+                &[],
+                &[],
+            );
+            assert!(facets.iter().any(|facet| {
+                facet.contains(&format!("project_types:{project_type}"))
+            }));
+            assert!(facets
+                .iter()
+                .any(|facet| facet.contains(&"categories:technology".to_owned())));
+        }
+    }
 
     #[test]
     fn shrouedit_catalog_facets_use_the_project_types_field() {
