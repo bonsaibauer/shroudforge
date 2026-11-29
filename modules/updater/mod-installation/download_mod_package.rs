@@ -62,7 +62,15 @@ pub fn download_catalog_version(
     update_mod_id: Option<&str>,
     queue_item_id: &str,
 ) -> Result<(String, PathBuf), String> {
-    download_catalog_version_into(root, provider, client, resolved, update_mod_id, queue_item_id, None)
+    download_catalog_version_into(
+        root,
+        provider,
+        client,
+        resolved,
+        update_mod_id,
+        queue_item_id,
+        None,
+    )
 }
 
 pub(crate) fn download_catalog_version_into(
@@ -102,6 +110,13 @@ pub(crate) fn download_catalog_version_into(
     if version.id != resolved.version_id || version.project_id != resolved.project_id {
         return Err("Version metadata does not belong to the resolved project".into());
     }
+    crate::set_update_item_state::record_catalog_version(
+        root,
+        queue_item_id,
+        &version.project_id,
+        &version.id,
+        &version._version_number,
+    )?;
     let file = version
         .files
         .iter()
@@ -135,6 +150,7 @@ pub(crate) fn download_catalog_version_into(
     let mut hasher = ModHashVerifier::new(&file.hashes)?;
     crate::download_response_body::download_response_body(
         root,
+        Some(queue_item_id),
         download_client.get(&file.url),
         MAX_MOD_BYTES,
         Duration::from_secs(30),
@@ -161,7 +177,7 @@ pub(crate) fn download_catalog_version_into(
     shroudforge_updater::set_active_queue_item_state(
         root,
         queue_item_id,
-        "installing",
+        "extracting",
         Some("Download verified. Preparing mod installation"),
     )?;
 
@@ -213,7 +229,10 @@ pub(crate) fn download_catalog_version_into(
             manifest.id
         ));
     }
-    if update_mod_id.is_none() && destination_parent.is_none() && find_mod_package(root, &manifest.id).is_some() {
+    if update_mod_id.is_none()
+        && destination_parent.is_none()
+        && find_mod_package(root, &manifest.id).is_some()
+    {
         return Err(format!("Mod '{}' is already installed", manifest.name));
     }
     if let Some(expected_id) = update_mod_id

@@ -53,6 +53,7 @@ fn invoke(root: &Path, request: &serde_json::Value) -> Result<serde_json::Value,
                 "queue-latest-installation"
                     | "queue-uninstall"
                     | "start-update-queue"
+                    | "cancel-update"
                     | "convert-schematic"
                     | "convert-automatic-schematics"
             )

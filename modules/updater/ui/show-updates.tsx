@@ -1,16 +1,11 @@
 import { useI18n } from '../../ui-resources/i18n'
 import { useState } from 'react'
-import { Empty } from '../../ui-resources/show-empty-state'
 import { Icon } from '../../ui-resources/show-icon'
 import { PageHeader } from '../../ui-resources/show-page-header'
 import { Segmented } from '../../ui-resources/choose-segment'
-import { SystemUpdate } from './show-system-update'
-import { UpdateQueuePanel } from './show-update-queue'
+import { UpdateQueuePanel, type AvailableUpdate } from './show-update-queue'
 import type {
-  ModUpdate,
   ModUpdateCheckResult,
-  ModpackUpdate,
-  SchematicUpdate,
   UpdaterCommand,
   UpdaterViewData,
 } from './update-types'
@@ -75,16 +70,30 @@ export function Updates({
         tab !== 'history' &&
         data.release.state === 'error' &&
         data.release.message === commandError))
-  const systemRelease =
-    duplicateQueueError && !data.release.updateAvailable
-      ? { ...data.release, state: 'ready', message: undefined }
-      : data.release
-  const queuedSystem = queue.items.some(
-    (item) =>
-      item.kind === 'system' &&
-      item.version === data.release.latestVersion &&
-      !['complete', 'cancelled', 'error'].includes(item.state),
-  )
+  const available: AvailableUpdate[] = []
+  if (data.release.updateAvailable && data.release.latestVersion) available.push({
+    item: { id: `system:${data.release.latestVersion}`, kind: 'system', title: 'ShroudForge',
+      version: `${data.release.currentVersion} → ${data.release.latestVersion}`,
+      prerelease: data.release.prerelease, selected: false, state: 'available' },
+    command: 'queue-system-update',
+  })
+  for (const update of modUpdates) available.push({
+    item: { id: `mod-update:${update.projectId}:${update.modId}`, kind: 'mod', title: update.name || update.modId,
+      version: `${update.currentVersion || ''} → ${update.latestVersion || update.latestVersionId}`, selected: false, state: 'available', payload: { versionId: update.latestVersionId } },
+    command: 'update-mod', payload: { modId: update.modId, title: update.name || update.modId, versionId: update.latestVersionId },
+  })
+  for (const update of data.schematicUpdates || []) available.push({
+    item: { id: `schematic-update:${update.projectId}`, kind: 'schematic', title: update.name,
+      version: `${update.currentVersionId} → ${update.latestVersion || update.latestVersionId}`, selected: false, state: 'available', payload: { versionId: update.latestVersionId } },
+    command: 'update-schematic', payload: { projectId: update.projectId, versionId: update.latestVersionId, title: update.name },
+    blocked: update.modified ? t('updates.schematics.modified') : undefined,
+  })
+  for (const update of data.modpackUpdates || []) available.push({
+    item: { id: `modpack-update:${update.projectId}`, kind: 'modpack', title: update.name,
+      version: `${update.currentVersion} → ${update.latestVersion}`, selected: false, state: 'available', payload: { versionId: update.latestVersionId } },
+    command: 'update-modpack', payload: { projectId: update.projectId, versionId: update.latestVersionId, title: update.name },
+    blocked: update.canUpdate ? undefined : update.conflicts.join(' ') || t('updater.failed'),
+  })
   const installationActions = useSystemInstallationActions({
     selectedRoot: data.installationRoot || '',
     rootSelected: data.installationRootSelected !== false,
@@ -142,353 +151,18 @@ export function Updates({
           ['history', t('updates.history')],
         ]}
       />
-      {tab !== 'history' && (
-        <UpdateQueuePanel
-          queue={queue}
-          mode={data.mode}
-          release={data.release}
-          disabled={!queueActionsEnabled}
-          onCommand={onCommand}
-        />
-      )}
-      {tab === 'all' && (
-        <AllUpdatesList
-          release={systemRelease}
-          queuedSystem={queuedSystem}
-          modUpdates={modUpdates}
-          modCheckResult={modCheckResult}
-          schematicUpdates={data.schematicUpdates || []}
-          schematicCheckResult={data.schematicCheckResult}
-          modpackUpdates={data.modpackUpdates || []}
-          modpackCheckResult={data.modpackCheckResult}
-          modCheckRunning={data.modCheckRunning === true}
-          queue={queue}
-          disabled={!actionsEnabled}
-          onCommand={onCommand}
-        />
-      )}
-      {tab === 'mods' ? (
-        <>
-          {modUpdates.length === 0 && !modCheckResult?.failed ? (
-            <Empty
-              title={t('updates.mods.empty.title')}
-              text={t('updates.mods.empty.text')}
-              icon="updates"
-            />
-          ) : modUpdates.length > 0 ? (
-            <div className="settings-module-list">
-              <ModUpdateItems
-                updates={modUpdates}
-                queue={queue}
-                disabled={!actionsEnabled}
-                onCommand={onCommand}
-              />
-            </div>
-          ) : null}
-          <ModCheckStatus checkResult={modCheckResult} />
-        </>
-      ) : tab === 'schematics' || tab === 'modpacks' ? (
-        <ContentUpdates
-          kind={tab === 'schematics' ? 'schematic' : 'modpack'}
-          updates={tab === 'schematics' ? data.schematicUpdates || [] : data.modpackUpdates || []}
-          checkResult={tab === 'schematics' ? data.schematicCheckResult : data.modpackCheckResult}
-          queue={queue}
-          disabled={!actionsEnabled}
-          onCommand={onCommand}
-          showHeading={false}
-        />
-      ) : tab === 'history' ? (
-        <Empty
-          title={t('updates.history.empty.title')}
-          text={t('updates.history.empty.text')}
-          icon="activity"
-        />
-      ) : tab === 'system' ? (
-        <>
-          <SystemUpdate
-            release={systemRelease}
-            queued={queuedSystem}
-            disabled={!actionsEnabled}
-            onCommand={onCommand}
-          />
-          <ModCheckStatus checkResult={modCheckResult} />
-        </>
-      ) : null}
+      <UpdateQueuePanel
+        queue={queue} available={available} tab={tab} release={data.release}
+        disabled={!queueActionsEnabled} cancelDisabled={!updaterAvailable} onCommand={onCommand}
+      />
+      {tab !== 'history' && <>
+        {!duplicateQueueError && data.release.state === 'error' && data.release.message &&
+          <p className="notice error" role="alert">{data.release.message}</p>}
+        {(tab === 'all' || tab === 'mods') && <ModCheckStatus checkResult={modCheckResult} />}
+        {(tab === 'all' || tab === 'schematics') && <ContentUpdateStatus kind="schematic" checkResult={data.schematicCheckResult} />}
+        {(tab === 'all' || tab === 'modpacks') && <ContentUpdateStatus kind="modpack" checkResult={data.modpackCheckResult} />}
+      </>}
     </>
-  )
-}
-
-function AllUpdatesList({
-  release,
-  queuedSystem,
-  modUpdates,
-  modCheckResult,
-  schematicUpdates,
-  schematicCheckResult,
-  modpackUpdates,
-  modpackCheckResult,
-  modCheckRunning,
-  queue,
-  disabled,
-  onCommand,
-}: {
-  release: UpdaterViewData['release']
-  queuedSystem: boolean
-  modUpdates: ModUpdate[]
-  modCheckResult?: ModUpdateCheckResult | null
-  schematicUpdates: SchematicUpdate[]
-  schematicCheckResult?: ModUpdateCheckResult | null
-  modpackUpdates: ModpackUpdate[]
-  modpackCheckResult?: ModUpdateCheckResult | null
-  modCheckRunning: boolean
-  queue: NonNullable<UpdaterViewData['updateQueue']>
-  disabled: boolean
-  onCommand: UpdaterCommand
-}) {
-  const { t } = useI18n()
-  const hasUpdates =
-    release.updateAvailable ||
-    modUpdates.length > 0 ||
-    schematicUpdates.length > 0 ||
-    modpackUpdates.length > 0
-  const hasCheckFailures = [
-    modCheckResult,
-    schematicCheckResult,
-    modpackCheckResult,
-  ].some((result) => (result?.failed || 0) > 0)
-  const emptyText =
-    modCheckRunning || release.state === 'checking'
-      ? t('updates.checking')
-      : release.state === 'idle'
-        ? t('updates.none.notChecked')
-        : release.state === 'ready' && !release.latestVersion
-          ? t('updates.none.notPublished')
-          : release.state === 'error'
-            ? release.message || t('updates.none.message')
-            : t('updates.none.message')
-
-  return (
-    <>
-      <section className="settings-module-list">
-        {release.updateAvailable && (
-          <SystemUpdate
-            release={release}
-            queued={queuedSystem}
-            disabled={disabled}
-            onCommand={onCommand}
-          />
-        )}
-        {modUpdates.length > 0 && (
-          <ModUpdateItems
-            updates={modUpdates}
-            queue={queue}
-            disabled={disabled}
-            onCommand={onCommand}
-            showTypeLabel
-          />
-        )}
-        <ContentUpdates
-          kind="schematic"
-          updates={schematicUpdates}
-          checkResult={schematicCheckResult}
-          queue={queue}
-          disabled={disabled}
-          onCommand={onCommand}
-          showHeading={false}
-          showEmpty={false}
-          showCheckStatus={false}
-          showTypeLabel
-          wrap={false}
-        />
-        <ContentUpdates
-          kind="modpack"
-          updates={modpackUpdates}
-          checkResult={modpackCheckResult}
-          queue={queue}
-          disabled={disabled}
-          onCommand={onCommand}
-          showHeading={false}
-          showEmpty={false}
-          showCheckStatus={false}
-          showTypeLabel
-          wrap={false}
-        />
-        {release.state === 'error' && release.message && (
-          <p className="notice warning">{release.message}</p>
-        )}
-        {!hasUpdates && !hasCheckFailures && release.state !== 'error' && (
-          <Empty
-            title={t('updates.content.empty.title')}
-            text={emptyText}
-            icon="updates"
-          />
-        )}
-      </section>
-      <ModCheckStatus checkResult={modCheckResult} />
-      <ContentUpdateStatus kind="schematic" checkResult={schematicCheckResult} />
-      <ContentUpdateStatus kind="modpack" checkResult={modpackCheckResult} />
-    </>
-  )
-}
-
-function ModUpdateItems({
-  updates,
-  queue,
-  disabled,
-  onCommand,
-  showTypeLabel = false,
-}: {
-  updates: ModUpdate[]
-  queue: NonNullable<UpdaterViewData['updateQueue']>
-  disabled: boolean
-  onCommand: UpdaterCommand
-  showTypeLabel?: boolean
-}) {
-  const { t } = useI18n()
-  return (
-    <>
-      {updates.map((update) => {
-        const queued = queue.items.some(
-          (item) =>
-            item.id === `mod-update:${update.projectId}:${update.modId}` &&
-            !['complete', 'cancelled', 'error'].includes(item.state),
-        )
-        return (
-          <section
-            className="card"
-            key={`mod:${update.projectId}:${update.modId}`}
-          >
-            <div className="card-head">
-              <div>
-                {showTypeLabel && (
-                  <span className="release-channel-chip">{t('updates.mods')}</span>
-                )}
-                <h2>{update.name || update.modId}</h2>
-                <p>
-                  {update.currentVersion || update.modId}
-                  {' → '}
-                  {update.latestVersion || t('updates.mods.available')}
-                </p>
-              </div>
-              <button
-                className="button"
-                disabled={disabled || queued}
-                onClick={() =>
-                  onCommand('update-mod', {
-                    modId: update.modId,
-                    title: update.name || update.modId,
-                  })
-                }
-              >
-                {t(queued ? 'updates.queue.added' : 'updates.queue.addMod')}
-              </button>
-            </div>
-          </section>
-        )
-      })}
-    </>
-  )
-}
-
-function ContentUpdates({
-  kind,
-  updates,
-  checkResult,
-  queue,
-  disabled,
-  onCommand,
-  showHeading = true,
-  showEmpty = true,
-  showCheckStatus = true,
-  showTypeLabel = false,
-  wrap = true,
-}: {
-  kind: 'schematic' | 'modpack'
-  updates: SchematicUpdate[] | ModpackUpdate[]
-  checkResult?: ModUpdateCheckResult | null
-  queue: NonNullable<UpdaterViewData['updateQueue']>
-  disabled: boolean
-  onCommand: UpdaterCommand
-  showHeading?: boolean
-  showEmpty?: boolean
-  showCheckStatus?: boolean
-  showTypeLabel?: boolean
-  wrap?: boolean
-}) {
-  const { t } = useI18n()
-  const content = (
-    <>
-      {showHeading && (
-        <h2>{t(kind === 'schematic' ? 'updates.schematics' : 'updates.modpacks')}</h2>
-      )}
-      {showEmpty && updates.length === 0 && !checkResult?.failed && (
-        <Empty
-          title={t('updates.content.empty.title')}
-          text={t('updates.content.empty.text')}
-          icon="updates"
-        />
-      )}
-      {updates.map((update) => {
-        const queued = queue.items.some(
-          (item) =>
-            item.id === `${kind}-update:${update.projectId}` &&
-            !['complete', 'cancelled', 'error'].includes(item.state),
-        )
-        const blocked = kind === 'schematic'
-          ? (update as SchematicUpdate).modified
-          : !(update as ModpackUpdate).canUpdate
-        const reason = kind === 'schematic'
-          ? blocked ? t('updates.schematics.modified') : ''
-          : (update as ModpackUpdate).conflicts.join(' ')
-        return (
-          <section className="card" key={`${kind}:${update.projectId}`}>
-            <div className="card-head">
-              <div>
-                {showTypeLabel && (
-                  <span className="release-channel-chip">
-                    {t(kind === 'schematic' ? 'updates.schematics' : 'updates.modpacks')}
-                  </span>
-                )}
-                <h3>{update.name}</h3>
-                <p>
-                  {'currentVersion' in update ? update.currentVersion : update.currentVersionId}
-                  {' → '}
-                  {update.latestVersion || update.latestVersionId}
-                </p>
-                {kind === 'modpack' && (
-                  <>
-                    <p className="hint">
-                      {t('updates.modpacks.changes', { count: (update as ModpackUpdate).changes.length })}
-                    </p>
-                    {(update as ModpackUpdate).changes.some((change) => change.kind === 'removed') && (
-                      <p className="hint">{t('updates.modpacks.removedRetained')}</p>
-                    )}
-                  </>
-                )}
-                {reason && <p className="notice warning">{reason}</p>}
-              </div>
-              <button
-                className="button"
-                disabled={disabled || queued || blocked}
-                onClick={() => onCommand(`update-${kind}`, {
-                  projectId: update.projectId,
-                  versionId: update.latestVersionId,
-                  title: update.name,
-                })}
-              >
-                {t(queued ? 'updates.queue.added' : 'updates.content.add')}
-              </button>
-            </div>
-          </section>
-        )
-      })}
-      {showCheckStatus && (
-        <ContentUpdateStatus kind={kind} checkResult={checkResult} />
-      )}
-    </>
-  )
-  return (
-    wrap ? <section className="settings-module-list">{content}</section> : content
   )
 }
 

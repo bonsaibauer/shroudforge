@@ -26,10 +26,10 @@ mod download_response_body;
 
 #[path = "mod-installation/install_catalog_schematic.rs"]
 mod install_catalog_schematic;
-#[path = "mod-installation/read_modpack.rs"]
-mod read_modpack;
 #[path = "mod-installation/install_modpack.rs"]
 mod install_modpack;
+#[path = "mod-installation/read_modpack.rs"]
+mod read_modpack;
 
 #[path = "windows/entry.rs"]
 mod windows_entry;
@@ -124,7 +124,10 @@ pub fn run_request(
         return Err("updater request root is not a directory".into());
     }
     #[cfg(windows)]
-    if let Err(error) = maintenance_jobs::run_after_install(root) {
+    if (crate::read_update_queue_value(root)["run"]["state"] != "running"
+        || request["command"] == "run-post-install-maintenance")
+        && let Err(error) = maintenance_jobs::run_after_install(root)
+    {
         let _ = shroudforge_logging::append(
             root,
             'E',
@@ -151,6 +154,7 @@ pub fn run_request(
         "queue-latest-installation"
             | "queue-uninstall"
             | "start-update-queue"
+            | "cancel-update"
             | "recycle-game-asset-backups"
             | "convert-schematic"
             | "convert-automatic-schematics"
@@ -299,8 +303,11 @@ pub fn run_request(
             let version_id = request_string(request, "versionId")?;
             let client = reqwest::blocking::Client::builder()
                 .timeout(std::time::Duration::from_secs(30))
-                .build().map_err(|error| error.to_string())?;
-            let pack = install_modpack::download_sfpack_manifest(root, &client, &provider, project_id, version_id)?;
+                .build()
+                .map_err(|error| error.to_string())?;
+            let pack = install_modpack::download_sfpack_manifest(
+                root, &client, &provider, project_id, version_id,
+            )?;
             let mut preview = serde_json::to_value(pack).map_err(|error| error.to_string())?;
             preview["catalogVersionId"] = version_id.into();
             Ok(preview)
@@ -319,12 +326,37 @@ pub fn run_request(
                 .get("contentType")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("mod");
-            let optional_mods = request.get("optionalMods").and_then(serde_json::Value::as_array)
-                .map(|items| items.iter().map(|item| item.as_str().map(str::to_owned).ok_or("optional mod ID must be text")).collect::<Result<Vec<_>, _>>())
+            let optional_mods = request
+                .get("optionalMods")
+                .and_then(serde_json::Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .map(|item| {
+                            item.as_str()
+                                .map(str::to_owned)
+                                .ok_or("optional mod ID must be text")
+                        })
+                        .collect::<Result<Vec<_>, _>>()
+                })
                 .transpose()?;
-            request_mod_install(root, project_id, title, provider, version_id, content_type, optional_mods.as_deref())?;
+            request_mod_install(
+                root,
+                project_id,
+                title,
+                provider,
+                version_id,
+                content_type,
+                optional_mods.as_deref(),
+            )?;
+            start_update_queue(
+                root,
+                &[format!("{content_type}-install:{project_id}")],
+                false,
+                false,
+            )?;
             Ok(
-                serde_json::json!({"message":format!("Mod installation for {project_id} added to the update queue.")}),
+                serde_json::json!({"started":true,"successMessage":"updates.queue.started","message":format!("Installation started for {project_id}.")}),
             )
         })(),
         "update-mod" => (|| {
@@ -342,7 +374,17 @@ pub fn run_request(
             .ok_or("No ShroudEdit project was found for this mod ID.")?;
             let version_id = request.get("versionId").and_then(serde_json::Value::as_str);
             request_mod_update(root, &project_id, mod_id, title, provider_value, version_id)?;
-            Ok(serde_json::json!({"message":format!("Update queued for {mod_id}.")}))
+            if request["start"] == true {
+                start_update_queue(
+                    root,
+                    &[format!("mod-update:{project_id}:{mod_id}")],
+                    false,
+                    false,
+                )?;
+            }
+            Ok(
+                serde_json::json!({"started":request["start"] == true,"successMessage":if request["start"] == true {"updates.queue.started"} else {"mod.update.queued"},"message":format!("Update accepted for {mod_id}.")}),
+            )
         })(),
         "update-schematic" | "update-modpack" => (|| {
             let content_type = if command == "update-schematic" {
@@ -438,17 +480,17 @@ pub fn run_request(
             start_update_queue(
                 root,
                 &ids,
-                request["waitForGame"].as_bool().unwrap_or(true),
+                request["waitForGame"].as_bool().unwrap_or(false),
                 request["showWindow"].as_bool().unwrap_or(true),
             )?;
-            Ok(serde_json::json!({"started":true}))
+            Ok(serde_json::json!({"started":true,"successMessage":"updates.queue.started"}))
         })(),
         "clear-update-queue" => {
             clear_update_queue(root).map(|()| serde_json::json!({"cleared":true}))
         }
-        "cancel-update" => {
-            cancel_update_queue(root).map(|()| serde_json::json!({"cancelled":true}))
-        }
+        "cancel-update" => cancel_update_queue(root).map(
+            |()| serde_json::json!({"cancelRequested":true,"successMessage":"updates.cancelled"}),
+        ),
         "restore-gamefiles" => request_gamefiles_restore(root).map(|()| {
             serde_json::json!({
                 "message":"Gamefile restoration was handed to the updater.",
@@ -523,7 +565,9 @@ pub fn run_request(
             recycle_bin::recycle_mod(root, id).map(|()| serde_json::json!({"removed": true}))
         }
         "recycle-modpack" => {
-            let id = request.get("modId").and_then(serde_json::Value::as_str)
+            let id = request
+                .get("modId")
+                .and_then(serde_json::Value::as_str)
                 .ok_or("recycle modpack request is missing its pack ID")?;
             recycle_bin::recycle_modpack(root, id).map(|()| serde_json::json!({"removed": true}))
         }

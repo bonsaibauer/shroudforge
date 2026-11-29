@@ -114,7 +114,7 @@ pub(crate) fn request_catalog_content_update_if_needed(
         root,
         serde_json::json!({
             "id":format!("{content_type}-update:{project_id}"), "kind":content_type,
-            "operation":"update", "title":title, "version":"", "state":"queued", "selected":true,
+            "operation":"update", "title":title, "version":update_version_label(update), "state":"queued", "selected":true,
             "payload":{"projectId":project_id,"versionId":version_id,"provider":provider,"contentType":content_type}
         }),
     )
@@ -156,8 +156,30 @@ fn enqueue_mod_update(
     {
         return Err("invalid mod project or package ID".into());
     }
+    let config = shroudforge_loader_config::config::read_loader(root)?;
+    let version = config["modules"]["updates"]["mods"]["latestUpdates"]
+        .as_array()
+        .and_then(|updates| {
+            updates.iter().find(|update| {
+                update["modId"] == mod_id
+                    && version_id.is_none_or(|id| update["latestVersionId"] == id)
+            })
+        })
+        .map(update_version_label)
+        .unwrap_or_default();
     enqueue_update_item(
         root,
-        serde_json::json!({"id":format!("mod-update:{project_id}:{mod_id}"),"kind":"mod","operation":"update","title":title,"version":"","state":"queued","selected":true,"payload":{"projectId":project_id,"modId":mod_id,"versionId":version_id,"provider":provider}}),
+        serde_json::json!({"id":format!("mod-update:{project_id}:{mod_id}"),"kind":"mod","operation":"update","title":title,"version":version,"state":"queued","selected":true,"payload":{"projectId":project_id,"modId":mod_id,"versionId":version_id,"provider":provider}}),
     )
+}
+
+fn update_version_label(update: &serde_json::Value) -> String {
+    let current = update["currentVersion"]
+        .as_str()
+        .filter(|value| !value.is_empty());
+    let latest = update["latestVersion"].as_str().unwrap_or_default();
+    match current {
+        Some(current) if !latest.is_empty() => format!("{current} → {latest}"),
+        _ => latest.to_owned(),
+    }
 }

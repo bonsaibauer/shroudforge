@@ -1433,7 +1433,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             }
                             if matches!(
                                 request["command"].as_str(),
-                                Some("search-catalog" | "load-catalog-project" | "preview-modpack" | "install-mod" | "update-mod")
+                                Some("search-catalog" | "load-catalog-project" | "preview-modpack" | "install-mod" | "update-mod" | "update-schematic" | "update-modpack")
                             ) {
                                 request["provider"] = active_provider.clone();
                             }

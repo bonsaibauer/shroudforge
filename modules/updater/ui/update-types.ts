@@ -32,7 +32,12 @@ export type UpdateQueueItem = {
   required?: boolean
   message?: string
   releaseUrl?: string
+  finishedAt?: number
+  runId?: string
+  progress?: Pick<Release, 'downloadedBytes' | 'totalBytes' | 'bytesPerSecond' | 'completedFiles' | 'totalFiles' | 'currentFile' | 'currentFileBytes' | 'currentFileTotalBytes'>
   payload?: {
+    projectId?: string
+    versionId?: string
     removeMods?: boolean
     resetUserSettings?: boolean
     purgeData?: boolean
@@ -57,9 +62,12 @@ export type BackupManagement = {
 
 export type UpdateQueue = {
   items: UpdateQueueItem[]
+  history?: UpdateQueueItem[]
   error?: string
   run?: {
     state: string
+    runId?: string
+    finishedAt?: number
     waitForGame?: boolean
     installing?: boolean
     cancelable?: boolean

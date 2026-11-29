@@ -12,6 +12,8 @@ import { Icon } from '../../ui-resources/show-icon'
 import { EnvironmentBadge } from '../../ui-resources/show-environment-badge'
 import { PageHeader } from '../../ui-resources/show-page-header'
 import { postRequest } from '../../transport/ui/send-host-command'
+import { UpdateProgress } from './show-update-progress'
+import { updateStateLabels } from './show-update-queue'
 import { UpdaterAvailability } from './show-updater-availability'
 import { CatalogProjectPage, type ProjectVersionFilters } from './show-catalog-project'
 import { CatalogIcon } from './show-catalog-icon'
@@ -167,6 +169,7 @@ export function Discover({
   enabled,
   installedMods,
   installedPacks,
+  queue,
   modUpdates,
   gameVersion,
   onCommand,
@@ -176,12 +179,15 @@ export function Discover({
   enabled: boolean
   installedMods: Pick<ModInfo, 'id' | 'version'>[]
   installedPacks: Snapshot['modpacks']
+  queue: Snapshot['updateQueue']
   modUpdates: ModUpdate[]
   gameVersion: string
   onCommand: UpdaterCommand
 }) {
   const { t, locale } = useI18n()
   const catalog = currentCatalog || emptyCatalog
+  const pendingItem = (projectId: string) => queue?.items.find((item) =>
+    item.payload?.projectId === projectId && !['complete', 'error', 'cancelled'].includes(item.state))
   const [filters, setFilters] = useState(() => filtersFromUrl(currentCatalog))
   const [page, setPage] = useState(() =>
     Math.max(1, Number(new URLSearchParams(window.location.search).get('page')) || catalog.page || 1),
@@ -459,7 +465,7 @@ export function Discover({
     : t('discover.searchByType', { type: activeTypeLabel.toLowerCase() })
   const resultCount = catalog.total || catalog.items.length
   const installSelectedVersion = (requestedVersionId?: string) => {
-    if (!detail || !actionsEnabled) return
+    if (!detail || !actionsEnabled || pendingItem(detail.id)) return
     if (filters.projectType === 'server') return
     const versionId = requestedVersionId || selectedVersionId || detail.versions[0]?.id
     if (!versionId) return
@@ -477,7 +483,7 @@ export function Discover({
       contentType: filters.projectType,
     }
     onCommand(installed ? 'update-mod' : 'install-mod', {
-      ...payload,
+      ...payload, start: true,
       ...(installed ? { modId: installed.id } : {}),
     })
   }
@@ -535,7 +541,7 @@ export function Discover({
         })}
         <div className="settings-actions">
           <button className="button ghost" onClick={() => setPendingPack(null)}>{t('common.cancel')}</button>
-          <button className="button" disabled={!preview} onClick={() => {
+          <button className="button" disabled={!preview || Boolean(pendingPack && pendingItem(pendingPack.projectId))} onClick={() => {
             if (!pendingPack) return
             onCommand('install-mod', { projectId: pendingPack.projectId, title: pendingPack.title,
               versionId: pendingPack.versionId, contentType: 'modpack', optionalMods: selectedOptionals })
@@ -757,7 +763,7 @@ export function Discover({
           versionFilters={versionFilters}
           loading={detailLoading}
           error={catalog.detailState === 'error' ? catalog.detailError : null}
-          enabled={actionsEnabled}
+          enabled={actionsEnabled && !Boolean(detail && pendingItem(detail.id))}
           installed={Boolean(detail?.installedModId && installedById.has(detail.installedModId))}
           onClose={closeProject}
           onTab={(tab) => navigateProject(tab)}
@@ -767,6 +773,9 @@ export function Discover({
           onVersionFiltersChange={(nextFilters) =>
             navigateProject('versions', null, 1, nextFilters)
           }
+          installation={detail ? pendingItem(detail.id) || queue?.items
+            .filter((item) => item.payload?.projectId === detail.id)
+            .sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0))[0] : undefined}
           onInstall={installSelectedVersion}
           onOpenProject={openProjectById}
           onOpenLink={(url) => onCommand('open-url', { url })}
@@ -831,13 +840,17 @@ export function Discover({
                     </div>
                   </div>
                   <div className="discover-row-aside">
+                    {pendingItem(item.id)?.progress && <UpdateProgress release={{ currentVersion: '', updateAvailable: false, staged: false,
+                      ...pendingItem(item.id)!.progress, state: pendingItem(item.id)!.state }} />}
+
                     {item.projectType !== 'server' && <button
                         className="button discover-install-button"
                         type="button"
-                        disabled={!actionsEnabled || (!canInstall && !update)}
+                        disabled={!actionsEnabled || Boolean(pendingItem(item.id)) || (!canInstall && !update)}
                         onClick={() => {
                           if (installed && update) {
                             onCommand('update-mod', {
+                              start: true,
                               modId: installed?.id || installedId,
                               title: item.name,
                               versionId: update.latestVersionId || item.latestVersionId,
@@ -856,7 +869,7 @@ export function Discover({
                         }}
                       >
                         <Icon name="download" />
-                        {item.projectType === 'schematic'
+                        {pendingItem(item.id) ? t(updateStateLabels[pendingItem(item.id)!.state] || 'updates.queue.state.queued') : item.projectType === 'schematic'
                           ? t('schematics.import')
                           : item.projectType === 'modpack'
                             ? t('discover.detail.installPack')

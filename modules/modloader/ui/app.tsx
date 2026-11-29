@@ -14,6 +14,7 @@ import type { ModInfo } from './mod-types'
 import { logUiEvent } from '../../logging/ui/log-ui-event'
 import { Chirper } from '../../notifications/ui/show-notice-popup'
 import { useNotifications } from '../../notifications/ui/read-notifications'
+import { useUpdateQueueToasts } from '../../updater/ui/use-update-queue-toasts'
 import { Toasts, useCommandToasts } from '../../notifications/ui/show-toasts'
 import { Nav, NavGroup } from '../../ui-resources/show-navigation'
 import { ModIcon } from './show-mod-icon'
@@ -83,6 +84,7 @@ export function App() {
     notifyCommandResult,
     dismissCommandToast,
   } = useCommandToasts()
+  useUpdateQueueToasts(data.updateQueue, notifyCommandResult)
   useUiUpdates({
     data,
     setData,

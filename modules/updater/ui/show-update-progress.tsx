@@ -1,7 +1,7 @@
 import { TranslationKey, useI18n } from '../../ui-resources/i18n'
 import type { Release } from './update-types'
 
-export function UpdateProgress({ release }: { release: Release }) {
+export function UpdateProgress({ release, compact = false }: { release: Release; compact?: boolean }) {
   const { t } = useI18n()
   const totalFiles = release.totalFiles || 0
   const completedFiles = release.completedFiles || 0
@@ -23,25 +23,13 @@ export function UpdateProgress({ release }: { release: Release }) {
   const cancellationPending = release.state === 'cancelled'
   const finished = release.state === 'installed'
   const downloadProgress = total
-    ? Math.max(0, Math.min(80, (downloaded / total) * 80))
+    ? Math.max(0, Math.min(100, (downloaded / total) * 100))
     : undefined
-  const progress = finished
-    ? 100
-    : cancellationPending
-      ? undefined
-      : installPhase
-      ? 85 + (fileProgress || 0) * 0.14
-      : release.state === 'verifying'
-        ? 81
-        : release.state === 'extracting'
-          ? 82
-          : release.state === 'staged'
-            ? 84
-            : release.state === 'waitingForGame'
-              ? total && downloaded >= total
-                ? 84
-                : undefined
-              : downloadProgress
+  const progress = finished ? 100
+    : installPhase ? fileProgress
+    : release.state === 'downloading' ? downloadProgress
+    : ['waitingForGame', 'staged'].includes(release.state) ? 100
+    : undefined
   const speed = release.state === 'downloading' && release.bytesPerSecond
     ? `${(release.bytesPerSecond / 1024 / 1024).toFixed(1)} MB/s`
     : ''
@@ -51,25 +39,22 @@ export function UpdateProgress({ release }: { release: Release }) {
     verifying: 'updater.step.verifying',
     extracting: 'updater.step.extracting',
     staged: 'updater.step.staged',
-    waitingForGame: 'updater.step.waitingForGame',
+    waitingForGame: 'updates.queue.afterExit',
     installing: 'updater.step.installing',
     restoring: 'updater.step.installing',
     installed: 'updater.complete',
   }
   return (
     <div className="updater-progress-card">
-      <div className="updater-progress-label">
-        <strong>
-          {cancellationPending
-            ? release.message || t('updater.preparing')
-            : progress === undefined
-            ? t('updater.preparing')
-            : t('updater.progress', { percent: Math.floor(progress) })}
-        </strong>
-        <span>{speed}</span>
-      </div>
+      {!compact && <div className="updater-progress-label">
+        <strong>{t(stepKeys[release.state] || 'updater.preparing')}</strong>
+        <span>{speed || (progress !== undefined && !['waitingForGame', 'staged'].includes(release.state)
+          ? t('updater.progress', { percent: Math.floor(progress) }) : '')}</span>
+      </div>}
       <div
         className={`updater-progress-track ${progress === undefined ? 'indeterminate' : ''}`}
+        role="progressbar" aria-label={t(stepKeys[release.state] || 'updater.preparing')}
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
       >
         <i
           style={progress === undefined ? undefined : { width: `${progress}%` }}
@@ -86,9 +71,7 @@ export function UpdateProgress({ release }: { release: Release }) {
         {installPhase && release.currentFile && (
           <span>{release.currentFile}</span>
         )}
-        {!cancellationPending && (
-          <span>{t(stepKeys[release.state] || 'updater.preparing')}</span>
-        )}
+        {compact && <span>{speed || (progress !== undefined ? t('updater.progress', { percent: Math.floor(progress) }) : '')}</span>}
       </div>
     </div>
   )

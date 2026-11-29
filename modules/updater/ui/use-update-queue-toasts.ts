@@ -1,0 +1,64 @@
+import { useEffect, useRef } from 'react'
+import { useI18n, type TranslationKey } from '../../ui-resources/i18n'
+import type { CommandResult } from '../../notifications/ui/notification-types'
+import type { UpdateQueue, UpdateQueueItem } from './update-types'
+
+// Both windows observe the worker's persisted queue. No Modloader callback is
+// required for completion, including installations finished while this view was closed.
+export function useUpdateQueueToasts(queue: UpdateQueue | undefined, notify: (result: CommandResult) => void) {
+  const { t, locale } = useI18n()
+  const notifyRef = useRef(notify)
+  notifyRef.current = notify
+  const seen = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!queue?.run?.runId) return
+    if (!seen.current) {
+      try { seen.current = new Set(JSON.parse(localStorage.getItem('sf-updater-results') || '[]')) }
+      catch { seen.current = new Set() }
+    }
+    const recorded = [...(queue.history || []), ...queue.items].filter((item) =>
+      item.runId && (item.kind !== 'maintenance' || item.state === 'error') &&
+      ['complete', 'error', 'cancelled', 'waitingForGame'].includes(item.state))
+    const latestUserRun = queue.items.some((item) => item.kind !== 'maintenance' && item.runId === queue.run?.runId)
+      ? queue.run.runId
+      : [...recorded].sort((a, b) => (b.finishedAt || 0) - (a.finishedAt || 0))[0]?.runId
+    const events = [...new Map(recorded.filter((item) => item.runId === latestUserRun)
+      .map((item) => [`${item.runId}:${item.id}:${item.state}`, item])).values()]
+    const fresh = events.filter((item) => !seen.current!.has(`${item.runId}:${item.id}:${item.state}`))
+    const runErrorKey = queue.run.error ? `${queue.run.runId}:error:${queue.run.error}` : ''
+    const runError = runErrorKey && !seen.current.has(runErrorKey) && !events.some((item) => item.state === 'error')
+      ? queue.run.error : undefined
+    if (!fresh.length && !runError) return
+    if (runErrorKey) seen.current.add(runErrorKey)
+    for (const item of fresh) seen.current.add(`${item.runId}:${item.id}:${item.state}`)
+    const keys = [...seen.current].slice(-200)
+    seen.current = new Set(keys)
+    try { localStorage.setItem('sf-updater-results', JSON.stringify(keys)) } catch { /* In-memory deduplication still applies. */ }
+    const failures = fresh.filter((item) => item.state === 'error')
+    const cancelled = fresh.filter((item) => item.state === 'cancelled')
+    const completed = fresh.filter((item) => item.state === 'complete')
+    const waiting = fresh.filter((item) => item.state === 'waitingForGame')
+    const describe = (items: UpdateQueueItem[], key: TranslationKey) => {
+      const installations = items.filter((item) => item.operation !== 'uninstall')
+      const titles = installations.map((item) => ['system', 'installer'].includes(item.kind) ? 'ShroudForge' : item.title)
+      const parts = titles.length ? [t(key, { title: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(titles) })] : []
+      for (const item of items.filter((item) => item.operation === 'uninstall')) {
+        const state: TranslationKey = item.state === 'complete' ? 'updates.queue.state.complete'
+          : item.state === 'waitingForGame' ? 'updater.step.waitingForGame'
+          : item.state === 'cancelled' ? 'updates.queue.state.cancelled' : 'updater.failed'
+        parts.push(`${t('updater.uninstall.queueTitle')}: ${t(state)}.`)
+      }
+      return parts.join(' ')
+    }
+    const parts = [
+      describe(failures, 'updates.toast.failed'),
+      describe(completed, 'updates.toast.completed'),
+      describe(waiting, 'updates.toast.waiting'),
+      describe(cancelled, 'updates.toast.cancelled'),
+      runError && !failures.length ? runError : '',
+    ].filter(Boolean)
+    notifyRef.current({ requestId: queue.run.runId, success: !failures.length && !runError,
+      level: failures.length || runError ? 'error' : cancelled.length ? 'warn' : 'info',
+      message: parts.join(' '), ecosystem: 'SF' })
+  }, [queue, t, locale])
+}

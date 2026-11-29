@@ -7,17 +7,45 @@ use crate::update_queue_storage::update_update_queue;
 pub fn start_update_queue(
     root: &std::path::Path,
     ids: &[String],
-    wait_for_game: bool,
+    _wait_for_game: bool,
     show_window: bool,
 ) -> Result<(), String> {
-    let _start_lock = crate::acquire_queue_worker_mutex(root)?
-        .ok_or("an update or recovery action is already running")?;
+    let start_lock = crate::acquire_queue_worker_mutex(root)?;
     ensure_gamefiles_restore_idle(root)?;
-    crate::maintenance_jobs::enqueue_before_update(root)?;
-    let selected_ids = update_update_queue(root, |queue| {
-        if queue["run"]["state"] == "running" {
-            return Err("the update queue is already running".into());
+    // A running worker already owns its before-update jobs. Enqueueing them
+    // again would reject an append or reset repeatable jobs in that same run.
+    if crate::read_update_queue_value(root)["run"]["state"] != "running" {
+        crate::maintenance_jobs::enqueue_before_update(root)?;
+    }
+    let (run_token, spawn) = update_update_queue(root, |queue| {
+        let running = queue["run"]["state"] == "running";
+        if !running && start_lock.is_none() {
+            return Err("an update or recovery action is already running".into());
         }
+        if running && queue["run"]["cancelRequested"] == true {
+            return Err("wait for cancellation to finish before installing more updates".into());
+        }
+        if running && queue["run"]["trigger"] == "after-install" {
+            return Err(
+                "wait for post-install maintenance to finish before installing updates".into(),
+            );
+        }
+        let existing_ids = if running {
+            queue["run"]["itemIds"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let run_id = if running {
+            let token = crate::update_queue_storage::update_queue_run_token(&queue["run"])
+                .ok_or("the running update queue has no identity")?;
+            queue["run"]["runId"] = token.clone().into();
+            token
+        } else {
+            crate::update_queue_storage::new_update_queue_run_id()
+        };
         let items = queue["items"]
             .as_array_mut()
             .ok_or("update queue has an invalid items list")?;
@@ -63,14 +91,23 @@ pub fn start_update_queue(
         if !crate::update_check::updates_enabled(root) && !only_installer_work {
             return Err(crate::UPDATE_MODULE_DISABLED_MESSAGE.into());
         }
-        let uninstall_selected = selected_ids.iter().any(|id| {
+        let combined_ids = selected_ids
+            .iter()
+            .cloned()
+            .chain(
+                existing_ids
+                    .iter()
+                    .filter_map(|id| id.as_str().map(str::to_owned)),
+            )
+            .collect::<Vec<_>>();
+        let uninstall_selected = combined_ids.iter().any(|id| {
             items.iter().any(|item| {
                 item["id"].as_str() == Some(id.as_str())
                     && item["kind"] == "installer"
                     && item["operation"] == "uninstall"
             })
         });
-        let other_work_selected = selected_ids.iter().any(|id| {
+        let other_work_selected = combined_ids.iter().any(|id| {
             items.iter().any(|item| {
                 item["id"].as_str() == Some(id.as_str())
                     && item["kind"] != "maintenance"
@@ -80,7 +117,29 @@ pub fn start_update_queue(
         if uninstall_selected && other_work_selected {
             return Err("uninstallation cannot be combined with other update or mod tasks".into());
         }
-        let run_wait_for_game = wait_for_game || uninstall_selected;
+        let system_count = items
+            .iter()
+            .filter(|item| {
+                combined_ids
+                    .iter()
+                    .any(|id| item["id"].as_str() == Some(id))
+                    && item["state"] != "complete"
+                    && (item["kind"] == "system"
+                        || (item["kind"] == "installer" && item["operation"] == "install-latest"))
+            })
+            .count();
+        if system_count > 1 {
+            return Err("select only one ShroudForge release per installation".into());
+        }
+        selected_ids.retain(|id| {
+            !existing_ids
+                .iter()
+                .any(|existing| existing.as_str() == Some(id))
+        });
+        if running && selected_ids.is_empty() {
+            return Ok((run_id, start_lock.is_some()));
+        }
+        let run_wait_for_game = uninstall_selected;
         for id in &selected_ids {
             let item = items
                 .iter_mut()
@@ -89,6 +148,10 @@ pub fn start_update_queue(
             if matches!(item["state"].as_str(), Some("downloading" | "installing")) {
                 return Err(format!("update queue item '{id}' is already active"));
             }
+            item["message"] = serde_json::Value::Null;
+            item["finishedAt"] = serde_json::Value::Null;
+            item["progress"] = serde_json::Value::Null;
+            item["runId"] = run_id.clone().into();
             item["state"] = serde_json::Value::String("queued".into());
             item["selected"] = serde_json::Value::Bool(true);
             item["waitForGame"] = serde_json::Value::Bool(run_wait_for_game);
@@ -102,6 +165,13 @@ pub fn start_update_queue(
                     .and_then(|item| item["payload"]["waitPid"].as_u64())
             })
             .unwrap_or_else(default_queue_wait_pid);
+        if running {
+            queue["run"]["itemIds"]
+                .as_array_mut()
+                .ok_or("update run has no item list")?
+                .extend(selected_ids.iter().cloned().map(serde_json::Value::String));
+            return Ok((run_id, start_lock.is_some()));
+        }
         let cancel_path =
             shroudforge_loader_config::paths::updates_dir(root).join("cancel-system-update");
         match std::fs::remove_file(cancel_path) {
@@ -115,7 +185,7 @@ pub fn start_update_queue(
         }
         queue["run"] = serde_json::json!({
             "state": "running",
-            "runId": crate::update_queue_storage::new_update_queue_run_id(),
+            "runId": run_id,
             "waitForGame": run_wait_for_game,
             "waitPid": wait_pid,
             "showWindow": show_window,
@@ -129,27 +199,18 @@ pub fn start_update_queue(
                 .as_secs()
         });
         scheduled::write_status(root, "queued", "Selected updates are queued");
-        Ok(selected_ids)
+        Ok((run_id, true))
     })?;
-    drop(_start_lock);
-    if let Err(error) = scheduled::start_system_waiter(root) {
-        let _ = update_update_queue(root, |queue| {
-            queue["run"] = serde_json::Value::Null;
-            if let Some(items) = queue["items"].as_array_mut() {
-                for item in items {
-                    if selected_ids
-                        .iter()
-                        .any(|id| item["id"].as_str() == Some(id.as_str()))
-                    {
-                        item["state"] = serde_json::Value::String("error".into());
-                        item["message"] = serde_json::Value::String(error.clone());
-                    }
-                }
-            }
-            Ok(())
-        });
+    if !spawn {
+        return Ok(());
+    }
+    // Keep the existing worker lease until process creation succeeds. The tagged
+    // child waits for this lease, so an overlapping Start only appends work.
+    if let Err(error) = scheduled::start_system_waiter(root, &run_token) {
+        let _ = crate::record_queue_worker_failure(root, &run_token, &error);
         return Err(error);
     }
+    drop(start_lock);
     Ok(())
 }
 
@@ -221,4 +282,121 @@ pub fn start_update_queue(
     _: bool,
 ) -> Result<(), String> {
     Err("update queue is available on Windows only".into())
+}
+
+#[cfg(all(test, windows))]
+mod append_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn install_appends_once_to_a_worker_owned_run_and_preserves_active_work() {
+        let root = tempfile::tempdir().unwrap();
+        shroudforge_loader_config::config::initialize_loader_config(root.path()).unwrap();
+        shroudforge_loader_config::config::update_loader(root.path(), |config| {
+            config["modules"]["updates"]["enabled"] = true.into();
+            Ok(())
+        })
+        .unwrap();
+        update_update_queue(root.path(), |queue| {
+            queue["items"] = json!([
+                {"id":"first","kind":"mod","title":"First","state":"waitingForGame","selected":true,"runId":"existing"},
+                {"id":"second","kind":"schematic","title":"Second","state":"queued","selected":true}
+            ]);
+            queue["run"] = json!({"state":"running","runId":"existing","itemIds":["first"],"activeItemId":"first"});
+            Ok(())
+        }).unwrap();
+        let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+        let (stop_tx, stop_rx) = std::sync::mpsc::channel();
+        let worker_root = root.path().to_owned();
+        let worker = std::thread::spawn(move || {
+            let _owner = crate::acquire_queue_worker_mutex(&worker_root)
+                .unwrap()
+                .unwrap();
+            ready_tx.send(()).unwrap();
+            let _ = stop_rx.recv();
+        });
+        ready_rx.recv().unwrap();
+        start_update_queue(root.path(), &["second".into()], false, false).unwrap();
+        start_update_queue(root.path(), &["second".into()], false, false).unwrap();
+        let queue = crate::read_update_queue_value(root.path());
+        assert_eq!(queue["run"]["runId"], "existing");
+        assert_eq!(queue["items"][0]["state"], "waitingForGame");
+        assert_eq!(
+            queue["run"]["itemIds"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|id| **id == "second")
+                .count(),
+            1
+        );
+        assert_eq!(queue["items"][1]["runId"], "existing");
+        update_update_queue(root.path(), |queue| {
+            for index in 0..8 {
+                queue["items"].as_array_mut().unwrap().push(json!({
+                    "id":format!("parallel-{index}"),"kind":"mod","state":"queued","selected":true
+                }));
+            }
+            Ok(())
+        })
+        .unwrap();
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(8));
+        let starts = (0..8)
+            .map(|index| {
+                let root = root.path().to_owned();
+                let barrier = barrier.clone();
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    start_update_queue(
+                        &root,
+                        &[format!("parallel-{index}"), "second".into()],
+                        false,
+                        false,
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
+        for start in starts {
+            start.join().unwrap().unwrap();
+        }
+        let queue = crate::read_update_queue_value(root.path());
+        assert_eq!(queue["run"]["itemIds"].as_array().unwrap().len(), 10);
+        assert_eq!(queue["run"]["runId"], "existing");
+        update_update_queue(root.path(), |queue| {
+            queue["run"]["cancelRequested"] = true.into();
+            Ok(())
+        })
+        .unwrap();
+        assert!(start_update_queue(root.path(), &["second".into()], false, false).is_err());
+        crate::finish_cancelled_queue::finish_cancelled_queue(root.path(), "existing").unwrap();
+        let queue = crate::read_update_queue_value(root.path());
+        assert_eq!(queue["history"].as_array().unwrap().len(), 10);
+        assert!(
+            queue["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|item| item["state"] == "cancelled")
+        );
+        stop_tx.send(()).unwrap();
+        worker.join().unwrap();
+    }
+
+    #[test]
+    fn user_work_cannot_bypass_before_update_jobs_by_joining_after_install_maintenance() {
+        let root = tempfile::tempdir().unwrap();
+        update_update_queue(root.path(), |queue| {
+            queue["items"] = json!([{"id":"mod","kind":"mod","state":"queued"}]);
+            queue["run"] = json!({"state":"running","runId":"migration","trigger":"after-install","itemIds":[]});
+            Ok(())
+        }).unwrap();
+        let before = crate::read_update_queue_value(root.path());
+        assert!(
+            start_update_queue(root.path(), &["mod".into()], false, false)
+                .unwrap_err()
+                .contains("post-install maintenance")
+        );
+        assert_eq!(crate::read_update_queue_value(root.path()), before);
+    }
 }

@@ -56,6 +56,8 @@ pub(crate) struct UiCommand {
     #[serde(default)]
     pub(crate) selected: Option<bool>,
     #[serde(default)]
+    pub(crate) start: Option<bool>,
+    #[serde(default)]
     pub(crate) remove_mods: Option<bool>,
     #[serde(default)]
     pub(crate) restore_gamefiles: Option<bool>,
@@ -386,7 +388,11 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
             "load-catalog-project",
             value.project_id.clone()?,
         ),
-        "preview-modpack" => ("preview-modpack", "preview-modpack", value.project_id.clone()?),
+        "preview-modpack" => (
+            "preview-modpack",
+            "preview-modpack",
+            value.project_id.clone()?,
+        ),
         "install-mod" => ("install-mod", "install-mod", value.project_id.clone()?),
         "update-mod" => ("update-mod", "update-mod", value.mod_id.clone()?),
         "update-schematic" | "update-modpack" => (
@@ -427,8 +433,8 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
         | "check-modpack-updates" => request["manual"] = true.into(),
         "stage-update" => request["waitForGame"] = value.wait_for_game.unwrap_or(!desktop).into(),
         "start-update-queue" => {
-            request["waitForGame"] = value.wait_for_game.unwrap_or(!desktop).into();
-            request["showWindow"] = (!server).into();
+            request["waitForGame"] = false.into();
+            request["showWindow"] = false.into();
         }
         "remove-update-queue-item" => request["id"] = value.key.clone()?.into(),
         "capture-gamefile-originals" => {

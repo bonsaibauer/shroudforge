@@ -125,6 +125,13 @@ pub fn install_schematic_from_catalog(
     if version.id != version_id || version.project_id != project_id {
         return Err("Schematic version does not belong to the selected project".into());
     }
+    crate::set_update_item_state::record_catalog_version(
+        root,
+        queue_item_id,
+        project_id,
+        version_id,
+        &version._version_number,
+    )?;
     let file = version
         .files
         .iter()
@@ -170,6 +177,7 @@ pub fn install_schematic_from_catalog(
     )?;
     let (downloaded_bytes, _) = crate::download_response_body::download_response_body(
         root,
+        Some(queue_item_id),
         download_client.get(&file.url),
         shroudforge_schematics::validate_schematic_v8::MAX_BYTES as u64,
         Duration::from_secs(30),

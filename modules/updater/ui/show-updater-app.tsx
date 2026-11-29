@@ -4,6 +4,8 @@ import { useI18n } from '../../ui-resources/i18n'
 import { Icon } from '../../ui-resources/show-icon'
 import { BrandMark } from '../../ui-resources/show-brand'
 import { Updates } from './show-updates'
+import { Toasts, useCommandToasts } from '../../notifications/ui/show-toasts'
+import { useUpdateQueueToasts } from './use-update-queue-toasts'
 import type {
   BackupManagement,
   ModUpdate,
@@ -38,6 +40,7 @@ type UpdaterWindow = Window & {
   __shroudforgeUpdaterSnapshot?: (snapshot: UpdaterSnapshot) => void
   __shroudforgeUpdaterResult?: (result: {
     error?: string
+    successMessage?: string
   }) => void
 }
 
@@ -58,21 +61,25 @@ export function UpdaterApp() {
   const { t, setLocale } = useI18n()
   const [snapshot, setSnapshot] = useState(initialSnapshot)
   const [message, setMessage] = useState('')
+  const { message: toast, notifyCommandResult, dismissCommandToast } = useCommandToasts()
+  useUpdateQueueToasts(snapshot.queue, notifyCommandResult)
 
   useEffect(() => {
     const updaterWindow = window as UpdaterWindow
-    updaterWindow.__shroudforgeUpdaterSnapshot = setSnapshot
-    updaterWindow.__shroudforgeUpdaterResult = (result) =>
+    updaterWindow.__shroudforgeUpdaterSnapshot = (next) => {
+      if (next.locale) setLocale(next.locale)
+      setSnapshot(next)
+    }
+    updaterWindow.__shroudforgeUpdaterResult = (result) => {
       setMessage(result.error || '')
+      if (result.error || result.successMessage) notifyCommandResult({ requestId: 'updater-command',
+        success: !result.error, level: result.error ? 'error' : 'info', message: result.error || result.successMessage! })
+    }
     return () => {
       delete updaterWindow.__shroudforgeUpdaterSnapshot
       delete updaterWindow.__shroudforgeUpdaterResult
     }
   }, [])
-
-  useEffect(() => {
-    if (snapshot.locale) setLocale(snapshot.locale)
-  }, [snapshot.locale, setLocale])
 
   const data: UpdaterViewData = {
     mode: 'DESKTOP',
@@ -126,6 +133,7 @@ export function UpdaterApp() {
           </button>
         </div>
       </header>
+      <Toasts message={toast} onDismissMessage={dismissCommandToast} />
       <div className="updater-standalone-workspace">
         <section className="content updater-standalone-content">
           <Updates data={data} onCommand={command} commandError={message} />

@@ -10,7 +10,16 @@ pub fn run_scheduled_worker() -> Result<(), String> {
     let root = root
         .canonicalize()
         .map_err(|error| format!("could not resolve update worker installation: {error}"))?;
-    let Some(_worker_mutex) = acquire_queue_worker_mutex(&root)? else {
+    let expected_token = args
+        .windows(2)
+        .find(|pair| pair[0] == "--run-id")
+        .map(|pair| pair[1].as_str());
+    let worker_mutex = if expected_token.is_some() {
+        Some(wait_for_queue_worker_mutex(&root)?)
+    } else {
+        acquire_queue_worker_mutex(&root)?
+    };
+    let Some(_worker_mutex) = worker_mutex else {
         let _ = shroudforge_logging::append(
             &root,
             'D',
@@ -19,6 +28,14 @@ pub fn run_scheduled_worker() -> Result<(), String> {
         );
         return Ok(());
     };
+    let initial_queue = read_update_queue_value(&root);
+    if expected_token.is_some_and(|token| {
+        initial_queue["run"]["state"] != "running"
+            || crate::update_queue_storage::update_queue_run_token(&initial_queue["run"]).as_deref()
+                != Some(token)
+    }) {
+        return Ok(());
+    }
     let queue_result = (|| {
         let queue = read_update_queue_value(&root);
         if queue["run"]["state"] == "running" {
@@ -69,8 +86,10 @@ pub fn run_scheduled_worker() -> Result<(), String> {
         run_queue_with_failure_handling(&root)
     })();
 
-    drop(_worker_mutex);
     let completed_queue = read_update_queue_value(&root);
+    let completed_token =
+        crate::update_queue_storage::update_queue_run_token(&completed_queue["run"]);
+    drop(_worker_mutex);
     let uninstall_selected = completed_queue["run"]["itemIds"]
         .as_array()
         .is_some_and(|ids| {
@@ -85,19 +104,33 @@ pub fn run_scheduled_worker() -> Result<(), String> {
             })
         });
     if !uninstall_selected && let Err(error) = run_installed_post_install_maintenance(&root) {
-        scheduled::write_status(
-            &root,
-            "error",
-            &format!("Post-install migration failed: {error}"),
-        );
-        shroudforge_logging::write_activity(
-            &root,
-            "Updates",
-            "Post-install migration",
-            "Failed",
-            Some(&error),
-            "error",
-        );
+        let recorded = crate::update_queue_storage::update_update_queue(&root, |queue| {
+            if queue["run"]["state"] != "running"
+                && crate::update_queue_storage::update_queue_run_token(&queue["run"])
+                    == completed_token
+            {
+                queue["run"]["state"] = "error".into();
+                queue["run"]["error"] = format!("Post-install migration failed: {error}").into();
+                scheduled::write_status(
+                    &root,
+                    "error",
+                    &format!("Post-install migration failed: {error}"),
+                );
+                return Ok(true);
+            }
+            Ok(false)
+        })
+        .unwrap_or(false);
+        if recorded {
+            shroudforge_logging::write_activity(
+                &root,
+                "Updates",
+                "Post-install migration",
+                "Failed",
+                Some(&error),
+                "error",
+            );
+        }
     }
     queue_result
 }
@@ -156,23 +189,19 @@ pub(crate) use shroudforge_loader_config::update_queue_lock::{
 
 #[cfg(windows)]
 fn run_queue_with_failure_handling(root: &std::path::Path) -> Result<(), String> {
+    let token =
+        crate::update_queue_storage::update_queue_run_token(&read_update_queue_value(root)["run"])
+            .ok_or("update queue run has no identity")?;
     match run_update_queue(root) {
         Ok(()) => Ok(()),
         Err(error) if error == "UPDATE_CANCELLED" => {
-            let ids = read_update_queue_value(root)["run"]["itemIds"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(serde_json::Value::as_str)
-                .map(str::to_owned)
-                .collect::<Vec<_>>();
-            crate::finish_cancelled_queue::finish_cancelled_queue(root, &ids)
+            crate::finish_cancelled_queue::finish_cancelled_queue(root, &token)
         }
         Err(error) => {
             if read_update_queue_value(root)["run"]["state"] != "running" {
                 return Ok(());
             }
-            record_queue_worker_failure(root, &error)
+            record_queue_worker_failure(root, &token, &error)
         }
     }
 }
@@ -180,27 +209,44 @@ fn run_queue_with_failure_handling(root: &std::path::Path) -> Result<(), String>
 #[cfg(windows)]
 pub(crate) fn record_queue_worker_failure(
     root: &std::path::Path,
+    expected_token: &str,
     error: &str,
 ) -> Result<(), String> {
     let message = error.to_owned();
     let recorded = crate::update_queue_storage::update_update_queue(root, |queue| {
-        if queue["run"]["state"] != "running" {
+        if queue["run"]["state"] != "running"
+            || crate::update_queue_storage::update_queue_run_token(&queue["run"]).as_deref()
+                != Some(expected_token)
+        {
             return Ok(false);
         }
-        if let Some(active_id) = queue["run"]["activeItemId"].as_str().map(str::to_owned)
-            && let Some(item) = queue["items"].as_array_mut().and_then(|items| {
-                items
-                    .iter_mut()
-                    .find(|item| item["id"].as_str() == Some(&active_id))
-            })
-            && !matches!(
-                item["state"].as_str(),
-                Some("complete" | "cancelled" | "error")
-            )
-        {
-            item["state"] = serde_json::Value::String("error".into());
-            item["message"] = serde_json::Value::String(message.clone());
+        let ids = queue["run"]["itemIds"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        for id in ids.iter().filter_map(serde_json::Value::as_str) {
+            let failed = if let Some(item) = queue["items"]
+                .as_array_mut()
+                .and_then(|items| items.iter_mut().find(|item| item["id"] == id))
+            {
+                if matches!(
+                    item["state"].as_str(),
+                    Some("complete" | "cancelled" | "error")
+                ) {
+                    false
+                } else {
+                    item["state"] = "error".into();
+                    item["message"] = message.clone().into();
+                    true
+                }
+            } else {
+                false
+            };
+            if failed {
+                crate::set_update_item_state::record_finished_item(queue, id)?;
+            }
         }
+        queue["run"]["activeItemId"] = serde_json::Value::Null;
         queue["run"]["state"] = serde_json::Value::String("error".into());
         queue["run"]["error"] = serde_json::Value::String(message.clone());
         queue["run"]["installing"] = serde_json::Value::Bool(false);
@@ -245,12 +291,27 @@ pub fn run_module() -> Result<(), String> {
                 .map(std::path::Path::to_path_buf)
         });
     if let Some(root) = root {
+        let expected_token = args
+            .windows(2)
+            .find(|pair| pair[0] == "--run-id")
+            .map(|pair| pair[1].clone())
+            .or_else(|| {
+                crate::update_queue_storage::update_queue_run_token(
+                    &read_update_queue_value(&root)["run"],
+                )
+            });
         match windows::hand_off_installed_process(&root) {
             Ok(true) => return Ok(()),
             Ok(false) => {}
             Err(error) => {
                 if args.iter().any(|argument| argument == "--run-queue") {
-                    return match record_queue_worker_failure(&root, &error) {
+                    // A duplicate or delayed handoff must not fail a worker that
+                    // already owns this installation, or a later run.
+                    let _failure_lease = wait_for_queue_worker_mutex(&root)?;
+                    let Some(expected_token) = expected_token else {
+                        return Err(error);
+                    };
+                    return match record_queue_worker_failure(&root, &expected_token, &error) {
                         Ok(()) => Ok(()),
                         Err(record_error) => Err(format!(
                             "could not start the independent updater worker: {error}. Could not record this failure in the update queue: {record_error}"
