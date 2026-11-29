@@ -435,6 +435,9 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
         "start-update-queue" => {
             request["waitForGame"] = false.into();
             request["showWindow"] = false.into();
+            if desktop {
+                request["restartDesktopTarget"] = if server { "server" } else { "client" }.into();
+            }
         }
         "remove-update-queue-item" => request["id"] = value.key.clone()?.into(),
         "capture-gamefile-originals" => {

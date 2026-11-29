@@ -132,7 +132,134 @@ pub fn run_scheduled_worker() -> Result<(), String> {
             );
         }
     }
+    if queue_result.is_ok() {
+        let final_queue = read_update_queue_value(&root);
+        if crate::update_queue_storage::update_queue_run_token(&final_queue["run"])
+            == completed_token
+        {
+            restart_desktop_after_system_update(&root, &final_queue, completed_token.as_deref());
+        }
+    }
     queue_result
+}
+
+#[cfg(windows)]
+fn restart_desktop_after_system_update(
+    root: &std::path::Path,
+    queue: &serde_json::Value,
+    expected_token: Option<&str>,
+) {
+    let run = &queue["run"];
+    if !matches!(
+        run["state"].as_str(),
+        Some("complete" | "error" | "cancelled")
+    ) {
+        return;
+    }
+    let Some(target) = run["restartDesktopTarget"].as_str() else {
+        return;
+    };
+    if !matches!(target, "client" | "server") {
+        record_desktop_restart_failure(
+            root,
+            expected_token,
+            &format!("The saved desktop restart target is invalid: {target}"),
+        );
+        return;
+    }
+    let run_ids = run["itemIds"].as_array();
+    let completed_system_update = run_ids.is_some_and(|ids| {
+        ids.iter().filter_map(serde_json::Value::as_str).any(|id| {
+            queue["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .chain(queue["history"].as_array().into_iter().flatten())
+                .any(|item| {
+                    item["id"].as_str() == Some(id)
+                        && item["state"] == "complete"
+                        && (item["kind"] == "system"
+                            || (item["kind"] == "installer"
+                                && item["operation"] == "install-latest"))
+                })
+        })
+    });
+    if !completed_system_update {
+        return;
+    }
+    let executable = shroudforge_loader_config::paths::loader_executable(root);
+    if !executable.is_file() {
+        record_desktop_restart_failure(
+            root,
+            expected_token,
+            &format!(
+                "The update was installed, but the Modloader executable is missing: {}",
+                executable.display()
+            ),
+        );
+        return;
+    }
+    use std::os::windows::process::CommandExt;
+    match std::process::Command::new(&executable)
+        .args(["--module-ui", "--desktop", "--root"])
+        .arg(root)
+        .arg("--target")
+        .arg(target)
+        .creation_flags(0x08000000)
+        .spawn()
+    {
+        Ok(child) => {
+            let details = format!(
+                "Started the desktop Modloader for the {target} installation (PID {}).",
+                child.id()
+            );
+            let _ = shroudforge_logging::append(root, 'I', "updater", &details);
+            shroudforge_logging::write_activity(
+                root,
+                "Updates",
+                "Restart desktop Modloader",
+                "Started",
+                Some(&details),
+                "info",
+            );
+        }
+        Err(error) => record_desktop_restart_failure(
+            root,
+            expected_token,
+            &format!(
+                "The update was installed, but ShroudForge could not be opened again: {error}"
+            ),
+        ),
+    }
+}
+
+#[cfg(windows)]
+fn record_desktop_restart_failure(
+    root: &std::path::Path,
+    expected_token: Option<&str>,
+    message: &str,
+) {
+    let _ = shroudforge_logging::append(root, 'E', "updater", message);
+    shroudforge_logging::write_activity(
+        root,
+        "Updates",
+        "Restart desktop Modloader",
+        "Failed",
+        Some(message),
+        "error",
+    );
+    let message = message.to_owned();
+    let _ = crate::update_queue_storage::update_update_queue(root, |queue| {
+        if matches!(
+            queue["run"]["state"].as_str(),
+            Some("complete" | "error" | "cancelled")
+        ) && crate::update_queue_storage::update_queue_run_token(&queue["run"]).as_deref()
+            == expected_token
+        {
+            queue["run"]["restartError"] = message.into();
+        }
+        Ok(())
+    });
 }
 
 #[cfg(windows)]

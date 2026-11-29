@@ -477,11 +477,17 @@ pub fn run_request(
                     .collect::<Result<Vec<_>, _>>()?,
                 None => Vec::new(),
             };
-            start_update_queue(
+            let restart_desktop_target = match request["restartDesktopTarget"].as_str() {
+                Some(target @ ("client" | "server")) => Some(target),
+                Some(_) => return Err("desktop restart target must be client or server".into()),
+                None => None,
+            };
+            start_update_queue_with_restart(
                 root,
                 &ids,
                 request["waitForGame"].as_bool().unwrap_or(false),
                 request["showWindow"].as_bool().unwrap_or(true),
+                restart_desktop_target,
             )?;
             Ok(serde_json::json!({"started":true,"successMessage":"updates.queue.started"}))
         })(),
@@ -709,7 +715,7 @@ pub use cancel_update_queue::cancel_update_queue;
 
 #[path = "queue/start_update_queue.rs"]
 mod start_update_queue;
-pub use start_update_queue::start_update_queue;
+pub use start_update_queue::{start_update_queue, start_update_queue_with_restart};
 
 #[path = "queue/run_update_queue.rs"]
 mod run_update_queue;

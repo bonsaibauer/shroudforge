@@ -10,6 +10,20 @@ pub fn start_update_queue(
     _wait_for_game: bool,
     show_window: bool,
 ) -> Result<(), String> {
+    start_update_queue_with_restart(root, ids, _wait_for_game, show_window, None)
+}
+
+#[cfg(windows)]
+pub fn start_update_queue_with_restart(
+    root: &std::path::Path,
+    ids: &[String],
+    _wait_for_game: bool,
+    show_window: bool,
+    desktop_restart_target: Option<&str>,
+) -> Result<(), String> {
+    if desktop_restart_target.is_some_and(|target| !matches!(target, "client" | "server")) {
+        return Err("desktop restart target must be client or server".into());
+    }
     let start_lock = crate::acquire_queue_worker_mutex(root)?;
     ensure_gamefiles_restore_idle(root)?;
     // A running worker already owns its before-update jobs. Enqueueing them
@@ -131,12 +145,16 @@ pub fn start_update_queue(
         if system_count > 1 {
             return Err("select only one ShroudForge release per installation".into());
         }
+        let restart_target = desktop_restart_target.filter(|_| system_count > 0);
         selected_ids.retain(|id| {
             !existing_ids
                 .iter()
                 .any(|existing| existing.as_str() == Some(id))
         });
         if running && selected_ids.is_empty() {
+            if let Some(target) = restart_target {
+                queue["run"]["restartDesktopTarget"] = target.into();
+            }
             return Ok((run_id, start_lock.is_some()));
         }
         let run_wait_for_game = uninstall_selected;
@@ -170,6 +188,9 @@ pub fn start_update_queue(
                 .as_array_mut()
                 .ok_or("update run has no item list")?
                 .extend(selected_ids.iter().cloned().map(serde_json::Value::String));
+            if let Some(target) = restart_target {
+                queue["run"]["restartDesktopTarget"] = target.into();
+            }
             return Ok((run_id, start_lock.is_some()));
         }
         let cancel_path =
@@ -189,6 +210,7 @@ pub fn start_update_queue(
             "waitForGame": run_wait_for_game,
             "waitPid": wait_pid,
             "showWindow": show_window,
+            "restartDesktopTarget": restart_target,
             "itemIds": selected_ids,
             "installing": false,
             "cancelable": true,
@@ -280,6 +302,17 @@ pub fn start_update_queue(
     _: &[String],
     _: bool,
     _: bool,
+) -> Result<(), String> {
+    Err("update queue is available on Windows only".into())
+}
+
+#[cfg(not(windows))]
+pub fn start_update_queue_with_restart(
+    _: &std::path::Path,
+    _: &[String],
+    _: bool,
+    _: bool,
+    _: Option<&str>,
 ) -> Result<(), String> {
     Err("update queue is available on Windows only".into())
 }

@@ -75,6 +75,7 @@ export type UpdateQueue = {
     activeItemId?: string | null
     itemIds?: string[]
     error?: string
+    restartError?: string
   } | null
 }
 

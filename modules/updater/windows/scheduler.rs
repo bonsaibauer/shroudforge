@@ -9,7 +9,7 @@ use std::{
     process::Command,
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, GetLastError},
+    Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, GetLastError, HWND},
     System::{
         Diagnostics::ToolHelp::{
             CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
@@ -17,7 +17,10 @@ use windows_sys::Win32::{
         },
         Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
     },
-    UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, PostMessageW, WM_CLOSE},
+    UI::WindowsAndMessaging::{
+        EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
+        WM_CLOSE,
+    },
 };
 
 pub(crate) fn prepare_release_file_locks(
@@ -129,15 +132,32 @@ fn prepare_release_file_locks_with_shutdown(
             return Ok(());
         }
         let pids = owned.iter().map(|(pid, _)| *pid).collect::<HashSet<_>>();
-        let close_requests = request_process_close(&pids)?;
+        let (close_requests, close_errors) = request_process_close(&pids)?;
+        let close_targets = close_requests
+            .iter()
+            .map(|(pid, window)| format!("PID {pid}, HWND 0x{window:X}"))
+            .collect::<Vec<_>>();
         let _ = shroudforge_logging::append(
             root,
-            'I',
+            if close_requests.is_empty() || !close_errors.is_empty() {
+                'W'
+            } else {
+                'I'
+            },
             "updater",
             &format!(
-                "Asked {} ShroudForge process(es) to close before replacing update files ({} window close request(s))",
+                "Requested graceful close before replacing update files for {} ShroudForge process(es). Selected windows: {}. Close request errors: {}",
                 owned.len(),
-                close_requests
+                if close_targets.is_empty() {
+                    "none, no visible main window was found".to_owned()
+                } else {
+                    close_targets.join(", ")
+                },
+                if close_errors.is_empty() {
+                    "none".to_owned()
+                } else {
+                    close_errors.join("; ")
+                }
             ),
         );
         let started = std::time::Instant::now();
@@ -564,24 +584,41 @@ fn hash_file(path: &Path) -> Result<[u8; 32], String> {
     Ok(hash.finalize().into())
 }
 
-fn request_process_close(pids: &HashSet<u32>) -> Result<usize, String> {
+fn request_process_close(pids: &HashSet<u32>) -> Result<(Vec<(u32, usize)>, Vec<String>), String> {
     struct CloseRequests<'a> {
         pids: &'a HashSet<u32>,
-        posted: usize,
+        windows: HashMap<u32, (HWND, bool)>,
     }
     unsafe extern "system" fn close_window(
         window: windows_sys::Win32::Foundation::HWND,
         context: isize,
     ) -> i32 {
         let requests = unsafe { &mut *(context as *mut CloseRequests<'_>) };
+        if unsafe { IsWindowVisible(window) } == 0 {
+            return 1;
+        }
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(window, &mut pid) };
-        if requests.pids.contains(&pid) && unsafe { PostMessageW(window, WM_CLOSE, 0, 0) } != 0 {
-            requests.posted += 1;
+        if requests.pids.contains(&pid) {
+            let is_main_window = unsafe { GetWindow(window, GW_OWNER) }.is_null();
+            match requests.windows.entry(pid) {
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    entry.insert((window, is_main_window));
+                }
+                std::collections::hash_map::Entry::Occupied(mut entry)
+                    if is_main_window && !entry.get().1 =>
+                {
+                    entry.insert((window, true));
+                }
+                _ => {}
+            }
         }
         1
     }
-    let mut requests = CloseRequests { pids, posted: 0 };
+    let mut requests = CloseRequests {
+        pids,
+        windows: HashMap::new(),
+    };
     if unsafe {
         EnumWindows(
             Some(close_window),
@@ -594,7 +631,19 @@ fn request_process_close(pids: &HashSet<u32>) -> Result<usize, String> {
             unsafe { GetLastError() }
         ));
     }
-    Ok(requests.posted)
+    let mut posted = Vec::with_capacity(requests.windows.len());
+    let mut failures = Vec::new();
+    for (pid, (window, _)) in requests.windows {
+        if unsafe { PostMessageW(window, WM_CLOSE, 0, 0) } == 0 {
+            failures.push(format!(
+                "Windows could not request the selected ShroudForge window for PID {pid} to close (error {})",
+                unsafe { GetLastError() }
+            ));
+            continue;
+        }
+        posted.push((pid, window as usize));
+    }
+    Ok((posted, failures))
 }
 
 pub(crate) fn process_is_running(pid: u32) -> Result<bool, String> {

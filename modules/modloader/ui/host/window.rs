@@ -1899,6 +1899,14 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
             } => {
                 cancel_keybind_capture(&capture_owner, None);
                 if arguments.desktop {
+                    write_activity(
+                        &arguments.root,
+                        "modloader-ui",
+                        "Desktop Modloader close request",
+                        "Shutting down",
+                        Some("The desktop window received a close request and is exiting."),
+                        "info",
+                    );
                     let _ = shroudforge_loader_config::config::publish_window_visibility(
                         &arguments.root,
                         "modloaderUi",

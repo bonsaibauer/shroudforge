@@ -30,8 +30,12 @@ export function useUpdateQueueToasts(queue: UpdateQueue | undefined, notify: (re
     const runErrorKey = queue.run.error ? `${queue.run.runId}:error:${queue.run.error}` : ''
     const runError = runErrorKey && !seen.current.has(runErrorKey) && !events.some((item) => item.state === 'error')
       ? queue.run.error : undefined
-    if (!fresh.length && !runError) return
+    const restartError = queue.run.restartError?.trim()
+    const restartErrorKey = restartError ? `${queue.run.runId}:restart-error:${restartError}` : ''
+    const freshRestartError = restartError && !seen.current.has(restartErrorKey) ? restartError : undefined
+    if (!fresh.length && !runError && !freshRestartError) return
     if (runErrorKey) seen.current.add(runErrorKey)
+    if (restartErrorKey) seen.current.add(restartErrorKey)
     for (const item of fresh) seen.current.add(eventKey(item))
     const keys = [...seen.current].slice(-200)
     seen.current = new Set(keys)
@@ -74,5 +78,7 @@ export function useUpdateQueueToasts(queue: UpdateQueue | undefined, notify: (re
     }
     if (runError && !failures.length) notifyRef.current({ requestId: queue.run.runId,
       success: false, level: 'error', message: runError, ecosystem: 'SF' })
+    if (freshRestartError) notifyRef.current({ requestId: queue.run.runId,
+      success: false, level: 'error', message: freshRestartError, ecosystem: 'SF' })
   }, [queue, t, locale])
 }
