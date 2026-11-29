@@ -315,6 +315,89 @@
   cursor: pointer;
 }
 
+.discover-filter-option {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--sf-muted);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--sf-speed) ease, background var(--sf-speed) ease;
+}
+
+.discover-filter-option:hover:not(:disabled),
+.discover-filter-option:focus-visible {
+  color: var(--sf-text-strong);
+  background: var(--sf-glass-soft);
+}
+
+.discover-filter-option[aria-pressed="true"] {
+  color: var(--sf-text-strong);
+  background: var(--sf-green-soft);
+}
+
+.discover-filter-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.discover-filter-option > .icon,
+.discover-filter-measure .icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.discover-filter-option.category > .icon {
+  color: var(--sf-muted);
+}
+
+.discover-filter-option.category[aria-pressed="true"] > .icon {
+  color: var(--sf-text-strong);
+}
+
+.discover-filter-option.loader[data-filter-value="shroudforge"] > .icon {
+  color: var(--sf-platform-shroudforge);
+}
+
+.discover-filter-option.loader[data-filter-value="eml"] > .icon {
+  color: var(--sf-platform-eml);
+}
+
+.discover-filter-option.loader[data-filter-value="shroudtopia"] > .icon {
+  color: var(--sf-platform-shroudtopia);
+}
+
+.discover-filter-option > span:not(.discover-filter-option-check) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.discover-filter-option-check {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--sf-green);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity var(--sf-speed) ease;
+}
+
+.discover-filter-option:hover:not(:disabled) .discover-filter-option-check,
+.discover-filter-option:focus-visible .discover-filter-option-check,
+.discover-filter-option[aria-pressed="true"] .discover-filter-option-check {
+  opacity: 1;
+}
+
 .discover-option-filter label input[type="radio"] {
   appearance: none;
   border: 1px solid var(--sf-muted);
@@ -532,6 +615,22 @@
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.discover-version-filter-tag {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.discover-badge.discover-version-filter-tag:hover,
+.discover-badge.discover-version-filter-tag[aria-pressed="true"] {
+  border-color: var(--sf-gold-bright);
+  color: var(--sf-gold-bright);
+}
+
+.discover-version-filter-tag:focus-visible {
+  outline: 2px solid var(--sf-gold-bright);
+  outline-offset: 2px;
 }
 
 .discover-badge.loader {
@@ -753,7 +852,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(240px, 1fr);
   gap: 16px;
-  margin-top: 14px;
 }
 
 .discover-detail-columns section {
@@ -1113,6 +1211,8 @@
 .discover-project-description,
 .discover-project-sidebar > section,
 .discover-version-detail > section,
+.discover-version-compatibility-grid > section,
+.discover-detail-columns > section,
 .discover-version-dependencies,
 .discover-project-data {
   min-width: 0;
@@ -1498,6 +1598,46 @@
 .discover-version-detail {
   display: grid;
   gap: 14px;
+}
+
+.discover-version-compatibility-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+
+.discover-version-compatibility-grid h3 {
+  margin-bottom: 10px;
+}
+
+.discover-detail-columns > section > h3 {
+  margin-bottom: 8px;
+}
+
+.discover-version-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.discover-version-compatibility-empty {
+  color: var(--sf-muted);
+}
+
+.discover-version-detail-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.discover-version-detail-title h3 {
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.discover-version-detail-overview > .discover-version-detail-meta {
+  margin: 12px 0 0;
 }
 
 .discover-back-to-versions {

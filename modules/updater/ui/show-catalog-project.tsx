@@ -10,14 +10,19 @@ import type { CatalogGalleryImage, CatalogProject, CatalogProjectVersion } from 
 
 type ProjectTab = 'description' | 'versions' | 'gallery'
 
+export type ProjectVersionFilters = {
+  channel: string[]
+  gameVersion: string[]
+  platform: string[]
+}
+
 type Props = {
   project: CatalogProject | null
   projectType: string
   tab: ProjectTab
   versionId: string
   versionPage: number
-  channel: string[]
-  gameVersion: string[]
+  versionFilters: ProjectVersionFilters
   loading: boolean
   error?: string | null
   enabled: boolean
@@ -27,7 +32,7 @@ type Props = {
   onVersion: (versionId: string) => void
   onVersionList: () => void
   onVersionPage: (page: number) => void
-  onVersionFilter: (channel: string[], gameVersion: string[]) => void
+  onVersionFiltersChange: (filters: ProjectVersionFilters) => void
   onInstall: (versionId?: string) => void
   onOpenProject: (projectId: string) => void
   onOpenLink: (url: string) => void
@@ -114,8 +119,7 @@ export function CatalogProjectPage({
   tab,
   versionId,
   versionPage,
-  channel,
-  gameVersion,
+  versionFilters,
   loading,
   error,
   enabled,
@@ -125,7 +129,7 @@ export function CatalogProjectPage({
   onVersion,
   onVersionList,
   onVersionPage,
-  onVersionFilter,
+  onVersionFiltersChange,
   onInstall,
   onOpenProject,
   onOpenLink,
@@ -133,15 +137,22 @@ export function CatalogProjectPage({
   const { t, locale } = useI18n()
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
   const [zoom, setZoom] = useState(1)
-  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([])
   const versions = project?.versions || []
   const visibleGallery = (project?.gallery || []).filter((image) => Boolean(galleryUrl(image)))
-  const filteredVersions = useMemo(() => versions.filter((version) => {
-    const channelMatches = !channel.length || channel.includes(versionChannel(version))
-    const gameMatches = !gameVersion.length || version.gameVersions.some((value) => gameVersion.includes(value))
-    const platformMatches = !selectedPlatforms.length || version.loaders.some((loader) => selectedPlatforms.includes(loader))
-    return channelMatches && gameMatches && platformMatches
-  }), [versions, channel, gameVersion, selectedPlatforms])
+  const filteredVersions = useMemo(
+    () => versions.filter((version) => {
+      const channelMatches =
+        !versionFilters.channel.length || versionFilters.channel.includes(versionChannel(version))
+      const gameMatches =
+        !versionFilters.gameVersion.length ||
+        version.gameVersions.some((value) => versionFilters.gameVersion.includes(value))
+      const platformMatches =
+        !versionFilters.platform.length ||
+        version.loaders.some((loader) => versionFilters.platform.includes(loader))
+      return channelMatches && gameMatches && platformMatches
+    }),
+    [versions, versionFilters],
+  )
   const pageSize = 20
   const pageCount = Math.max(1, Math.ceil(filteredVersions.length / pageSize))
   const boundedPage = Math.min(Math.max(1, versionPage), pageCount)
@@ -156,6 +167,16 @@ export function CatalogProjectPage({
   const canInstall = projectType === 'mod' || projectType === 'schematic' || projectType === 'modpack'
   const latestVersion = versions[0]
   const latestVersionId = latestVersion?.id
+
+  const toggleVersionFilter = (key: 'gameVersion' | 'platform', value: string) => {
+    const selected = versionFilters[key]
+    onVersionFiltersChange({
+      ...versionFilters,
+      [key]: selected.includes(value)
+        ? selected.filter((item) => item !== value)
+        : [...selected, value],
+    })
+  }
 
   useEffect(() => {
     if (viewerIndex === null) return
@@ -175,7 +196,6 @@ export function CatalogProjectPage({
   }, [viewerIndex])
 
   useEffect(() => {
-    setSelectedPlatforms([])
     setViewerIndex(null)
   }, [project?.id])
 
@@ -346,51 +366,59 @@ export function CatalogProjectPage({
                   allValue="all"
                   label={t('discover.detail.channel')}
                   summary="label"
-                  value={channel}
+                  value={versionFilters.channel}
                   options={[
                     { value: 'all', label: t('common.all') },
                     ...channels.map((value) => ({ value, label: value })),
                   ]}
-                  onChange={(nextChannel) => onVersionFilter(nextChannel, gameVersion)}
+                  onChange={(channel) => onVersionFiltersChange({ ...versionFilters, channel })}
                 />
                 <DiscoverFilter
                   name="discover-version-game"
-                  className="version-game"
+                  className="game-version"
                   multiple
                   allValue=""
                   label={t('discover.filter.gameVersion')}
                   summary="label"
-                  value={gameVersion}
+                  value={versionFilters.gameVersion}
                   options={[
                     { value: '', label: t('common.all') },
                     ...games.map((value) => ({ value, label: value })),
                   ]}
-                  onChange={(nextGameVersion) => onVersionFilter(channel, nextGameVersion)}
+                  onChange={(gameVersion) =>
+                    onVersionFiltersChange({ ...versionFilters, gameVersion })
+                  }
                 />
                 {platforms.length > 0 && (
                   <DiscoverFilter
                     name="discover-version-platform"
-                    className="version-channel"
+                    className="loader"
                     multiple
                     allValue=""
                     label={t('discover.detail.platform')}
                     summary="label"
-                    value={selectedPlatforms}
+                    value={versionFilters.platform}
                     options={[
                       { value: '', label: t('common.all') },
                       ...platforms.map((value) => ({ value, label: value })),
                     ]}
-                    onChange={(nextPlatforms) => {
-                      setSelectedPlatforms(nextPlatforms)
-                      onVersionPage(1)
-                    }}
+                    onChange={(platform) =>
+                      onVersionFiltersChange({ ...versionFilters, platform })
+                    }
                   />
                 )}
-                {(selectedPlatforms.length > 0 || channel.length > 0 || gameVersion.length > 0) && (
-                  <button className="discover-clear-filters" type="button" onClick={() => {
-                    setSelectedPlatforms([])
-                    onVersionFilter([], [])
-                  }}>{t('discover.detail.clearFilters')}</button>
+                {(versionFilters.platform.length > 0 ||
+                  versionFilters.channel.length > 0 ||
+                  versionFilters.gameVersion.length > 0) && (
+                  <button
+                    className="discover-clear-filters"
+                    type="button"
+                    onClick={() =>
+                      onVersionFiltersChange({ channel: [], gameVersion: [], platform: [] })
+                    }
+                  >
+                    {t('discover.detail.clearFilters')}
+                  </button>
                 )}
                 <span className="discover-result-count">{t(filteredVersions.length === 1 ? 'discover.detail.versionCount' : 'discover.detail.versionsCount', { count: filteredVersions.length })}</span>
                 <div className="discover-version-pagination">
@@ -417,17 +445,52 @@ export function CatalogProjectPage({
                     {visibleVersions.map((version) => {
                       const file = version.files.find((item) => item.primary) || version.files[0]
                       return (
-                      <tr key={version.id} onClick={(event) => {
-                        if (!(event.target as HTMLElement).closest('button, a, input, select')) onVersion(version.id)
-                      }}>
+                      <tr
+                        key={version.id}
+                        onClick={(event) => {
+                          if (
+                            event.target instanceof Element &&
+                            !event.target.closest('[data-no-row-click], button, a, input, select')
+                          ) {
+                            onVersion(version.id)
+                          }
+                        }}
+                      >
                         <td>
                           <button className="discover-version-row-link" type="button" onClick={() => onVersion(version.id)}>
                             <span className={`discover-channel-mark ${versionChannel(version)}`}>{versionChannel(version)}</span>
                             <span><strong>{version.versionNumber || version.name || version.id}</strong><small>{version.name && version.name !== version.versionNumber ? version.name : ''}</small></span>
                           </button>
                         </td>
-                        <td>{version.gameVersions.map((value) => <span className="discover-badge" key={value}>{value}</span>)}</td>
-                        <td>{version.loaders.map((value) => <span className="discover-badge loader" key={value}>{value}</span>)}<EnvironmentBadge environment={version.environment} catalog /></td>
+                        <td>
+                          {version.gameVersions.map((value) => (
+                            <button
+                              className="discover-badge discover-version-filter-tag"
+                              type="button"
+                              data-no-row-click
+                              aria-pressed={versionFilters.gameVersion.includes(value)}
+                              key={value}
+                              onClick={() => toggleVersionFilter('gameVersion', value)}
+                            >
+                              {value}
+                            </button>
+                          ))}
+                        </td>
+                        <td>
+                          {version.loaders.map((value) => (
+                            <button
+                              className="discover-badge loader discover-version-filter-tag"
+                              type="button"
+                              data-no-row-click
+                              aria-pressed={versionFilters.platform.includes(value)}
+                              key={value}
+                              onClick={() => toggleVersionFilter('platform', value)}
+                            >
+                              {value}
+                            </button>
+                          ))}
+                          <EnvironmentBadge environment={version.environment} catalog />
+                        </td>
                         <td>{formatRelativeDate(version.published, locale) || formatDate(version.published, locale) || '—'}</td>
                         <td>{formatNumber(version.downloads, locale) || '—'}</td>
                         <td className="discover-version-actions">
@@ -448,32 +511,92 @@ export function CatalogProjectPage({
               <button className="discover-back-to-versions" type="button" onClick={onVersionList}>← {t('discover.detail.versions')}</button>
               {selectedVersion ? (
                 <>
-                  <div className="discover-version-detail-heading">
-                    <div>
-                      <h3>{selectedVersion.versionNumber || selectedVersion.name}</h3>
-                      <p>{selectedVersion.name}</p>
+                  <section className="discover-version-detail-overview">
+                    <div className="discover-version-detail-heading">
+                      <div>
+                        <div className="discover-version-detail-title">
+                          <h3>{selectedVersion.versionNumber || selectedVersion.name}</h3>
+                          <span className={`discover-channel-mark ${versionChannel(selectedVersion)}`}>
+                            {versionChannel(selectedVersion)}
+                          </span>
+                        </div>
+                        {selectedVersion.name && selectedVersion.name !== selectedVersion.versionNumber && (
+                          <p>{selectedVersion.name}</p>
+                        )}
+                      </div>
+                      {renderInstallButton(selectedVersion.id)}
                     </div>
-                    {renderInstallButton(selectedVersion.id)}
-                  </div>
-                  <div className="discover-version-detail-meta">
-                    <EnvironmentBadge environment={selectedVersion.environment} catalog />
-                    <span>{versionChannel(selectedVersion)}</span>
-                    {selectedVersion.gameVersions.map((value) => <span className="discover-badge" key={value}>{value}</span>)}
-                    {selectedVersion.loaders.map((value) => <span className="discover-badge loader" key={value}>{value}</span>)}
-                    <span>{formatDate(selectedVersion.published, locale)}</span>
-                    {typeof selectedVersion.downloads === 'number' && <span>{t(selectedVersion.downloads === 1 ? 'discover.detail.download' : 'discover.detail.downloads', { count: formatNumber(selectedVersion.downloads, locale) || '0' })}</span>}
+                    <div className="discover-version-detail-meta">
+                      <span>{formatDate(selectedVersion.published, locale) || '—'}</span>
+                      {typeof selectedVersion.downloads === 'number' && (
+                        <span>
+                          {t(
+                            selectedVersion.downloads === 1
+                              ? 'discover.detail.download'
+                              : 'discover.detail.downloads',
+                            { count: formatNumber(selectedVersion.downloads, locale) || '0' },
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  </section>
+                  <div className="discover-version-compatibility-grid">
+                    <section>
+                      <h3>{t('discover.detail.gameVersions')}</h3>
+                      <div className="discover-version-tags">
+                        {selectedVersion.gameVersions.map((value) => (
+                          <span className="discover-badge" key={value}>{value}</span>
+                        ))}
+                        {!selectedVersion.gameVersions.length && (
+                          <span className="discover-version-compatibility-empty">—</span>
+                        )}
+                      </div>
+                    </section>
+                    <section>
+                      <h3>{t('discover.detail.loaders')}</h3>
+                      <div className="discover-version-tags">
+                        {selectedVersion.loaders.map((value) => (
+                          <span className="discover-badge loader" key={value}>{value}</span>
+                        ))}
+                        {!selectedVersion.loaders.length && (
+                          <span className="discover-version-compatibility-empty">—</span>
+                        )}
+                      </div>
+                    </section>
+                    {selectedVersion.environment && (
+                      <section>
+                        <h3>{t('discover.filter.environment')}</h3>
+                        <div className="discover-version-tags">
+                          <EnvironmentBadge environment={selectedVersion.environment} catalog />
+                        </div>
+                      </section>
+                    )}
                   </div>
                   <div className="discover-detail-columns">
-                    <section><h3>{t('discover.detail.changelog')}</h3><CatalogMarkdown value={selectedVersion.changelog || t('discover.detail.noChangelog')} /></section>
+                    <section>
+                      <h3>{t('discover.detail.changelog')}</h3>
+                      <CatalogMarkdown value={selectedVersion.changelog || t('discover.detail.noChangelog')} />
+                    </section>
                     <section>
                       <h3>{t('discover.detail.files')}</h3>
                       <div className="discover-version-files">
                         {selectedVersion.files.map((file, index) => (
                           <div key={file.id || file.filename || index}>
-                            <div><strong>{file.filename || file.id || t('discover.detail.projectFile')}</strong><small>{typeof file.size === 'number' ? `${(file.size / 1024 / 1024).toFixed(2)} MB` : ''}</small></div>
+                            <div>
+                              <strong>{file.filename || file.id || t('discover.detail.projectFile')}</strong>
+                              <small>
+                                {typeof file.size === 'number'
+                                  ? `${(file.size / 1024 / 1024).toFixed(2)} MB`
+                                  : ''}
+                              </small>
+                            </div>
                             <span className="discover-file-actions">
                               {renderVirusTotalButton(file)}
-                              {file.url && <button type="button" onClick={() => openLink(file.url)}><Icon name="download" /> {t('discover.detail.downloadFile')}</button>}
+                              {file.url && (
+                                <button type="button" onClick={() => openLink(file.url)}>
+                                  <Icon name="download" /> {t('discover.detail.downloadFile')}
+                                </button>
+                              )}
                             </span>
                           </div>
                         ))}
@@ -486,7 +609,15 @@ export function CatalogProjectPage({
                       <h3>{t('mod.dependencies.title')}</h3>
                       {selectedVersion.dependencies.map((dependency, index) => {
                         const id = String(dependency.project_id || dependency.projectId || '')
-                        return <button type="button" key={String(dependency.version_id || id || index)} onClick={() => id && onOpenProject(id)}>{id || String(dependency.dependency_type || t('discover.detail.dependency'))}</button>
+                        return (
+                          <button
+                            type="button"
+                            key={String(dependency.version_id || id || index)}
+                            onClick={() => id && onOpenProject(id)}
+                          >
+                            {id || String(dependency.dependency_type || t('discover.detail.dependency'))}
+                          </button>
+                        )
                       })}
                     </section>
                   )}

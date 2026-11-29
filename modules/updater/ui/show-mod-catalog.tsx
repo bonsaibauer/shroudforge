@@ -13,7 +13,7 @@ import { EnvironmentBadge } from '../../ui-resources/show-environment-badge'
 import { PageHeader } from '../../ui-resources/show-page-header'
 import { postRequest } from '../../transport/ui/send-host-command'
 import { UpdaterAvailability } from './show-updater-availability'
-import { CatalogProjectPage } from './show-catalog-project'
+import { CatalogProjectPage, type ProjectVersionFilters } from './show-catalog-project'
 import { CatalogIcon } from './show-catalog-icon'
 import { DiscoverFilter } from './show-discover-filter'
 import type { ModInfo } from '../../modloader/ui/mod-types'
@@ -77,6 +77,18 @@ const discoverProjectTypes = [
 
 type ProjectTab = 'description' | 'versions' | 'gallery'
 const CATALOG_SEARCH_DEBOUNCE_MS = 300
+
+function emptyProjectVersionFilters(): ProjectVersionFilters {
+  return { channel: [], gameVersion: [], platform: [] }
+}
+
+function projectVersionFiltersFromUrl(params: URLSearchParams): ProjectVersionFilters {
+  return {
+    channel: filterValues(params.get('channel'), 'all'),
+    gameVersion: filterValues(params.get('versionGame')),
+    platform: filterValues(params.get('versionPlatform')),
+  }
+}
 
 function readProjectTab(value: string | null): ProjectTab {
   return value === 'versions' || value === 'gallery' ? value : 'description'
@@ -183,11 +195,8 @@ export function Discover({
   const [versionsPage, setVersionsPage] = useState(() =>
     Math.max(1, Number(new URLSearchParams(window.location.search).get('vpage')) || 1),
   )
-  const [versionChannel, setVersionChannel] = useState(
-    () => filterValues(new URLSearchParams(window.location.search).get('channel'), 'all'),
-  )
-  const [versionGame, setVersionGame] = useState(
-    () => filterValues(new URLSearchParams(window.location.search).get('versionGame')),
+  const [versionFilters, setVersionFilters] = useState<ProjectVersionFilters>(() =>
+    projectVersionFiltersFromUrl(new URLSearchParams(window.location.search)),
   )
   const [selectedVersionId, setSelectedVersionId] = useState(
     () => new URLSearchParams(window.location.search).get('version') || '',
@@ -229,8 +238,7 @@ export function Discover({
     nextTab: ProjectTab = 'description',
     versionId?: string | null,
     nextVersionsPage = 1,
-    nextVersionChannel = versionChannel,
-    nextVersionGame = versionGame,
+    nextVersionFilters = versionFilters,
   ) => {
     const params = new URLSearchParams(window.location.search)
     const values: Record<string, string> = {
@@ -255,10 +263,15 @@ export function Discover({
       else params.delete('version')
       if (nextVersionsPage > 1) params.set('vpage', String(nextVersionsPage))
       else params.delete('vpage')
-      if (nextVersionChannel.length) params.set('channel', nextVersionChannel.join(','))
-      else params.delete('channel')
-      if (nextVersionGame.length) params.set('versionGame', nextVersionGame.join(','))
-      else params.delete('versionGame')
+      if (nextVersionFilters.channel.length) {
+        params.set('channel', nextVersionFilters.channel.join(','))
+      } else params.delete('channel')
+      if (nextVersionFilters.gameVersion.length) {
+        params.set('versionGame', nextVersionFilters.gameVersion.join(','))
+      } else params.delete('versionGame')
+      if (nextVersionFilters.platform.length) {
+        params.set('versionPlatform', nextVersionFilters.platform.join(','))
+      } else params.delete('versionPlatform')
     } else {
       params.delete('project')
       params.delete('tab')
@@ -266,6 +279,7 @@ export function Discover({
       params.delete('vpage')
       params.delete('channel')
       params.delete('versionGame')
+      params.delete('versionPlatform')
     }
     const suffix = params.toString()
     window.history.pushState(
@@ -282,8 +296,7 @@ export function Discover({
     setSelectedVersionId('')
     setProjectTab('description')
     setVersionsPage(1)
-    setVersionChannel([])
-    setVersionGame([])
+    setVersionFilters(emptyProjectVersionFilters())
     setDetailLoading(false)
     writeUrl(nextFilters, nextPage, null)
     if (searchTimer.current !== undefined) window.clearTimeout(searchTimer.current)
@@ -298,10 +311,10 @@ export function Discover({
     setSelectedVersionId('')
     setProjectTab('description')
     setVersionsPage(1)
-    setVersionChannel([])
-    setVersionGame([])
+    const nextVersionFilters = emptyProjectVersionFilters()
+    setVersionFilters(nextVersionFilters)
     setDetailLoading(true)
-    writeUrl(filters, page, projectId, 'description', null, 1, [], [])
+    writeUrl(filters, page, projectId, 'description', null, 1, nextVersionFilters)
     onCommand('load-catalog-project', { projectId })
   }
 
@@ -313,15 +326,13 @@ export function Discover({
     nextTab: ProjectTab,
     versionId: string | null = null,
     nextVersionsPage = 1,
-    nextVersionChannel = versionChannel,
-    nextVersionGame = versionGame,
+    nextVersionFilters = versionFilters,
   ) => {
     if (!selectedProjectId) return
     setProjectTab(nextTab)
     setSelectedVersionId(versionId || '')
     setVersionsPage(nextVersionsPage)
-    setVersionChannel(nextVersionChannel)
-    setVersionGame(nextVersionGame)
+    setVersionFilters(nextVersionFilters)
     writeUrl(
       filters,
       page,
@@ -329,8 +340,7 @@ export function Discover({
       nextTab,
       versionId,
       nextVersionsPage,
-      nextVersionChannel,
-      nextVersionGame,
+      nextVersionFilters,
     )
   }
 
@@ -339,8 +349,7 @@ export function Discover({
     setSelectedVersionId('')
     setProjectTab('description')
     setVersionsPage(1)
-    setVersionChannel([])
-    setVersionGame([])
+    setVersionFilters(emptyProjectVersionFilters())
     setDetailLoading(false)
     writeUrl(filters, page, null)
   }
@@ -412,14 +421,12 @@ export function Discover({
       const nextTab = readProjectTab(params.get('tab'))
       const nextVersionId = params.get('version') || ''
       const nextVersionsPage = Math.max(1, Number(params.get('vpage')) || 1)
-      const nextVersionChannel = filterValues(params.get('channel'), 'all')
-      const nextVersionGame = filterValues(params.get('versionGame'))
+      const nextVersionFilters = projectVersionFiltersFromUrl(params)
       setFilters(nextFilters)
       setPage(nextPage)
       setProjectTab(nextTab)
       setVersionsPage(nextVersionsPage)
-      setVersionChannel(nextVersionChannel)
-      setVersionGame(nextVersionGame)
+      setVersionFilters(nextVersionFilters)
       setSelectedVersionId(nextVersionId)
       setSelectedProjectId(nextProjectId)
       if (nextProjectId) {
@@ -605,6 +612,7 @@ export function Discover({
                 { value: 'all', label: t('common.all') },
                 { value: 'shroudforge', label: 'ShroudForge' },
                 { value: 'eml', label: 'EML' },
+                { value: 'shroudtopia', label: 'Shroudtopia' },
               ]}
               disabled={!actionsEnabled}
               onChange={(loader) => searchCatalog({ ...filters, loader }, 1)}
@@ -746,8 +754,7 @@ export function Discover({
           tab={projectTab}
           versionId={selectedVersionId}
           versionPage={versionsPage}
-          channel={versionChannel}
-          gameVersion={versionGame}
+          versionFilters={versionFilters}
           loading={detailLoading}
           error={catalog.detailState === 'error' ? catalog.detailError : null}
           enabled={actionsEnabled}
@@ -757,8 +764,8 @@ export function Discover({
           onVersion={(versionId) => navigateProject('versions', versionId)}
           onVersionList={() => navigateProject('versions')}
           onVersionPage={(nextPage) => navigateProject('versions', null, nextPage)}
-          onVersionFilter={(channel, gameVersion) =>
-            navigateProject('versions', null, 1, channel, gameVersion)
+          onVersionFiltersChange={(nextFilters) =>
+            navigateProject('versions', null, 1, nextFilters)
           }
           onInstall={installSelectedVersion}
           onOpenProject={openProjectById}
