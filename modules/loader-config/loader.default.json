@@ -347,8 +347,8 @@
       }
     },
     "themes": {
-      "clientTheme": "standard",
-      "serverTheme": "standard"
+      "clientTheme": "flameborn",
+      "serverTheme": "frostwing"
     },
     "wiki": {
       "enabled": true,

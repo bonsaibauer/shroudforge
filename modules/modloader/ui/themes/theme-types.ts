@@ -7,8 +7,9 @@ export function themeForTarget(
   target: ThemeTarget,
 ): ThemeId {
   const value = preferences?.[target === 'client' ? 'clientTheme' : 'serverTheme']
-  if (target === 'client') return value === 'flameborn' ? 'flameborn' : 'standard'
-  return value === 'frostwing' ? 'frostwing' : 'standard'
+  if (target === 'client')
+    return value === 'standard' || value === 'flameborn' ? value : 'flameborn'
+  return value === 'standard' || value === 'frostwing' ? value : 'frostwing'
 }
 
 export function isAnimatedTheme(value: unknown): value is AnimatedThemeId {

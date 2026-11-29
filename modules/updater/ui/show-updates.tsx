@@ -15,17 +15,14 @@ import { useSystemInstallationActions } from './show-system-installation-actions
 export function Updates({
   data,
   onCommand,
-  commandError,
 }: {
   data: UpdaterViewData
   onCommand: UpdaterCommand
-  commandError?: string
 }) {
   const { t } = useI18n()
   const [tab, setTab] = useState('all')
   const queue = data.updateQueue || { items: [] }
   const modUpdates = data.modUpdates || []
-  const modCheckResult = data.modCheckResult
   const checking =
     ['all', 'mods', 'schematics', 'modpacks'].includes(tab)
       ? data.modCheckRunning === true
@@ -45,31 +42,6 @@ export function Updates({
       !['complete', 'cancelled', 'error'].includes(item.state),
   )
   const queueActionsEnabled = updaterAvailable && (enabled || installerQueuePending)
-  const moduleUnavailable =
-    !!commandError &&
-    /disabled in Settings|is disabled in module settings/i.test(
-      commandError,
-    )
-  const queueFailureMessages = [
-    queue.error,
-    queue.run?.error,
-    ...queue.items
-      .filter((item) => item.state === 'error')
-      .map((item) => item.message),
-  ].filter((message): message is string => Boolean(message))
-  const duplicateQueueError =
-    data.release.state === 'error' &&
-    queueFailureMessages.some(
-      (message) =>
-        data.release.message === message || data.release.message?.includes(message),
-    )
-  const commandErrorAlreadyShown =
-    !!commandError &&
-    ((tab !== 'history' && queueFailureMessages.includes(commandError)) ||
-      (tab !== 'mods' &&
-        tab !== 'history' &&
-        data.release.state === 'error' &&
-        data.release.message === commandError))
   const available: AvailableUpdate[] = []
   if (data.release.updateAvailable && data.release.latestVersion) available.push({
     item: { id: `system:${data.release.latestVersion}`, kind: 'system', title: 'ShroudForge',
@@ -126,14 +98,6 @@ export function Updates({
         }
       />
       {installationActions.options}
-      {commandError && !commandErrorAlreadyShown && (
-        <p
-          className={moduleUnavailable ? 'notice warning' : 'notice error'}
-          role={moduleUnavailable ? 'status' : 'alert'}
-        >
-          {moduleUnavailable ? t('settings.moduleUnavailable') : commandError}
-        </p>
-      )}
       <UpdaterAvailability
         updaterAvailable={updaterAvailable}
         enabled={enabled}
@@ -156,62 +120,39 @@ export function Updates({
         disabled={!queueActionsEnabled} cancelDisabled={!updaterAvailable} onCommand={onCommand}
       />
       {tab !== 'history' && <>
-        {!duplicateQueueError && data.release.state === 'error' && data.release.message &&
-          <p className="notice error" role="alert">{data.release.message}</p>}
-        {(tab === 'all' || tab === 'mods') && <ModCheckStatus checkResult={modCheckResult} />}
-        {(tab === 'all' || tab === 'schematics') && <ContentUpdateStatus kind="schematic" checkResult={data.schematicCheckResult} />}
-        {(tab === 'all' || tab === 'modpacks') && <ContentUpdateStatus kind="modpack" checkResult={data.modpackCheckResult} />}
+        <UpdateCheckStatus checks={[
+          { tab: 'mods', label: t('updates.mods'), result: data.modCheckResult },
+          { tab: 'schematics', label: t('updates.schematics'), result: data.schematicCheckResult },
+          { tab: 'modpacks', label: t('updates.modpacks'), result: data.modpackCheckResult },
+        ].filter((check) => tab === 'all' || tab === check.tab)} />
       </>}
     </>
   )
 }
 
-function ContentUpdateStatus({
-  kind,
-  checkResult,
-}: {
-  kind: 'schematic' | 'modpack'
-  checkResult?: ModUpdateCheckResult | null
+function UpdateCheckStatus({ checks }: {
+  checks: Array<{ label: string; result?: ModUpdateCheckResult | null }>
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const completed = checks.filter((check): check is { label: string; result: ModUpdateCheckResult & { checkedAt: number } } =>
+    Boolean(check.result?.checkedAt))
+  const errors = [...new Set(checks.flatMap((check) => check.result?.errors || []))]
   return (
     <>
-      {checkResult?.checkedAt && (
+      {completed.length > 0 && (
         <p className="hint settings-module-hint">
-          {t('updates.content.lastChecked', {
-            type: t(kind === 'schematic' ? 'updates.schematics' : 'updates.modpacks'),
-            checked: checkResult.checked,
-            failed: checkResult.failed,
-            time: new Date(checkResult.checkedAt * 1000).toLocaleString(),
+          {t('updates.lastChecked', {
+            summary: completed.map(({ label, result }) => `${label}: ${result.checked}`).join(' · '),
+            failed: completed.reduce((sum, check) => sum + check.result.failed, 0),
+            time: new Date(Math.max(...completed.map((check) => check.result.checkedAt)) * 1000).toLocaleString(locale),
           })}
         </p>
       )}
-      {checkResult?.errors?.map((error, index) => (
-        <p className="notice warning" key={index}>{error}</p>
-      ))}
-    </>
-  )
-}
-
-function ModCheckStatus({
-  checkResult,
-}: {
-  checkResult?: ModUpdateCheckResult | null
-}) {
-  const { t } = useI18n()
-  return (
-    <>
-      {checkResult?.checkedAt && (
-        <p className="hint settings-module-hint">
-          {t('updates.mods.lastChecked', {
-            checked: checkResult.checked,
-            failed: checkResult.failed,
-            time: new Date(checkResult.checkedAt * 1000).toLocaleString(),
-          })}
-        </p>
-      )}
-      {checkResult?.errors?.map((error, index) => (
-        <p className="notice warning" key={index}>{error}</p>
+      {errors.map((error) => (
+        <div className="notice warning" role="status" key={error}>
+          <span className="notice-icon"><Icon name="warning" /></span>
+          <div><p>{error}</p></div>
+        </div>
       ))}
     </>
   )

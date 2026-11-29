@@ -94,7 +94,7 @@ export function App() {
   })
   const previousBannerKey = useRef<string | null>(null)
   const {
-    message: saveMessage,
+    messages: saveMessages,
     notifyCommandResult,
     dismissCommandToast,
   } = useCommandToasts()
@@ -607,7 +607,7 @@ export function App() {
       )}
       <Toasts
         errors={activeData.configuration?.errors}
-        message={saveMessage}
+        messages={saveMessages}
         onDismissMessage={dismissCommandToast}
       />
       <TopBar

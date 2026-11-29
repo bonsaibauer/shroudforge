@@ -50,15 +50,17 @@ export function useUpdateQueueToasts(queue: UpdateQueue | undefined, notify: (re
       }
       return parts.join(' ')
     }
-    const parts = [
-      describe(failures, 'updates.toast.failed'),
-      describe(completed, 'updates.toast.completed'),
-      describe(waiting, 'updates.toast.waiting'),
-      describe(cancelled, 'updates.toast.cancelled'),
-      runError && !failures.length ? runError : '',
-    ].filter(Boolean)
-    notifyRef.current({ requestId: queue.run.runId, success: !failures.length && !runError,
-      level: failures.length || runError ? 'error' : cancelled.length ? 'warn' : 'info',
-      message: parts.join(' '), ecosystem: 'SF' })
+    for (const [items, key, level] of [
+      [failures, 'updates.toast.failed', 'error'],
+      [completed, 'updates.toast.completed', 'info'],
+      [waiting, 'updates.toast.waiting', 'info'],
+      [cancelled, 'updates.toast.cancelled', 'warn'],
+    ] as const) {
+      if (!items.length) continue
+      notifyRef.current({ requestId: queue.run.runId, success: level !== 'error',
+        level, message: describe(items, key), ecosystem: 'SF' })
+    }
+    if (runError && !failures.length) notifyRef.current({ requestId: queue.run.runId,
+      success: false, level: 'error', message: runError, ecosystem: 'SF' })
   }, [queue, t, locale])
 }

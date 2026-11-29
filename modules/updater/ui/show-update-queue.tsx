@@ -68,16 +68,19 @@ export function UpdateQueuePanel({
     }
   }
 
-  const queueError = queue.error || (queue.run?.error && !queue.items.some((item) => item.state === 'error') ? queue.run.error : undefined)
+  const queueError = queue.error || (queue.run?.error && !items.some((item) => item.state === 'error') ? queue.run.error : undefined)
   return (
     <Card title={t(history ? 'updates.history' : 'updates.queue.title')}>
-      {queueError && <p className="notice error" role="alert">{queueError}</p>}
+      {queueError && <div className="notice error" role="alert">
+        <span className="notice-icon"><Icon name="warning" /></span>
+        <div><p>{queueError}</p></div>
+      </div>}
       <div className="update-queue-summary">
-        <span>{t('updates.queue.count', { count: items.length })}</span>
         {selectable.length > 0 && <button className="button ghost" disabled={disabled}
           onClick={() => select(selectable, !allSelected)}>
           {t(allSelected ? 'updates.queue.selectNone' : 'updates.queue.selectAll')}
         </button>}
+        <span>{t('updates.queue.count', { count: items.length })}</span>
       </div>
       {items.length === 0 ? <p className="hint">{t(history ? 'updates.history.empty.text' : release.state === 'idle' ? 'updates.none.notChecked' : release.state === 'checking' ? 'updates.checking' : 'updates.content.empty.text')}</p> : (
         <div className="update-queue-list">
@@ -133,13 +136,15 @@ export function UpdateQueuePanel({
         </div>
       )}
       {!history && <div className="inline-actions update-queue-actions">
+        <div className="update-queue-action-buttons">
+          <button className="button" disabled={disabled || !selected.length}
+            onClick={() => onCommand('start-update-queue', { ids: selected, waitForGame: false, showWindow: false })}>
+            <Icon name="download" />{t('common.install')}
+          </button>
+          {running && <button className="button ghost" disabled={cancelDisabled || queue.run?.cancelRequested || (queue.run?.installing && !queue.run.cancelable)}
+            onClick={() => onCommand('cancel-update')}>{t('updater.cancel')}</button>}
+        </div>
         <span className="hint">{t('updates.queue.selected', { count: selected.length })}</span>
-        {running && <button className="button ghost" disabled={cancelDisabled || queue.run?.cancelRequested || (queue.run?.installing && !queue.run.cancelable)}
-          onClick={() => onCommand('cancel-update')}>{t('updater.cancel')}</button>}
-        <button className="button" disabled={disabled || !selected.length}
-          onClick={() => onCommand('start-update-queue', { ids: selected, waitForGame: false, showWindow: false })}>
-          <Icon name="download" />{t('common.install')}
-        </button>
       </div>}
     </Card>
   )
