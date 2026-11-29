@@ -405,6 +405,15 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
         WebViewBuilder::new_with_web_context(&mut web_context),
         html.as_bytes(),
     )
+    .with_background_color((5, 12, 21, 255))
+    .with_initialization_script(&format!(
+        "window.__shroudforgeStartup = {};",
+        serde_json::json!({
+            "visible": arguments.desktop,
+            "reducedMotion": announcement_config.pointer("/general/reducedMotion")
+                .and_then(serde_json::Value::as_bool).unwrap_or(false),
+        })
+    ))
     .with_ipc_handler(handler)
     .build(&window)?;
     let _ = webview.set_visible(window.is_visible() && !window.is_minimized());
@@ -450,6 +459,11 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
     let mut next_refresh = Instant::now();
     let mut latest_snapshot = String::new();
     let mut last_snapshot = String::new();
+    let mut ui_ready = false;
+    let mut opening = 1u64;
+    let mut started_opening = 0u64;
+    let mut latest_snapshot_opening = 0u64;
+    let mut last_snapshot_opening = 0u64;
     let mut last_window_state = String::new();
     let mut webview_visible = window.is_visible() && !window.is_minimized();
     let mut next_announcement_retry = Instant::now() + Duration::from_secs(30);
@@ -538,7 +552,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                         && unsafe { WaitForSingleObject(main_menu_preload_event, 0) }
                             == WAIT_OBJECT_0
                     {
-                        refresher.request(&active_provider);
+                        refresher.request(&active_provider, opening);
                         initial_snapshot_requested = true;
                         initial_snapshot_running = true;
                     }
@@ -1089,6 +1103,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             next_refresh = Instant::now();
                         }
                         Command::Hide(request_id) => {
+                            let _ = webview.evaluate_script("window.__shroudforgeStartScreen?.cover();");
                             cancel_keybind_capture(&capture_owner, None);
                             let result = shroudforge_loader_config::config::publish_window_visibility(
                                 &arguments.root,
@@ -1461,14 +1476,21 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             &webview,
                             &mut next_refresh,
                         ),
-                        Command::UiReady => write_activity(
-                            &arguments.root,
-                            "modloader-ui",
-                            "WebView rendered",
-                            "Ready",
-                            None,
-                            "debug",
-                        ),
+                        Command::UiReady => {
+                            ui_ready = true;
+                            started_opening = 0;
+                            last_snapshot.clear();
+                            last_window_state.clear();
+                            next_refresh = Instant::now();
+                            write_activity(
+                                &arguments.root,
+                                "modloader-ui",
+                                "WebView rendered",
+                                "Ready",
+                                None,
+                                "debug",
+                            );
+                        }
                         Command::UiLog(event) => {
                             super::record_ui_log::record_ui_log(&arguments.root, &webview, event)
                         }
@@ -1490,6 +1512,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                         .unwrap_or(0);
                     if requested_id != visibility_request_id {
                         visibility_request_id = requested_id;
+                        let was_shown = shown;
                         shown = if arguments.server && !arguments.desktop {
                             false
                         } else {
@@ -1498,8 +1521,16 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                                 .unwrap_or(shown)
                         };
                         if shown {
+                            if !was_shown || window.is_minimized() {
+                                opening += 1;
+                                let _ = webview.evaluate_script(&format!(
+                                    "window.__shroudforgeStartScreen?.begin({opening});"
+                                ));
+                                next_refresh = Instant::now();
+                            }
                             window.set_minimized(false);
                         } else {
+                            let _ = webview.evaluate_script("window.__shroudforgeStartScreen?.cover();");
                             cancel_keybind_capture(&capture_owner, None);
                         }
                         window.set_visible(shown);
@@ -1559,6 +1590,13 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                     shown_at = Instant::now();
                 }
                 let visible = window.is_visible() && !window.is_minimized();
+                if ui_ready && visible && started_opening != opening {
+                    if webview.evaluate_script(&format!(
+                        "window.__shroudforgeStartScreen?.begin({opening});"
+                    )).is_ok() {
+                        started_opening = opening;
+                    }
+                }
                 if visible != webview_visible {
                     let _ = webview.set_visible(visible);
                     webview_visible = visible;
@@ -1584,7 +1622,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                         Duration::from_millis(module_config.refresh_milliseconds.clamp(250, 10_000))
                     };
                     if visible && !initial_snapshot_running {
-                        refresher.request(&active_provider);
+                        refresher.request(&active_provider, opening);
                         if !initial_snapshot_requested {
                             initial_snapshot_requested = true;
                             initial_snapshot_running = true;
@@ -1610,16 +1648,21 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                     }
                     if let Some(payload) = refreshed.payload {
                         latest_snapshot = payload;
+                        latest_snapshot_opening = refreshed.opening;
+                        if latest_snapshot_opening != opening {
+                            next_refresh = Instant::now();
+                        }
                     }
                 }
-                if visible
+                if ui_ready && visible
                     && !latest_snapshot.is_empty()
-                    && latest_snapshot != last_snapshot
+                    && (latest_snapshot != last_snapshot || latest_snapshot_opening != last_snapshot_opening)
                     && webview
-                        .evaluate_script(&format!("window.__shroudforgeUpdate({latest_snapshot});"))
+                        .evaluate_script(&format!("window.__shroudforgeUpdate({latest_snapshot}, {latest_snapshot_opening});"))
                         .is_ok()
                 {
                     last_snapshot = latest_snapshot.clone();
+                    last_snapshot_opening = latest_snapshot_opening;
                 }
             }
             Event::MainEventsCleared => {
@@ -1806,7 +1849,13 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                 {
                     shown = !shown;
                     if shown {
+                        opening += 1;
+                        let _ = webview.evaluate_script(&format!(
+                            "window.__shroudforgeStartScreen?.begin({opening});"
+                        ));
                         window.set_minimized(false);
+                    } else {
+                        let _ = webview.evaluate_script("window.__shroudforgeStartScreen?.cover();");
                     }
                     window.set_visible(shown);
                     let _ = shroudforge_loader_config::config::publish_window_visibility(
@@ -1853,6 +1902,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                     *control_flow = ControlFlow::Exit;
                 } else {
                     shown = false;
+                    let _ = webview.evaluate_script("window.__shroudforgeStartScreen?.cover();");
                     window.set_visible(false);
                     let _ = shroudforge_loader_config::config::publish_window_visibility(
                         &arguments.root,

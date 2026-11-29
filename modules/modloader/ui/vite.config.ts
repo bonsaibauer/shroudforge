@@ -2,6 +2,25 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
+
+const embedStartScreen: Plugin = {
+  name: 'shroudforge:embed-start-screen',
+  transformIndexHtml: {
+    order: 'pre',
+    handler(html) {
+      if (!html.includes('id="start-screen"')) return html
+      return {
+        html,
+        tags: [{
+          tag: 'script',
+          children: readFileSync(new URL('./start-screen.js', import.meta.url), 'utf8'),
+          injectTo: 'body',
+        }],
+      }
+    },
+  },
+}
 
 const inlineBuiltAssets: Plugin = {
   name: 'shroudforge:inline-built-assets',
@@ -28,6 +47,7 @@ const inlineBuiltAssets: Plugin = {
     for (const asset of htmlFiles) {
       if (asset.type !== 'asset') continue
       let html = asText(asset.source)
+      const hasStartScreen = html.includes('id="start-screen"')
 
       for (const script of scripts) {
         if (script.type !== 'chunk') continue
@@ -41,8 +61,14 @@ const inlineBuiltAssets: Plugin = {
           .replace(/<(\/script>|!--)/g, '\\x3C$1')
         html = html.replace(
           pattern,
-          (_match, beforeSrc: string, afterSrc: string) =>
-            `<script${beforeSrc}${afterSrc}>${code.trim()}</script>`,
+          (_match, beforeSrc: string, afterSrc: string) => {
+            // Let the small document loader paint before parsing/evaluating
+            // React. The startup script activates this embedded entry locally.
+            const attributes = hasStartScreen
+              ? `${beforeSrc}${afterSrc}`.replace('type="module"', 'type="application/x-shroudforge" data-start-screen-app')
+              : `${beforeSrc}${afterSrc}`
+            return `<script${attributes}>${code.trim()}</script>`
+          },
         )
         remove.add(script.fileName)
       }
@@ -85,7 +111,7 @@ export default defineConfig(({ mode }) => {
         ),
       )
   return {
-    plugins: [react(), ...(websitePreview ? [] : [inlineBuiltAssets])],
+    plugins: [react(), embedStartScreen, ...(websitePreview ? [] : [inlineBuiltAssets])],
     resolve: {
       alias: {
         react: resolve(process.cwd(), 'node_modules/react'),

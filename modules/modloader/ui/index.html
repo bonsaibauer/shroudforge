@@ -4,9 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>ShroudForge | Modloader</title>
+    <link rel="stylesheet" href="/start-screen.css" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root" inert aria-busy="true"></div>
+    <div id="start-screen">
+      <div class="start-screen-depth" aria-hidden="true"></div>
+      <img class="start-screen-hammer" src="../../../assets/shroudedit-hammer.png" alt="" role="progressbar" aria-label="ShroudForge" draggable="false" />
+      <div class="start-screen-chrome">
+        <div class="start-screen-drag" aria-hidden="true"></div>
+        <button type="button" data-start-command="minimize-window" aria-label="Minimize">−</button>
+        <button type="button" data-start-command="toggle-maximize-window" aria-label="Maximize or restore">□</button>
+        <button type="button" data-start-command="hide" aria-label="Close window">×</button>
+      </div>
+    </div>
     <script type="module" src="/app.tsx"></script>
   </body>
 </html>
