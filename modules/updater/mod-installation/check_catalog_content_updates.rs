@@ -1,7 +1,7 @@
 use super::ModUpdateCheckLock;
 use super::catalog::{
-    current_game_version, fetch_cached_catalog_mod_versions, installed_catalog_packs,
-    CatalogVersionStop,
+    CatalogVersionStop, current_game_version, fetch_cached_catalog_mod_versions,
+    installed_catalog_packs,
 };
 use crate::provider_config::CatalogProviderConfig;
 use serde_json::{Value, json};

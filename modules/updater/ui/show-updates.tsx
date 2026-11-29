@@ -124,7 +124,7 @@ export function Updates({
           { tab: 'mods', label: t('updates.mods'), result: data.modCheckResult },
           { tab: 'schematics', label: t('updates.schematics'), result: data.schematicCheckResult },
           { tab: 'modpacks', label: t('updates.modpacks'), result: data.modpackCheckResult },
-        ].filter((check) => tab === 'all' || tab === check.tab)} />
+        ].filter((check) => tab === 'all' || tab === 'system' || tab === check.tab)} />
       </>}
     </>
   )

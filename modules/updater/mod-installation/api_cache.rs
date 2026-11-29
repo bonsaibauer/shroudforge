@@ -164,9 +164,7 @@ fn cached_document<'a>(
 ) -> &'a CacheDocument {
     let (length, modified) = file_stamp(path);
     if !cached.as_ref().is_some_and(|snapshot| {
-        snapshot.path == path
-            && snapshot.length == length
-            && snapshot.modified == modified
+        snapshot.path == path && snapshot.length == length && snapshot.modified == modified
     }) {
         *cached = Some(CacheSnapshot {
             path: path.to_path_buf(),
@@ -175,7 +173,10 @@ fn cached_document<'a>(
             document: read_document(path),
         });
     }
-    &cached.as_ref().expect("cache snapshot was initialized").document
+    &cached
+        .as_ref()
+        .expect("cache snapshot was initialized")
+        .document
 }
 
 fn file_stamp(path: &std::path::Path) -> (u64, Option<SystemTime>) {

@@ -374,11 +374,9 @@ pub(crate) fn fetch_cached_catalog_mod_versions(
         base,
         &serde_json::json!([project_id, loaders, stop_at.cache_key()]),
     );
-    if let Some(cached) = api_cache::read::<CachedCatalogVersions>(
-        root,
-        &cache_key,
-        CATALOG_UPDATE_CACHE_SECONDS,
-    ) {
+    if let Some(cached) =
+        api_cache::read::<CachedCatalogVersions>(root, &cache_key, CATALOG_UPDATE_CACHE_SECONDS)
+    {
         if cached.complete
             || cached
                 .versions
@@ -439,9 +437,7 @@ fn compact_catalog_version(version: serde_json::Value) -> serde_json::Value {
 fn catalog_version_matches(version: &serde_json::Value, stop_at: &CatalogVersionStop<'_>) -> bool {
     match stop_at {
         CatalogVersionStop::Id(id) => version["id"].as_str() == Some(*id),
-        CatalogVersionStop::Number(number) => {
-            version["version_number"].as_str() == Some(*number)
-        }
+        CatalogVersionStop::Number(number) => version["version_number"].as_str() == Some(*number),
     }
 }
 
@@ -1348,16 +1344,9 @@ fn fetch_cached_catalog_api_options(
     client: &reqwest::blocking::Client,
     provider: &CatalogProviderConfig,
 ) -> CatalogApiOptions {
-    let options_key = api_cache::key(
-        "options-v2",
-        &provider.base_url,
-        &serde_json::Value::Null,
-    );
-    let cached = api_cache::read::<CatalogApiOptions>(
-        root,
-        &options_key,
-        CATALOG_OPTIONS_CACHE_SECONDS,
-    );
+    let options_key = api_cache::key("options-v2", &provider.base_url, &serde_json::Value::Null);
+    let cached =
+        api_cache::read::<CatalogApiOptions>(root, &options_key, CATALOG_OPTIONS_CACHE_SECONDS);
     if let Some(options) = cached
         .as_ref()
         .filter(|options| catalog_api_options_are_complete(options))
@@ -1844,19 +1833,18 @@ mod tests {
     #[test]
     fn catalog_category_filters_are_applied_to_each_discover_project_type() {
         for project_type in ["mod", "modpack", "schematic", "server"] {
-            let facets = catalog_search_facets_for_type(
-                project_type,
-                &[],
-                &["technology".into()],
-                &[],
-                &[],
+            let facets =
+                catalog_search_facets_for_type(project_type, &[], &["technology".into()], &[], &[]);
+            assert!(
+                facets
+                    .iter()
+                    .any(|facet| { facet.contains(&format!("project_types:{project_type}")) })
             );
-            assert!(facets.iter().any(|facet| {
-                facet.contains(&format!("project_types:{project_type}"))
-            }));
-            assert!(facets
-                .iter()
-                .any(|facet| facet.contains(&"categories:technology".to_owned())));
+            assert!(
+                facets
+                    .iter()
+                    .any(|facet| facet.contains(&"categories:technology".to_owned()))
+            );
         }
     }
 
