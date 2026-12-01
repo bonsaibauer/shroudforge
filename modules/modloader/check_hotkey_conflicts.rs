@@ -371,6 +371,7 @@ fn assess_binding(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     /// An installation with the World Editor module on F2 and a disabled mod
     /// with a shortcut on F2, the game's executable named `game`.
