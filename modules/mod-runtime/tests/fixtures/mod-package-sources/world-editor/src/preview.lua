@@ -119,8 +119,9 @@ return function(editor)
             lines[#lines + 1] = "keybind." .. key .. "=" .. tostring(editor.setting(key))
         end
         for _, blueprint in ipairs(editor.blueprint_library or {}) do
-            if blueprint.name and blueprint.name:match("^[%w_-]+$") and blueprint.image then
-                lines[#lines + 1] = "blueprint." .. blueprint.name .. "=" .. blueprint.image
+            if blueprint.name and blueprint.name:match("^[%w_-]+$") then
+                local image = type(blueprint.image) == "string" and blueprint.image or ""
+                lines[#lines + 1] = "blueprint." .. blueprint.name .. "=" .. image
             end
         end
         local text = table.concat(lines, "\n") .. "\n"

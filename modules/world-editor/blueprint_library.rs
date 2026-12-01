@@ -76,10 +76,17 @@ pub(crate) fn view_state(root: &Path) -> Result<ViewState, Box<dyn std::error::E
                 }
             } else if let Some(value) = line.strip_prefix("blueprint.") {
                 if let Some((name, image)) = value.split_once('=') {
-                    if valid_blueprint_name(name) && image.starts_with("data:image/png;base64,") {
+                    if valid_blueprint_name(name) {
+                        let image = if image.is_empty() {
+                            None
+                        } else if image.starts_with("data:image/png;base64,") {
+                            Some(image.to_owned())
+                        } else {
+                            continue;
+                        };
                         blueprints.push(BlueprintCard {
                             name: name.to_owned(),
-                            image: Some(image.to_owned()),
+                            image,
                         });
                     }
                 }
