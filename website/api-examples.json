@@ -4,12 +4,12 @@
     "method": "shroudforge.settings.get",
     "category": "mod-settings",
     "title": {
-      "en": "Read an SF Survival setting",
-      "de": "SF-Survival-Einstellung lesen"
+      "en": "Read a Survival setting",
+      "de": "Survival-Einstellung lesen"
     },
     "summary": {
-      "en": "Choose one of SF Survival's eight Boolean settings and inspect the exact Lua return captured from the live client.",
-      "de": "Wähle eine der acht booleschen SF-Survival-Einstellungen und sieh dir die exakte Lua-Rückgabe aus dem laufenden Client an."
+      "en": "Choose one of Survival's eight Boolean settings and inspect the exact Lua return captured from the live client.",
+      "de": "Wähle eine der acht booleschen Survival-Einstellungen und sieh dir die exakte Lua-Rückgabe aus dem laufenden Client an."
     },
     "inputs": [
       {
@@ -34,7 +34,7 @@
       }
     ],
     "handler": "captured-calls",
-    "fixture": "sfSurvivalLive",
+    "fixture": "survivalLive",
     "captureInput": "key",
     "captureCallsByInput": {
       "noFallDamage": ["shroudforge.settings.get(\"noFallDamage\", false)"],
@@ -47,8 +47,8 @@
       "infiniteMana": ["shroudforge.settings.get(\"infiniteMana\", false)"]
     },
     "source": {
-      "en": "Captured in SF Survival on Enshrouded client build 26430625, API 1.0.0, live world session 5.",
-      "de": "Mit SF Survival in Enshrouded-Clientbuild 26430625, API 1.0.0, Welt-Session 5 erfasst."
+      "en": "Captured in Survival on Enshrouded client build 26430625, API 1.0.0, live world session 5.",
+      "de": "Mit Survival in Enshrouded-Clientbuild 26430625, API 1.0.0, Welt-Session 5 erfasst."
     },
     "responseNote": {
       "en": "The capture records one direct Boolean return. All eight saved settings were true in this session. The fallback is used only when a key has no saved value.",
@@ -60,12 +60,12 @@
     "method": "runtime.has",
     "category": "runtime",
     "title": {
-      "en": "Check an SF Survival runtime capability",
-      "de": "SF-Survival-Runtime-Fähigkeit prüfen"
+      "en": "Check a Survival runtime capability",
+      "de": "Survival-Runtime-Fähigkeit prüfen"
     },
     "summary": {
-      "en": "Select the ECS permission SF Survival checks before reading and changing game values.",
-      "de": "Wähle die ECS-Berechtigung, die SF Survival vor dem Lesen oder Ändern von Spielwerten prüft."
+      "en": "Select the ECS permission Survival checks before reading and changing game values.",
+      "de": "Wähle die ECS-Berechtigung, die Survival vor dem Lesen oder Ändern von Spielwerten prüft."
     },
     "inputs": [
       {
@@ -76,15 +76,15 @@
       }
     ],
     "handler": "captured-calls",
-    "fixture": "sfSurvivalLive",
+    "fixture": "survivalLive",
     "captureInput": "capability",
     "captureCallsByInput": {
       "runtime.ecs.read": ["runtime.has(\"runtime.ecs.read\")"],
       "runtime.ecs.write": ["runtime.has(\"runtime.ecs.write\")"]
     },
     "source": {
-      "en": "Captured from the active SF Survival client session on build 26430625.",
-      "de": "Aus der aktiven SF-Survival-Client-Session auf Build 26430625 aufgezeichnet."
+      "en": "Captured from the active Survival client session on build 26430625.",
+      "de": "Aus der aktiven Survival-Client-Session auf Build 26430625 aufgezeichnet."
     },
     "responseNote": {
       "en": "Both capabilities returned true in this live session. This reports the mod's granted permission, not whether a particular entity or operation is ready.",
@@ -96,21 +96,21 @@
     "method": "runtime.world.session_id",
     "category": "runtime",
     "title": {
-      "en": "Read the SF Survival world session",
-      "de": "Welt-Session von SF Survival lesen"
+      "en": "Read the Survival world session",
+      "de": "Welt-Session von Survival lesen"
     },
     "summary": {
-      "en": "Read the session identifier SF Survival uses to scope its player attribute snapshots.",
-      "de": "Lies die Session-ID, mit der SF Survival seine Attribut-Snapshots auf die aktuelle Welt begrenzt."
+      "en": "Read the session identifier Survival uses to scope its player attribute snapshots.",
+      "de": "Lies die Session-ID, mit der Survival seine Attribut-Snapshots auf die aktuelle Welt begrenzt."
     },
     "inputs": [],
     "handler": "captured-calls",
-    "fixture": "sfSurvivalLive",
+    "fixture": "survivalLive",
     "captureCalls": ["runtime.world.session_id()", "runtime.world.context_kind()"],
     "codeTemplate": "local session = runtime.world.session_id()\nlocal kind = runtime.world.context_kind()\nreturn session, kind",
     "source": {
-      "en": "Captured from SF Survival on client build 26430625 in live world session 5.",
-      "de": "Mit SF Survival in Clientbuild 26430625 in Welt-Session 5 erfasst."
+      "en": "Captured from Survival on client build 26430625 in live world session 5.",
+      "de": "Mit Survival in Clientbuild 26430625 in Welt-Session 5 erfasst."
     },
     "responseNote": {
       "en": "The calls returned 5 and \"direct\". A menu or unloaded world returns session ID 0.",
@@ -122,12 +122,12 @@
     "method": "runtime.ecs.query",
     "category": "runtime",
     "title": {
-      "en": "Find SF Survival's player entity",
-      "de": "Spieler-Entity für SF Survival finden"
+      "en": "Find Survival's player entity",
+      "de": "Spieler-Entity für Survival finden"
     },
     "summary": {
-      "en": "Query the player component SF Survival uses before creating attribute targets.",
-      "de": "Frage die Spieler-Komponente ab, die SF Survival vor dem Erstellen von Attributzielen verwendet."
+      "en": "Query the player component Survival uses before creating attribute targets.",
+      "de": "Frage die Spieler-Komponente ab, die Survival vor dem Erstellen von Attributzielen verwendet."
     },
     "inputs": [
       {
@@ -138,7 +138,7 @@
       }
     ],
     "handler": "captured-calls",
-    "fixture": "sfSurvivalLive",
+    "fixture": "survivalLive",
     "captureInput": "component",
     "captureCallsByInput": {
       "keen::ecs::PlayerInput": ["runtime.ecs.query(\"keen::ecs::PlayerInput\")"]
@@ -157,12 +157,12 @@
     "method": "runtime.overrides.attribute",
     "category": "runtime",
     "title": {
-      "en": "Read an SF Survival player attribute",
-      "de": "Spielerattribut für SF Survival lesen"
+      "en": "Read a Survival player attribute",
+      "de": "Spielerattribut für Survival lesen"
     },
     "summary": {
-      "en": "Choose the player field for one of SF Survival's six attribute-based settings.",
-      "de": "Wähle das Spielerfeld für eine der sechs attributbasierten SF-Survival-Einstellungen."
+      "en": "Choose the player field for one of Survival's six attribute-based settings.",
+      "de": "Wähle das Spielerfeld für eine der sechs attributbasierten Survival-Einstellungen."
     },
     "inputs": [
       {
@@ -173,7 +173,7 @@
       }
     ],
     "handler": "captured-calls",
-    "fixture": "sfSurvivalLive",
+    "fixture": "survivalLive",
     "captureInput": "field",
     "captureCallsByInput": {
       "Stamina_Min": ["runtime.ecs.query(\"keen::ecs::PlayerInput\")", "runtime.overrides.attribute(1, Stamina_Min)", "infiniteStamina RuntimeOverrideTarget:read()"],
@@ -198,16 +198,16 @@
     "method": "runtime.ecs.get_template_component",
     "category": "runtime",
     "title": {
-      "en": "Read SF Survival's fall damage template",
-      "de": "FallDamage-Template für SF Survival lesen"
+      "en": "Read Survival's fall damage template",
+      "de": "FallDamage-Template für Survival lesen"
     },
     "summary": {
-      "en": "Follow the same template read SF Survival uses for noFallDamage.",
-      "de": "Führe denselben Template-Leseweg aus, den SF Survival für noFallDamage verwendet."
+      "en": "Follow the same template read Survival uses for noFallDamage.",
+      "de": "Führe denselben Template-Leseweg aus, den Survival für noFallDamage verwendet."
     },
     "inputs": [],
     "handler": "captured-calls",
-    "fixture": "sfSurvivalLive",
+    "fixture": "survivalLive",
     "captureCalls": [
       "runtime.ecs.query(\"keen::ecs::PlayerInput\")",
       "runtime.ecs.get_template_component(1, keen::ecs::FallDamage)",
@@ -216,8 +216,8 @@
     ],
     "codeTemplate": "local players, queryReason = runtime.ecs.query(\"keen::ecs::PlayerInput\")\nif not players then return nil, queryReason end\nlocal entity = players[1]\nif not entity then return nil, \"No player entity\" end\nlocal view, reason = runtime.ecs.get_template_component(entity, \"keen::ecs::FallDamage\")\nif not view then return nil, reason end\nlocal target, targetReason = runtime.overrides.template(view, \"fallDamageStartDistance\", {\"fallDamageLethalDistance\"})\nif not target then return nil, targetReason end\nreturn target.read()",
     "source": {
-      "en": "Captured from SF Survival in live world session 5.",
-      "de": "Mit SF Survival in der laufenden Welt-Session 5 erfasst."
+      "en": "Captured from Survival in live world session 5.",
+      "de": "Mit Survival in der laufenden Welt-Session 5 erfasst."
     },
     "responseNote": {
       "en": "The first call returned a shared FallDamage view and nil reason. The target read captured both start and lethal distances.",
@@ -229,8 +229,8 @@
     "method": "runtime.services.get",
     "category": "runtime",
     "title": {
-      "en": "Read SF Survival's durability service",
-      "de": "Haltbarkeitsdienst für SF Survival lesen"
+      "en": "Read Survival's durability service",
+      "de": "Haltbarkeitsdienst für Survival lesen"
     },
     "summary": {
       "en": "Read the GameSettings service and the enableDurability field used by infiniteWeaponDurability.",
@@ -238,7 +238,7 @@
     },
     "inputs": [],
     "handler": "captured-calls",
-    "fixture": "sfSurvivalLive",
+    "fixture": "survivalLive",
     "captureCalls": [
       "runtime.services.get(\"ecs::GameSettings\")",
       "runtime.overrides.service(enableDurability)",
@@ -259,8 +259,8 @@
     "method": "RuntimeOverrides:apply",
     "category": "runtime",
     "title": {
-      "en": "Inspect an SF Survival override return",
-      "de": "SF-Survival-Override-Rückgabe prüfen"
+      "en": "Inspect a Survival override return",
+      "de": "Survival-Override-Rückgabe prüfen"
     },
     "summary": {
       "en": "Choose a setting and inspect the exact no-op apply tuple from a separate diagnostic tracker.",
@@ -275,7 +275,7 @@
       }
     ],
     "handler": "captured-calls",
-    "fixture": "sfSurvivalLive",
+    "fixture": "survivalLive",
     "captureInput": "setting",
     "captureCallsByInput": {
       "noFallDamage": ["noFallDamage RuntimeOverrides:apply no-op"],
@@ -293,8 +293,8 @@
       "de": "Live-No-op-Probe. Sie gab den gerade gelesenen Basiswert zurück und führte null Schreibvorgänge aus."
     },
     "responseNote": {
-      "en": "The diagnostic used a second tracker while SF Survival already owned most fields. The false results report that ownership conflict. The captured BodyHeat_Min call returned true, nil, true. No game value changed.",
-      "de": "Die Diagnose nutzte einen zweiten Tracker, während SF Survival die meisten Felder bereits besaß. Die false-Rückgaben zeigen diesen Ownership-Konflikt. Der aufgezeichnete Aufruf für BodyHeat_Min lieferte true, nil, true. Kein Spielwert wurde geändert."
+      "en": "The diagnostic used a second tracker while Survival already owned most fields. The false results report that ownership conflict. The captured BodyHeat_Min call returned true, nil, true. No game value changed.",
+      "de": "Die Diagnose nutzte einen zweiten Tracker, während Survival die meisten Felder bereits besaß. Die false-Rückgaben zeigen diesen Ownership-Konflikt. Der aufgezeichnete Aufruf für BodyHeat_Min lieferte true, nil, true. Kein Spielwert wurde geändert."
     }
   },
   {
@@ -302,16 +302,16 @@
     "method": "runtime.overrides.new",
     "category": "runtime",
     "title": {
-      "en": "Inspect SF Survival's override tracker setup",
-      "de": "Override-Tracker von SF Survival prüfen"
+      "en": "Inspect Survival's override tracker setup",
+      "de": "Override-Tracker von Survival prüfen"
     },
     "summary": {
-      "en": "See the exact returns for creating and preparing the tracker used by SF Survival.",
-      "de": "Sieh dir die exakten Rückgaben zum Erstellen und Vorbereiten des SF-Survival-Trackers an."
+      "en": "See the exact returns for creating and preparing the tracker used by Survival.",
+      "de": "Sieh dir die exakten Rückgaben zum Erstellen und Vorbereiten des Survival-Trackers an."
     },
     "inputs": [],
     "handler": "captured-calls",
-    "fixture": "sfSurvivalLive",
+    "fixture": "survivalLive",
     "captureCalls": [
       "runtime.overrides.new()",
       "RuntimeOverrides:begin_update()",
@@ -320,8 +320,8 @@
     ],
     "codeTemplate": "local tracker = runtime.overrides.new()\ntracker:begin_update()\ntracker:waiting(\"API probe capture\")\ntracker:restore_disabled(function() return false end)",
     "source": {
-      "en": "Captured from the live SF Survival runtime.",
-      "de": "Aus der laufenden SF-Survival-Runtime aufgezeichnet."
+      "en": "Captured from the live Survival runtime.",
+      "de": "Aus der laufenden Survival-Runtime aufgezeichnet."
     },
     "responseNote": {
       "en": "The tracker constructor returned one table. The three lifecycle methods returned no Lua values, recorded as return_count 0.",
@@ -333,8 +333,8 @@
     "method": "RuntimeOverrides:summary",
     "category": "runtime",
     "title": {
-      "en": "Inspect the SF Survival override state",
-      "de": "Override-Status von SF Survival prüfen"
+      "en": "Inspect the Survival override state",
+      "de": "Override-Status von Survival prüfen"
     },
     "summary": {
       "en": "Read the tracker fault, write count, waiting count, ownership and summary returned by the capture probe.",
@@ -342,7 +342,7 @@
     },
     "inputs": [],
     "handler": "captured-calls",
-    "fixture": "sfSurvivalLive",
+    "fixture": "survivalLive",
     "captureCalls": [
       "RuntimeOverrides.fault",
       "RuntimeOverrides.writes",
@@ -356,8 +356,8 @@
       "de": "Nach acht No-op-Apply-Aufrufen des separaten Diagnose-Trackers aufgezeichnet."
     },
     "responseNote": {
-      "en": "The tracker reported no fault, zero writes, eight waiting fields and no ownership. The summary lists the fields already owned by SF Survival's active tracker.",
-      "de": "Der Tracker meldete keinen Fehler, null Schreibvorgänge, acht wartende Felder und keine Ownership. Die Summary nennt Felder, die bereits dem aktiven SF-Survival-Tracker gehören."
+      "en": "The tracker reported no fault, zero writes, eight waiting fields and no ownership. The summary lists the fields already owned by Survival's active tracker.",
+      "de": "Der Tracker meldete keinen Fehler, null Schreibvorgänge, acht wartende Felder und keine Ownership. Die Summary nennt Felder, die bereits dem aktiven Survival-Tracker gehören."
     }
   }
 ]

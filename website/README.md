@@ -34,6 +34,10 @@ Die Website startet standardmäßig mit weißem Seitenhintergrund. Der Schalter 
 
 Die Webvarianten von Hammer und Favicon unter `public/assets/` sind aus `assets/shroudedit-hammer.png` abgeleitet. Der Hammer wird als 256-Pixel-PNG und das Favicon in 16, 32 und 48 Pixeln ausgeliefert. Die lokale variable Inter-Schrift stammt aus [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1), ihre Lizenz liegt unter `public/licenses/Inter-OFL.txt`.
 
+## Beispielpaket für die API-Beispiele
+
+`website/examples/survival/` enthält eine eingecheckte Kopie des aktuellen Pakets aus `bonsaibauer/shroudforge-mods`, Ordner `survival`. Der Websiteworkflow checkt nur `bonsaibauer/shroudforge` aus. Deshalb liest der Build die Mod-ID und Setting-Schlüssel aus dieser Kopie, statt einen früheren Modpfad oder ein zweites Repository vorauszusetzen. Der Build gleicht diese Schlüssel mit dem Live-Capture und den Auswahloptionen im API-Playground ab. Wenn sich die Survival-Settings ändern, müssen Kopie, Capture und API-Beispiel gemeinsam aktualisiert werden.
+
 ## Versionierte SDK-Schemas
 
 Die aktuellen Modloader-Schemas liegen unter `modules/modloader/manifest/`. Für jede veröffentlichte Modloader-Version wird eine unveränderliche Kopie unter `schema-snapshots/<VERSION>/` eingecheckt. Der Website-Build veröffentlicht diese Dateien unter `/schemas/<VERSION>/` und setzt im veröffentlichten JSON `$id` auf die jeweilige feste Website-URL. Die eingecheckten Schema-Inhalte bleiben dabei unverändert.
