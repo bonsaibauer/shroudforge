@@ -349,7 +349,7 @@ pub fn run_request(
                         .collect::<Result<Vec<_>, _>>()
                 })
                 .transpose()?;
-            request_mod_install(
+            let item = prepare_mod_install_queue_item(
                 root,
                 project_id,
                 title,
@@ -358,12 +358,11 @@ pub fn run_request(
                 content_type,
                 optional_mods.as_deref(),
             )?;
-            start_update_queue(
-                root,
-                &[format!("{content_type}-install:{project_id}")],
-                false,
-                false,
-            )?;
+            let id = item["id"]
+                .as_str()
+                .ok_or("prepared mod install queue item has no ID")?
+                .to_owned();
+            start_update_queue_with_item(root, &[id], false, false, item)?;
             Ok(
                 serde_json::json!({"started":true,"successMessage":"updates.queue.started","message":format!("Installation started for {project_id}.")}),
             )
@@ -710,6 +709,7 @@ pub use set_update_item_state::set_active_queue_item_state;
 #[path = "queue/add_update_item.rs"]
 mod add_update_item;
 pub(crate) use add_update_item::enqueue_update_item;
+pub(crate) use add_update_item::insert_update_item;
 
 #[path = "queue/select_update_items.rs"]
 mod select_update_items;
@@ -730,6 +730,7 @@ pub use cancel_update_queue::cancel_update_queue;
 
 #[path = "queue/start_update_queue.rs"]
 mod start_update_queue;
+pub(crate) use start_update_queue::start_update_queue_with_item;
 pub use start_update_queue::{start_update_queue, start_update_queue_with_restart};
 
 #[path = "queue/run_update_queue.rs"]

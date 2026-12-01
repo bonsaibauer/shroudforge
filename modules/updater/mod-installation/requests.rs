@@ -1,5 +1,5 @@
 use crate::*;
-pub fn request_mod_install(
+pub fn prepare_mod_install_queue_item(
     root: &std::path::Path,
     project_id: &str,
     title: &str,
@@ -7,7 +7,7 @@ pub fn request_mod_install(
     version_id: Option<&str>,
     content_type: &str,
     optional_mods: Option<&[String]>,
-) -> Result<(), String> {
+) -> Result<serde_json::Value, String> {
     if !crate::update_check::updates_enabled(root) {
         return Err(crate::UPDATE_MODULE_DISABLED_MESSAGE.into());
     }
@@ -23,11 +23,9 @@ pub fn request_mod_install(
         return Err("invalid mod project ID".into());
     }
     validate_version_id(version_id)?;
-    enqueue_update_item(
-        root,
+    Ok(
         serde_json::json!({"id":format!("{content_type}-install:{project_id}"),"kind":content_type,"operation":"install","title":title,"version":"","state":"queued","selected":true,"payload":{"projectId":project_id,"versionId":version_id,"provider":provider,"contentType":content_type,"optionalMods":optional_mods}}),
     )
-    .map(|_| ())
 }
 
 pub fn request_mod_update(

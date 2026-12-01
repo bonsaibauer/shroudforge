@@ -21,6 +21,36 @@ pub fn start_update_queue_with_restart(
     show_window: bool,
     desktop_restart_target: Option<&str>,
 ) -> Result<(), String> {
+    start_update_queue_inner(
+        root,
+        ids,
+        _wait_for_game,
+        show_window,
+        desktop_restart_target,
+        None,
+    )
+}
+
+#[cfg(windows)]
+pub(crate) fn start_update_queue_with_item(
+    root: &std::path::Path,
+    ids: &[String],
+    wait_for_game: bool,
+    show_window: bool,
+    item: serde_json::Value,
+) -> Result<(), String> {
+    start_update_queue_inner(root, ids, wait_for_game, show_window, None, Some(item))
+}
+
+#[cfg(windows)]
+fn start_update_queue_inner(
+    root: &std::path::Path,
+    ids: &[String],
+    _wait_for_game: bool,
+    show_window: bool,
+    desktop_restart_target: Option<&str>,
+    queued_item: Option<serde_json::Value>,
+) -> Result<(), String> {
     if desktop_restart_target.is_some_and(|target| !matches!(target, "client" | "server")) {
         return Err("desktop restart target must be client or server".into());
     }
@@ -43,6 +73,9 @@ pub fn start_update_queue_with_restart(
             return Err(
                 "wait for post-install maintenance to finish before installing updates".into(),
             );
+        }
+        if let Some(item) = queued_item {
+            crate::insert_update_item(queue, item)?;
         }
         let existing_ids = if running {
             queue["run"]["itemIds"]
@@ -313,6 +346,17 @@ pub fn start_update_queue_with_restart(
     _: bool,
     _: bool,
     _: Option<&str>,
+) -> Result<(), String> {
+    Err("update queue is available on Windows only".into())
+}
+
+#[cfg(not(windows))]
+pub(crate) fn start_update_queue_with_item(
+    _: &std::path::Path,
+    _: &[String],
+    _: bool,
+    _: bool,
+    _: serde_json::Value,
 ) -> Result<(), String> {
     Err("update queue is available on Windows only".into())
 }
