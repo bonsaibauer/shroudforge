@@ -367,6 +367,57 @@ pub fn run_request(
                 serde_json::json!({"started":true,"successMessage":"updates.queue.started","message":format!("Installation started for {project_id}.")}),
             )
         })(),
+        "install-mods" => (|| {
+            let provider = read_request_provider(request)?;
+            let provider = serde_json::to_value(provider)
+                .map_err(|error| format!("could not serialize catalog provider: {error}"))?;
+            let requested_mods = request
+                .get("mods")
+                .and_then(serde_json::Value::as_array)
+                .ok_or("selected mod installation request is missing its mod list")?;
+            if requested_mods.is_empty() || requested_mods.len() > 32 {
+                return Err("select between 1 and 32 mods to install".into());
+            }
+            let mut ids = Vec::with_capacity(requested_mods.len());
+            let mut items = Vec::with_capacity(requested_mods.len());
+            let mut project_ids = std::collections::HashSet::with_capacity(requested_mods.len());
+            for requested in requested_mods {
+                let project_id = requested
+                    .get("projectId")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or("selected mod is missing its project ID")?;
+                if !project_ids.insert(project_id) {
+                    return Err("selected mod list contains duplicate project IDs".into());
+                }
+                let title = requested
+                    .get("title")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(project_id);
+                let item = prepare_mod_install_queue_item(
+                    root,
+                    project_id,
+                    title,
+                    provider.clone(),
+                    None,
+                    "mod",
+                    None,
+                )?;
+                ids.push(
+                    item["id"]
+                        .as_str()
+                        .ok_or("prepared mod install queue item has no ID")?
+                        .to_owned(),
+                );
+                items.push(item);
+            }
+            let count = ids.len();
+            start_update_queue_with_items(root, &ids, false, false, items)?;
+            Ok(serde_json::json!({
+                "started": true,
+                "successMessage": "updates.queue.started",
+                "message": format!("Installation started for {count} selected mod(s).")
+            }))
+        })(),
         "update-mod" => (|| {
             let provider = read_request_provider(request)?;
             let provider_value = serde_json::to_value(&provider)
@@ -731,6 +782,7 @@ pub use cancel_update_queue::cancel_update_queue;
 #[path = "queue/start_update_queue.rs"]
 mod start_update_queue;
 pub(crate) use start_update_queue::start_update_queue_with_item;
+pub(crate) use start_update_queue::start_update_queue_with_items;
 pub use start_update_queue::{start_update_queue, start_update_queue_with_restart};
 
 #[path = "queue/run_update_queue.rs"]

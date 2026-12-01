@@ -76,7 +76,7 @@ pub(crate) fn report_request_failure(
             "queue",
         ),
         "update-modpack" => ("modpack-updater", "modpack_update_request_failed", "queue"),
-        "install-mod" => match request["contentType"].as_str() {
+        "install-mod" | "install-mods" => match request["contentType"].as_str() {
             Some("schematic") => (
                 "schematic-updater",
                 "schematic_install_request_failed",

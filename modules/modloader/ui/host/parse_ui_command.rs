@@ -71,6 +71,8 @@ pub(crate) struct UiCommand {
     pub(crate) target: Option<String>,
     #[serde(default)]
     pub(crate) project_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) mods: Option<Vec<UiModInstall>>,
     #[serde(default)]
     pub(crate) version_id: Option<String>,
     #[serde(default)]
@@ -99,6 +101,13 @@ pub(crate) struct UiCommand {
     pub(crate) visible: Option<bool>,
     #[serde(default)]
     pub(crate) wait_for_game: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct UiModInstall {
+    pub(crate) project_id: String,
+    pub(crate) title: String,
 }
 
 pub(crate) enum Command {
@@ -400,6 +409,16 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
             value.project_id.clone()?,
         ),
         "install-mod" => ("install-mod", "install-mod", value.project_id.clone()?),
+        "install-selected-mods" => {
+            if value.mods.as_ref().is_none_or(Vec::is_empty) {
+                return None;
+            }
+            (
+                "install-mods",
+                "install-mods",
+                "Selected ShroudForge mods".into(),
+            )
+        }
         "update-mod" => ("update-mod", "update-mod", value.mod_id.clone()?),
         "update-schematic" | "update-modpack" => (
             value.command.as_str(),

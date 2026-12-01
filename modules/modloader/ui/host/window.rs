@@ -888,6 +888,11 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                                 "Queue mod install",
                                 "mod.install.queued",
                             ),
+                            "install-mods" => (
+                                "ShroudEdit",
+                                "Queue selected mod installs",
+                                "mod.install.queued",
+                            ),
                             "update-mod" => ("ShroudEdit", "Update mod", "mod.update.queued"),
                             "restore-gamefiles" => (
                                 "Backup Management",
@@ -910,7 +915,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                         .to_owned();
                     let source = if matches!(
                         result.operation.as_str(),
-                        "install-mod" | "update-mod"
+                        "install-mod" | "install-mods" | "update-mod"
                     ) && !result.subject.is_empty()
                     {
                         &result.subject
@@ -1438,7 +1443,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             }
                             if matches!(
                                 request["command"].as_str(),
-                                Some("search-catalog" | "load-catalog-project" | "preview-modpack" | "install-mod" | "update-mod" | "update-schematic" | "update-modpack")
+                                Some("search-catalog" | "load-catalog-project" | "preview-modpack" | "install-mod" | "install-mods" | "update-mod" | "update-schematic" | "update-modpack")
                             ) {
                                 request["provider"] = active_provider.clone();
                             }

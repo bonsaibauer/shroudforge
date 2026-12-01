@@ -27,7 +27,7 @@ pub fn start_update_queue_with_restart(
         _wait_for_game,
         show_window,
         desktop_restart_target,
-        None,
+        Vec::new(),
     )
 }
 
@@ -39,7 +39,18 @@ pub(crate) fn start_update_queue_with_item(
     show_window: bool,
     item: serde_json::Value,
 ) -> Result<(), String> {
-    start_update_queue_inner(root, ids, wait_for_game, show_window, None, Some(item))
+    start_update_queue_with_items(root, ids, wait_for_game, show_window, vec![item])
+}
+
+#[cfg(windows)]
+pub(crate) fn start_update_queue_with_items(
+    root: &std::path::Path,
+    ids: &[String],
+    wait_for_game: bool,
+    show_window: bool,
+    items: Vec<serde_json::Value>,
+) -> Result<(), String> {
+    start_update_queue_inner(root, ids, wait_for_game, show_window, None, items)
 }
 
 #[cfg(windows)]
@@ -49,7 +60,7 @@ fn start_update_queue_inner(
     _wait_for_game: bool,
     show_window: bool,
     desktop_restart_target: Option<&str>,
-    queued_item: Option<serde_json::Value>,
+    queued_items: Vec<serde_json::Value>,
 ) -> Result<(), String> {
     if desktop_restart_target.is_some_and(|target| !matches!(target, "client" | "server")) {
         return Err("desktop restart target must be client or server".into());
@@ -74,7 +85,7 @@ fn start_update_queue_inner(
                 "wait for post-install maintenance to finish before installing updates".into(),
             );
         }
-        if let Some(item) = queued_item {
+        for item in queued_items {
             crate::insert_update_item(queue, item)?;
         }
         let existing_ids = if running {
@@ -357,6 +368,17 @@ pub(crate) fn start_update_queue_with_item(
     _: bool,
     _: bool,
     _: serde_json::Value,
+) -> Result<(), String> {
+    Err("update queue is available on Windows only".into())
+}
+
+#[cfg(not(windows))]
+pub(crate) fn start_update_queue_with_items(
+    _: &std::path::Path,
+    _: &[String],
+    _: bool,
+    _: bool,
+    _: Vec<serde_json::Value>,
 ) -> Result<(), String> {
     Err("update queue is available on Windows only".into())
 }

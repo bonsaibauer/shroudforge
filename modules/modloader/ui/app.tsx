@@ -216,7 +216,10 @@ export function App() {
   }
   const onUpdaterCommand: UpdaterCommand = (command, payload = {}) => {
     const requestId = postRequest(command, payload)
-    if (command === 'install-mod' && payload.contentType === 'mod')
+    if (
+      (command === 'install-mod' && payload.contentType === 'mod') ||
+      command === 'install-selected-mods'
+    )
       rememberThemeEffectRequest(requestId)
     return requestId
   }
@@ -377,13 +380,10 @@ export function App() {
     mods: readonly ShroudForgeWelcomeMod[],
   ) => {
     const installedIds = new Set(installedShroudForgeModIds)
-    for (const mod of mods) {
-      if (installedIds.has(mod.id)) continue
-      onUpdaterCommand('install-mod', {
-        projectId: mod.id,
-        title: mod.name,
-        contentType: 'mod',
-        start: true,
+    const selectedMods = mods.filter((mod) => !installedIds.has(mod.id))
+    if (selectedMods.length > 0) {
+      onUpdaterCommand('install-selected-mods', {
+        mods: selectedMods.map((mod) => ({ projectId: mod.id, title: mod.name })),
       })
     }
     setShroudForgeModsWelcomeOpen(false)
