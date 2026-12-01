@@ -2,8 +2,11 @@ use std::os::windows::ffi::OsStrExt;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 
 pub(crate) fn open_url(url: &str) -> Result<(), String> {
-    if !url.starts_with("https://") && url != "mailto:support@shroudedit.com" {
-        return Err("Only HTTPS links and the ShroudEdit support address can be opened.".into());
+    if !shroudforge_ui_resources::is_allowed_external_url(url) {
+        return Err(
+            "Only HTTPS links, Enshrouded server links, and the ShroudEdit support address can be opened."
+                .into(),
+        );
     }
     let operation: Vec<u16> = std::ffi::OsStr::new("open")
         .encode_wide()

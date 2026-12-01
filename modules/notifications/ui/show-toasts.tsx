@@ -4,19 +4,27 @@ import { EcosystemBadge } from '../../ui-resources/show-ecosystem-badge'
 import type { CommandResult } from './notification-types'
 
 type ToastMessage = {
+  id: number
   message: string
   level: CommandResult['level']
   ecosystem?: 'EML' | 'SF'
+  batchKey?: string
 }
 
 export function useCommandToasts() {
   const { t } = useI18n()
-  const [message, setMessage] = useState<ToastMessage | null>(null)
+  const [messages, setMessages] = useState<ToastMessage[]>([])
+  const nextId = useRef(0)
   const tRef = useRef(t)
   tRef.current = t
-  const toastTimer = useRef<number | undefined>(undefined)
+  const toastTimers = useRef(new Map<number, number>())
   const settingsBatchTimer = useRef<number | undefined>(undefined)
   const settingsBatchCount = useRef(0)
+  useEffect(() => () => {
+    for (const timer of toastTimers.current.values()) window.clearTimeout(timer)
+    toastTimers.current.clear()
+    window.clearTimeout(settingsBatchTimer.current)
+  }, [])
   const notifyCommandResult = (result: CommandResult) => {
     let message = result.message
     if (result.success && result.batchKey === 'settings') {
@@ -44,39 +52,45 @@ export function useCommandToasts() {
       else if (result.level === 'warn' && result.message === 'settings.moduleUnavailable')
         message = tRef.current('settings.moduleUnavailable')
     }
-    setMessage({
+    const toast: ToastMessage = {
+      id: ++nextId.current,
       message,
       level: result.level,
       ecosystem: result.ecosystem || undefined,
-    })
-    if (toastTimer.current !== undefined)
-      window.clearTimeout(toastTimer.current)
-    toastTimer.current = window.setTimeout(
-      () => {
-        setMessage(null)
-        toastTimer.current = undefined
-      },
-      result.level === 'error' ? 8000 : 4500,
-    )
-  }
-  const dismissCommandToast = () => {
-    if (toastTimer.current !== undefined) {
-      window.clearTimeout(toastTimer.current)
-      toastTimer.current = undefined
+      batchKey: result.batchKey,
     }
-    setMessage(null)
+    if (result.level === 'error') {
+      setMessages((current) => current.some((entry) =>
+        entry.level === 'error' && entry.message === toast.message && entry.ecosystem === toast.ecosystem)
+        ? current : [toast, ...current])
+      return
+    }
+    setMessages((current) => [toast, ...current.filter((entry) =>
+      !toast.batchKey || entry.batchKey !== toast.batchKey || entry.level === 'error')])
+    toastTimers.current.set(toast.id, window.setTimeout(
+      () => {
+        setMessages((current) => current.filter((entry) => entry.id !== toast.id))
+        toastTimers.current.delete(toast.id)
+      },
+      4500,
+    ))
   }
-  return { message, notifyCommandResult, dismissCommandToast }
+  const dismissCommandToast = (id: number) => {
+    window.clearTimeout(toastTimers.current.get(id))
+    toastTimers.current.delete(id)
+    setMessages((current) => current.filter((entry) => entry.id !== id))
+  }
+  return { messages, notifyCommandResult, dismissCommandToast }
 }
 
 export function Toasts({
   errors,
-  message,
+  messages,
   onDismissMessage,
 }: {
   errors?: string[]
-  message: ToastMessage | null
-  onDismissMessage(): void
+  messages: ToastMessage[]
+  onDismissMessage(id: number): void
 }) {
   const { t } = useI18n()
   const errorsKey = JSON.stringify(errors ?? [])
@@ -85,15 +99,38 @@ export function Toasts({
     setDismissedErrorsKey(null)
   }, [errorsKey])
   const showErrors = Boolean(errors?.length) && dismissedErrorsKey !== errorsKey
-  return showErrors || Boolean(message) ? (
+  return showErrors || messages.length > 0 ? (
     <div className="toast-stack" aria-live="polite">
+      {messages.map((message) => (
+        <div
+          key={message.id}
+          role={message.level === 'error' ? 'alert' : 'status'}
+          className={`settings-save-message ${message.level === 'error' ? 'persistent error' : message.level === 'warn' ? 'warning' : 'success'}`}
+        >
+          <div className="toast-message-label">
+            <EcosystemBadge ecosystem={message.ecosystem} />
+            <span className="state-pill neutral">{message.level.toUpperCase()}</span>
+          </div>
+          <div className="toast-message-content">
+            <div className="toast-message-text">{message.message}</div>
+          </div>
+          <button
+            className="window-control window-close toast-close"
+            onClick={() => onDismissMessage(message.id)}
+            aria-label={t('common.dismiss')}
+            title={t('common.dismiss')}
+          >
+            ×
+          </button>
+        </div>
+      ))}
       {showErrors && (
         <div role="alert" className="settings-save-message persistent error">
+          <div className="toast-message-label">
+            <span className="state-pill neutral">ERROR</span>
+          </div>
           <div className="toast-message-content">
-            <div className="toast-message-heading">
-              <strong>{t('settings.configuration.title')}</strong>
-              <span className="state-pill neutral">ERROR</span>
-            </div>
+            <strong>{t('settings.configuration.title')}</strong>
             {errors?.map((error, index) => (
               <p key={error || index}>{error}</p>
             ))}
@@ -101,28 +138,6 @@ export function Toasts({
           <button
             className="window-control window-close toast-close"
             onClick={() => setDismissedErrorsKey(errorsKey)}
-            aria-label={t('common.dismiss')}
-            title={t('common.dismiss')}
-          >
-            ×
-          </button>
-        </div>
-      )}
-      {message && (
-        <div
-          role={message.level === 'error' ? 'alert' : 'status'}
-          className={`settings-save-message ${message.level === 'error' ? 'error' : message.level === 'warn' ? 'warning' : 'success'}`}
-        >
-          <div className="toast-message-content">
-            <div className="toast-message-heading">
-              <EcosystemBadge ecosystem={message.ecosystem} />
-              <span className="state-pill neutral">{message.level.toUpperCase()}</span>
-            </div>
-            <div className="toast-message-text">{message.message}</div>
-          </div>
-          <button
-            className="window-control window-close toast-close"
-            onClick={onDismissMessage}
             aria-label={t('common.dismiss')}
             title={t('common.dismiss')}
           >

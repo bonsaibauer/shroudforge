@@ -13,7 +13,7 @@ pub fn request_staged_install(root: &std::path::Path, pid: u32) -> Result<(), St
     let version = release["version"]
         .as_str()
         .ok_or("pending update manifest has no version")?;
-    let id = format!("system-staged:{version}");
+    let id = format!("system:{version}");
     enqueue_update_item(
         root,
         serde_json::json!({

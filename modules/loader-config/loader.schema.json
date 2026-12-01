@@ -758,6 +758,23 @@
           },
           "additionalProperties": false
         },
+        "schematics": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "conversionMode": { "type": "string", "enum": ["manual", "automatic"] }
+          },
+          "additionalProperties": false
+        },
+        "themes": {
+          "type": "object",
+          "properties": {
+            "clientTheme": { "enum": ["standard", "flameborn"] },
+            "serverTheme": { "enum": ["standard", "frostwing"] },
+            "christmas": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        },
         "network": {
           "type": "object",
           "properties": {
@@ -795,6 +812,7 @@
                 "updates",
                 "recycle-bin",
                 "compatibility",
+                "themes",
                 "settings"
               ]
             },
@@ -929,6 +947,26 @@
             "requestId": {
               "type": "integer",
               "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "sentry": {
+          "type": "object",
+          "required": ["enabled", "consentVersion", "categories"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "consentVersion": { "type": "integer", "enum": [0, 1] },
+            "categories": {
+              "type": "object",
+              "required": ["applicationErrors", "modStartupErrors", "updateFailures", "selectedWarnings"],
+              "properties": {
+                "applicationErrors": { "type": "boolean" },
+                "modStartupErrors": { "type": "boolean" },
+                "updateFailures": { "type": "boolean" },
+                "selectedWarnings": { "type": "boolean" }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false
@@ -1074,6 +1112,57 @@
               },
               "additionalProperties": false
             },
+            "schematics": {
+              "type": "object",
+              "properties": {
+                "lastCheckAt": { "type": ["integer", "null"], "minimum": 0 },
+                "latestUpdates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "projectId": { "type": "string" },
+                      "name": { "type": "string" },
+                      "currentVersionId": { "type": "string" },
+                      "latestVersionId": { "type": "string" },
+                      "latestVersion": { "type": ["string", "null"] },
+                      "modified": { "type": "boolean" }
+                    },
+                    "required": ["projectId", "name", "currentVersionId", "latestVersionId", "modified"],
+                    "additionalProperties": false
+                  }
+                },
+                "lastCheckResult": { "$ref": "#/$defs/catalogContentCheckResult" }
+              },
+              "additionalProperties": false
+            },
+            "modpacks": {
+              "type": "object",
+              "properties": {
+                "lastCheckAt": { "type": ["integer", "null"], "minimum": 0 },
+                "latestUpdates": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "projectId": { "type": "string" },
+                      "name": { "type": "string" },
+                      "currentVersion": { "type": "string" },
+                      "currentVersionId": { "type": "string" },
+                      "latestVersion": { "type": "string" },
+                      "latestVersionId": { "type": "string" },
+                      "changes": { "type": "array", "items": { "type": "object" } },
+                      "conflicts": { "type": "array", "items": { "type": "string" } },
+                      "canUpdate": { "type": "boolean" }
+                    },
+                    "required": ["projectId", "name", "currentVersion", "currentVersionId", "latestVersion", "latestVersionId", "changes", "conflicts", "canUpdate"],
+                    "additionalProperties": false
+                  }
+                },
+                "lastCheckResult": { "$ref": "#/$defs/catalogContentCheckResult" }
+              },
+              "additionalProperties": false
+            },
             "recycleBin": {
               "type": "object",
               "properties": {
@@ -1155,6 +1244,18 @@
     }
   },
   "$defs": {
+    "catalogContentCheckResult": {
+      "type": ["object", "null"],
+      "properties": {
+        "checked": { "type": "integer", "minimum": 0 },
+        "available": { "type": "integer", "minimum": 0 },
+        "failed": { "type": "integer", "minimum": 0 },
+        "checkedAt": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["checked", "available", "failed", "checkedAt", "errors"],
+      "additionalProperties": false
+    },
     "moduleServerTargetVisibility": {
       "type": "boolean",
       "deprecated": true
@@ -1192,6 +1293,7 @@
         "activity": { "type": "boolean" },
         "news": { "type": "boolean" },
         "compatibility": { "type": "boolean" },
+        "themes": { "type": "boolean" },
         "settings": { "type": "boolean" },
         "server-management": { "type": "boolean" },
         "wiki": { "type": "boolean" },
@@ -1204,13 +1306,14 @@
     },
     "uiTargetModules": {
       "type": "object",
-      "required": ["modDetection", "dllManager", "debugConsole", "worldEditor", "modloaderUi", "wiki", "network", "runtimeDiagnostics", "gameProfileDiscovery", "updates"],
+      "required": ["modDetection", "dllManager", "debugConsole", "worldEditor", "modloaderUi", "schematics", "wiki", "network", "runtimeDiagnostics", "gameProfileDiscovery", "updates"],
       "properties": {
         "modDetection": { "type": "boolean" },
         "dllManager": { "type": "boolean" },
         "debugConsole": { "type": "boolean" },
         "worldEditor": { "type": "boolean" },
         "modloaderUi": { "type": "boolean" },
+        "schematics": { "type": "boolean" },
         "wiki": { "type": "boolean" },
         "network": { "type": "boolean" },
         "runtimeDiagnostics": { "type": "boolean" },

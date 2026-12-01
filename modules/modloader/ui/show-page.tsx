@@ -14,12 +14,15 @@ import { ActivityPage } from '../../logging/ui/show-activity'
 import { Compatibility } from './show-compatibility'
 import type { CompatibilityTab } from './show-compatibility'
 import { RecycleBin } from '../../updater/ui/show-recycle-bin'
-import type { UpdaterCommand } from '../../updater/ui/update-types'
+import type { ModUpdate, UpdaterCommand } from '../../updater/ui/update-types'
 import { WikiPage } from '../../wiki/ui/show-wiki'
 import { ServerManagement } from './show-server-management'
+import { ThemesSettings } from './themes/show-themes'
+import type { ThemeId, ThemeTarget } from './themes/theme-types'
 
 export function Page({
   id,
+  discoverHomeRequest,
   data,
   settings,
   setSettings,
@@ -29,6 +32,7 @@ export function Page({
   wikiCategory,
   selectWikiArticle,
   openWikiArticle,
+  openWikiHelpArticle,
   openWikiCategory,
   unread,
   read,
@@ -39,9 +43,18 @@ export function Page({
   onUpdaterCommand,
   compatibilityTab,
   setCompatibilityTab,
+  installedTab,
+  setInstalledTab,
   serverAdminAuthenticated,
+  themeTarget,
+  selectedTheme,
+  christmasEnabled,
+  onChristmasChange,
+  onThemeChange,
+  onThemeTargetChange,
 }: {
   id: PageId
+  discoverHomeRequest: number
   data: Snapshot
   settings: Settings
   setSettings(v: Settings): void
@@ -51,6 +64,7 @@ export function Page({
   wikiCategory: string
   selectWikiArticle(articleId: string | null): void
   openWikiArticle(articleId: string): void
+  openWikiHelpArticle?(articleId: string): void
   openWikiCategory(category: string): void
   unread: NewsItem[]
   read: string[]
@@ -61,7 +75,15 @@ export function Page({
   onUpdaterCommand: UpdaterCommand
   compatibilityTab: CompatibilityTab
   setCompatibilityTab(tab: CompatibilityTab): void
+  installedTab: 'mods' | 'schematics' | 'modpacks'
+  setInstalledTab(tab: 'mods' | 'schematics' | 'modpacks'): void
   serverAdminAuthenticated: boolean
+  themeTarget: ThemeTarget
+  selectedTheme: ThemeId
+  christmasEnabled: boolean
+  onChristmasChange(enabled: boolean): void
+  onThemeChange(theme: ThemeId): void
+  onThemeTargetChange(target: ThemeTarget): void
 }) {
   const wikiPreferences = settings.modulePreferences?.wiki ?? data.settings.modulePreferences?.wiki
   const wikiModuleSettings = data.uiVanilla ? { ...wikiPreferences, enabled: false } : wikiPreferences
@@ -81,14 +103,32 @@ export function Page({
   if (id === 'discover')
     return (
       <Discover
+        homeRequest={discoverHomeRequest}
         catalog={data.catalog}
         updaterAvailable={data.release.updaterAvailable === true}
         enabled={data.settings.modulePreferences?.updates?.enabled === true}
+        installedMods={data.mods.map(({ id, version }) => ({ id, version }))}
+        installedPacks={data.modpacks}
+        queue={data.updateQueue}
+        modUpdates={(data.settings.modulePreferences?.updates?.mods?.latestUpdates || []) as ModUpdate[]}
+        gameVersion={data.gameVersion}
         onCommand={onUpdaterCommand}
       />
     )
   if (id === 'installed')
-    return <Installed mods={data.mods} select={selectMod} />
+    return (
+      <Installed
+        mods={data.mods}
+        modpacks={data.modpacks}
+        removable={data.mode !== 'SERVER'}
+        schematics={data.schematics}
+        schematicConversionMode={settings.modulePreferences?.schematics?.conversionMode ?? 'automatic'}
+        schematicsEnabled={settings.modulePreferences?.schematics?.enabled ?? data.schematicsEnabled}
+        select={selectMod}
+        tab={installedTab}
+        setTab={setInstalledTab}
+      />
+    )
   if (id === 'updates')
     return (
       <Updates
@@ -103,6 +143,10 @@ export function Page({
             data.settings.modulePreferences?.updates?.mods?.latestUpdates,
           modCheckResult:
             data.settings.modulePreferences?.updates?.mods?.lastCheckResult,
+          schematicUpdates: data.settings.modulePreferences?.updates?.schematics?.latestUpdates,
+          schematicCheckResult: data.settings.modulePreferences?.updates?.schematics?.lastCheckResult,
+          modpackUpdates: data.settings.modulePreferences?.updates?.modpacks?.latestUpdates,
+          modpackCheckResult: data.settings.modulePreferences?.updates?.modpacks?.lastCheckResult,
         }}
         onCommand={onUpdaterCommand}
       />
@@ -123,6 +167,7 @@ export function Page({
       <Compatibility
         data={data}
         wikiModuleSettings={wikiModuleSettings}
+        openWikiHelpArticle={openWikiHelpArticle}
         openWikiCategory={openWikiCategory}
         news={news}
         openNews={openNews}
@@ -157,7 +202,20 @@ export function Page({
       />
     )
   return (
-    <SettingsPage data={data} settings={settings} setSettings={setSettings}
-      openWikiCategory={openWikiCategory} notifyCommandResult={notifyCommandResult} />
+    <SettingsPage key={id} data={data} settings={settings} setSettings={setSettings} openWikiHelpArticle={openWikiHelpArticle}
+      openWikiCategory={openWikiCategory} notifyCommandResult={notifyCommandResult}
+      serverAdminAuthenticated={serverAdminAuthenticated}
+      initialTab={id === 'themes' ? 'themes' : 'general'}
+      themes={
+        <ThemesSettings
+          target={themeTarget}
+          selected={selectedTheme}
+          christmasEnabled={christmasEnabled}
+          onChristmasChange={onChristmasChange}
+          onTargetChange={onThemeTargetChange}
+          onThemeChange={onThemeChange}
+        />
+      }
+    />
   )
 }

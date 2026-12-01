@@ -74,6 +74,7 @@ pub(crate) fn write_download_progress(
     speed: Option<u64>,
 ) {
     let value = serde_json::json!({"schemaVersion":1,"operation":"systemStage","status":"downloading","step":"download","message":"Downloading ShroudForge update","version":version,"downloadedBytes":downloaded,"totalBytes":total,"bytesPerSecond":speed,"updatedAt":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()});
+    publish_queue_progress(root, &value);
     match shroudforge_loader_config::config::write_json(
         &shroudforge_loader_config::paths::updates_dir(root).join("updater-status.json"),
         &value,
@@ -124,6 +125,7 @@ pub(crate) fn write_file_progress(
             .unwrap_or_default()
             .as_secs()
     );
+    publish_queue_progress(root, &value);
     match shroudforge_loader_config::config::write_json(&path, &value) {
         Ok(()) => FILE_PROGRESS_WRITE_FAILED.store(false, Ordering::Release),
         Err(error) => {
@@ -137,6 +139,36 @@ pub(crate) fn write_file_progress(
                     ),
                 );
             }
+        }
+    }
+}
+
+fn publish_queue_progress(root: &Path, value: &serde_json::Value) {
+    if let Err(error) = crate::update_queue_storage::update_update_queue(root, |queue| {
+        if queue["run"]["state"] != "running" {
+            return Ok(());
+        }
+        let id = queue["run"]["activeItemId"].clone();
+        if let Some(item) = queue["items"]
+            .as_array_mut()
+            .and_then(|items| items.iter_mut().find(|item| item["id"] == id))
+        {
+            if item["kind"] == "system" || item["kind"] == "installer" {
+                item["progress"] = value.clone();
+                if let Some(status) = value["status"].as_str() {
+                    item["state"] = status.into();
+                }
+            }
+        }
+        Ok(())
+    }) {
+        if !FILE_PROGRESS_WRITE_FAILED.swap(true, Ordering::AcqRel) {
+            let _ = shroudforge_logging::append(
+                root,
+                'W',
+                "updater",
+                &format!("Could not publish queue progress: {error}"),
+            );
         }
     }
 }

@@ -20,7 +20,7 @@ local expected_settings = {
     resetEditor="SDL:63", pasteAtCursor="SDL:64", captureAndSave="SDL:65",
     panelWidth=1180, panelHeight=190, panelPositionX=-1, panelPositionY=92,
     maximumCopyableProps=60000, sourceX=0, sourceY=0, sourceZ=0,
-    sizeX=8, sizeY=8, sizeZ=8, blueprintName="my_blueprint", blueprintNewName="my_blueprint_copy",
+    sizeX=8, sizeY=8, sizeZ=8, blueprintName="my_blueprint",
     pasteVoxelMode="replace", targetPropMode="keep", targetX=0, targetY=0, targetZ=0,
     targetWorldX=0, targetWorldY=0, targetWorldZ=0, rotationQuarterTurns=0, rotationAxis="y",
     entityHandle=0, templateUuidHigh="0000000000000000", templateUuidLow="0000000000000000",
@@ -30,13 +30,8 @@ local expected_settings = {
 for name, value in pairs(expected_settings) do equal(world_editor_settings[name], value, "setting " .. name) end
 for name in pairs(world_editor_settings) do assert(expected_settings[name] ~= nil, "unexpected setting " .. name) end
 
--- A literal V7 file is the compatibility oracle. The UUID halves exceed exact
--- double precision, and nonuniform scale must survive without numeric UUID casts.
-local blueprint_file = table.concat({
-    "SHROUDFORGE_WORLD_BLUEPRINT_V7", "y", "1,0.5,1.5", "voxel", "2,1,3",
-    "-0.5,0,0.5", "0.5,0.5,0.5", "10,20,0,40,0,60", "2,2,1,2,0,2", "1",
-    "42,0.25,0.5,0.75,0,0,0,1,0.5,1.25,2,fedcba9876543210,0123456789abcdef",
-}, "\n")
+-- Independent JSON fixture contains exact UUID strings and nonuniform scale.
+local blueprint_file = assert(world_editor_v8_fixture)
 
 local unavailable = {
     ["runtime.world.voxel.read"]=true, ["runtime.world.voxel.write"]=true,
@@ -67,6 +62,27 @@ local function fixture(context, session, deny_unverified_features, is_server)
     local function ignore_log() end
     environment.shroudforge = {
         settings={get=function(name) return f.settings[name] end},
+        schematics={
+            list=function()
+                local items = {}
+                for path in pairs(f.files) do
+                    local name = path:match("^world%-editor/blueprints/([%w_-]+)%.sfbp$")
+                    if name then items[#items + 1] = {name=name, image=nil} end
+                end
+                table.sort(items, function(left, right) return left.name:lower() < right.name:lower() end)
+                return items
+            end,
+            read=function(name)
+                local contents = f.files["world-editor/blueprints/" .. name .. ".sfbp"]
+                if not contents then error("schematic does not exist: " .. name) end
+                return contents
+            end,
+            save=function(name, contents)
+                local path = "world-editor/blueprints/" .. name .. ".sfbp"
+                if f.files[path] then error("schematic already exists: " .. name) end
+                f.files[path] = contents
+            end,
+        },
         ui={on_action=function(name, action) f.actions[name] = action end},
         input={is_keybind_down=function() return false end,
             was_keybind_pressed=function() return false end,
@@ -116,7 +132,7 @@ local function fixture(context, session, deny_unverified_features, is_server)
             },
         },
     }
-    f.runtime, f.io = environment.runtime, environment.io
+    f.runtime, f.io, f.schematics = environment.runtime, environment.io, environment.shroudforge.schematics
     local loaded = {}
     environment.require = function(name)
         if loaded[name] then return loaded[name] end
@@ -135,7 +151,7 @@ local function fixture(context, session, deny_unverified_features, is_server)
     f.mod.on_load()
     if is_server then f.editor.load_blueprint("fixture") else f.actions.selectBlueprint("fixture") end
     equal(f.editor.active_blueprint_name, "fixture", "blueprint loaded through UI action")
-    assert(f.editor.clipboard, "the literal V7 blueprint must be accepted")
+    assert(f.editor.clipboard, "the literal format 8 blueprint must be accepted")
     for name, value in pairs(world_editor_settings) do equal(f.editor.setting(name), value, "editor setting " .. name) end
     return f
 end
@@ -153,9 +169,35 @@ equal(prop.itemId, 42, "decoded prop item")
 equal(prop.templateUuidHighHex, "fedcba9876543210", "UUID high")
 equal(prop.templateUuidLowHex, "0123456789abcdef", "UUID low including leading zero")
 sequence({prop.sx, prop.sy, prop.sz}, {0.5, 1.25, 2}, "decoded prop scale")
-equal(f.editor.encode_blueprint(captured), blueprint_file, "V7 wire compatibility")
+local encoded_v8 = assert(f.editor.encode_blueprint(captured))
+assert(encoded_v8:find('"formatVersion":8', 1, true), "new exports use JSON format 8")
+equal(f.files["world-editor/blueprints/fixture.sfbp"], blueprint_file, "loading retains the original JSON file")
+assert(f.editor.load_blueprint_content("json-fixture", world_editor_v8_fixture), "independent V8 fixture loads")
+equal(f.editor.encode_blueprint(f.editor.clipboard), encoded_v8, "independent JSON preserves the same complete data")
+assert(f.editor.load_blueprint_content("roundtrip", encoded_v8), "V8 export loads")
+equal(f.editor.clipboard.props[1].templateUuidLowHex, "0123456789abcdef", "V8 preserves UUID strings")
+local valid_clipboard = f.editor.clipboard
+for _, invalid_json in ipairs({
+    "SHROUDFORGE_WORLD_BLUEPRINT_V7\ny\n1,1,1\nprops\n-\n-\n-\n-\n-\n0",
+    encoded_v8:gsub('"formatVersion":8', '"formatVersion":9', 1),
+    encoded_v8:gsub('"formatVersion":8', '"formatVersion":8,"formatVersion":8', 1),
+    encoded_v8:gsub('"formatVersion":8', '"unexpected":true,"formatVersion":8', 1),
+    encoded_v8:gsub('"dimensions":%[2,1,3%]', '"dimensions":[2,1,4]', 1),
+    encoded_v8:gsub('"rotation":%[0,0,0,1%]', '"rotation":[0,0,0,0]', 1),
+    encoded_v8:gsub('"extent":%[1,0.5,1.5%]', '"extent":[1e999,0.5,1.5]', 1),
+    encoded_v8:gsub('"props":%[', '"props":[null,', 1),
+    encoded_v8 .. "{}",
+}) do
+    assert(not f.editor.load_blueprint_content("invalid", invalid_json), "invalid V8 input must be rejected")
+    equal(f.editor.clipboard, valid_clipboard, "invalid import cannot replace the clipboard")
+end
+local props_only = '{"formatVersion":8,"rotationAxis":"y","extent":[1,1,1],"props":[]}'
+assert(f.editor.load_blueprint_content("empty-props", props_only), "empty props-only V8 loads")
+equal(f.editor.clipboard.hasVoxels, false, "props-only V8 has no voxel channel")
+assert(f.editor.encode_blueprint(f.editor.clipboard):find('"props":[]', 1, true), "empty props serialize as an array")
+f.editor.clipboard = captured
 f.actions.saveBlueprint()
-equal(f.files["world-editor/blueprints/my_blueprint.sfbp"], blueprint_file, "UI save preserves V7 content")
+equal(f.files["world-editor/blueprints/my_blueprint.sfbp"], encoded_v8, "UI save writes format 8")
 
 -- Seen from above, +90 degrees around Y maps the three original X=1 cells
 -- into the first new Z row, followed by the three original X=0 cells.
@@ -176,7 +218,7 @@ near(rotated_prop.qw, math.sqrt(0.5), "rotated prop quaternion W")
 sequence({rotated_prop.sx, rotated_prop.sy, rotated_prop.sz}, {0.5, 1.25, 2}, "rotation preserves prop scale")
 equal(rotated_prop.templateUuidHighHex, prop.templateUuidHighHex, "rotation preserves UUID high")
 equal(rotated_prop.templateUuidLowHex, prop.templateUuidLowHex, "rotation preserves UUID low")
-equal(f.editor.encode_blueprint(captured), blueprint_file, "rotation does not alter the captured blueprint")
+equal(f.editor.encode_blueprint(captured), encoded_v8, "rotation does not alter the captured blueprint")
 
 local mutation_actions = {"pasteVoxels", "pasteAtCursor", "spawnEntity", "placeEntity",
     "destroyEntity", "destroySelectedProp", "undoVoxels"}
@@ -675,7 +717,7 @@ capture_stopped(denied_capture, "terrain feature is unavailable immediately")
 
 local denied_export = fixture("direct", 81, false)
 denied_export.editor.selection_a, denied_export.editor.selection_b = {x=0, y=0, z=0}, {x=1, y=1, z=1}
-denied_export.io.export_exists = function() error("export unavailable") end
+denied_export.schematics.list = function() error("export unavailable") end
 denied_export.actions.captureAndSave()
 capture_stopped(denied_export, "blueprint export is unavailable")
 
@@ -729,7 +771,7 @@ cache_ready.mod.on_update(0.1)
 equal(cache_reads(), 3, "original cache is polled on later updates")
 equal(cache_ready.editor.pending_world_action, nil, "completed cache clears retry")
 equal(cache_ready.editor.process_progress.state, "complete", "complete cache finishes F8")
-assert(cache_ready.files["world-editor/blueprints/capture-1.sfbp"], "complete cache saves the V7 blueprint")
+assert(cache_ready.files["world-editor/blueprints/capture-1.sfbp"], "complete cache saves the format 8 blueprint")
 
 local compatible_cache = cache_capture(2, nil, "voxel read is waiting for the Scene gate or original cache readiness")
 assert(compatible_cache.editor.pending_world_action, "installed ABI-12 bridge pending remains compatible")
@@ -758,7 +800,7 @@ equal(grid_reads(), 3, "grid is retried on later updates and then cached")
 equal(grid_cell_reads(), 1, "terrain is read once after metadata becomes ready")
 equal(grid_ready.editor.pending_world_action, nil, "ready grid completes its retry")
 equal(grid_ready.editor.process_progress.state, "complete", "ready grid finishes F8")
-assert(grid_ready.files["world-editor/blueprints/capture-1.sfbp"], "ready grid saves the V7 blueprint")
+assert(grid_ready.files["world-editor/blueprints/capture-1.sfbp"], "ready grid saves the format 8 blueprint")
 
 local grid_timeout, grid_timeout_cells = cache_capture(1, math.huge)
 grid_timeout.mod.on_update(5)
@@ -857,10 +899,7 @@ local function network_capture(options)
     client.editor.selection_b=options.large and {x=31.5,y=7.5,z=31.5} or {x=1,y=1,z=1}
     if options.invalid then client.editor.selection_b.x=math.huge end
     if options.export_failure then
-        client.io.export=function(path,contents)
-            if path:find(".sfbp",1,true) then error("test export failure") end
-            client.files[path]=contents
-        end
+        client.schematics.save=function() error("test export failure") end
     end
     result.tick=function(count)
         for _=1,count do client.mod.on_update(0.1);server.mod.on_update(0.1) end
@@ -925,14 +964,39 @@ do
     end
     local peer,client_id="76561198000000001","76561198000000002"
     local results={}
-    local client=bridge_factory(api(client_id,c_messages,s_messages,false),{on_result=function(op,ok,tx) results[op]={ok,tx} end})
+    local function validate_v8(content)
+        if content:find('"formatVersion"%s*:%s*8') then return true end
+        return nil, "unsupported blueprint format"
+    end
+    local client=bridge_factory(api(client_id,c_messages,s_messages,false),{
+        validate_blueprint=validate_v8,
+        on_result=function(op,ok,tx) results[op]={ok,tx} end})
     local server=bridge_factory(api(peer,s_messages,c_messages,true),{is_allowed_peer=function(p) return p==client_id end,
+        validate_blueprint=validate_v8,
         on_paste=function(_,_,content,_,done) paste_calls=paste_calls+1;paste_content=content;done(true,"tx_fixture","ok") end,
         on_undo=function(_,_,tx,done) equal(tx,"tx_fixture","retained undo token");undo_calls=undo_calls+1;done(true,"ok") end})
+    local legacy_v7="SHROUDFORGE_WORLD_BLUEPRINT_V7\ny\n1,1,1\nprops\n-\n-\n-\n-\n-\n0"
+    local denied, denial=client.start_paste(peer,legacy_v7,
+        {anchor={0,0,0},turns=1,voxelMode="replace",targetPropMode="keep"})
+    assert(not denied and denial:find("format 8",1,true),"client refuses to upload SFBP v7")
+    equal(#s_messages,0,"rejected SFBP v7 never enters the upload queue")
+    local function adler32(content)
+        local a,b=1,0
+        for index=1,#content do a=(a+content:byte(index))%65521;b=(b+a)%65521 end
+        return string.format("%08x",b*65536+a)
+    end
+    s_messages[#s_messages+1]={peer_steam_id=client_id,from_mod="world-editor",payload=table.concat({
+        "B","forged-v7",#legacy_v7,1,adler32(legacy_v7),0,0,0,0,"replace","keep","v1"},"|")}
+    s_messages[#s_messages+1]={peer_steam_id=client_id,from_mod="world-editor",
+        payload="C|forged-v7|1|v1\n"..legacy_v7}
+    server.tick(0.1)
+    equal(paste_calls,0,"server rejects a direct SFBP v7 upload before dispatch")
+    assert(c_messages[#c_messages].payload:find("invalid-sfbp-v8-blueprint",1,true),
+        "server reports invalid SFBP v7 content")
     assert(client.start_paste(peer,online_file,{anchor={0,0,0},turns=1,voxelMode="replace",targetPropMode="keep"}))
     for _=1,10 do client.tick(0.1);server.tick(0.1) end
     equal(paste_calls,1,"F7 dispatches exactly once through shared multi-chunk framing")
-    equal(paste_content,online_file,"F7 framing preserves the complete V7 file")
+    equal(paste_content,online_file,"F7 framing preserves the complete format 8 file")
     assert(results.paste and results.paste[1],"F7 still receives confirmation")
     assert(client.start_undo(peer,results.paste[2]))
     for _=1,5 do client.tick(0.1);server.tick(0.1) end
@@ -953,7 +1017,12 @@ do
                 send_mod=function(peer,_,payload) replies[#replies+1]={peer=peer,payload=payload};return true end,
                 receive_mod=function(limit) local r={};while #inbox>0 and #r<limit do r[#r+1]=table.remove(inbox,1) end;return r end}}
     end
+    local function validate_v8(content)
+        if content:find('"formatVersion"%s*:%s*8') then return true end
+        return nil, "unsupported blueprint format"
+    end
     local callbacks={is_allowed_peer=function(peer) return authorized[peer]==true end,
+        validate_blueprint=validate_v8,
         on_paste=function(peer,id,content,_,done) calls[#calls+1]={peer=peer,id=id,content=content,done=done} end,
         on_capture=function(peer,id,_,done) calls[#calls+1]={peer=peer,id=id,done=done,capture=true} end,
         on_abandon=function(_,_,_,_,done) done(true,"released") end}
@@ -965,7 +1034,7 @@ do
                     payload=payload:gsub("^([BC])|[^|]+|","%1|same-request|")
                     inbox[#inbox+1]={peer_steam_id=peer,from_mod=mod,payload=payload};return true
                 end}}
-        local client=factory(api,{})
+        local client=factory(api,{validate_blueprint=validate_v8})
         assert(client.start_paste("76561198000000001",online_file,{anchor={10,10,10},turns=0,voxelMode="replace",targetPropMode="keep"}))
         -- Both headers arrive before either multi-chunk body is complete.
         return client

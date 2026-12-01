@@ -9,6 +9,7 @@ import { ModeBadge } from '../../ui-resources/show-mode-badge'
 import { WikiHelp } from '../../wiki/ui/show-wiki-help'
 import type { WikiModuleSettings } from '../../wiki/mediawiki-api'
 import type { ChirperMotion } from '../../notifications/ui/notification-types'
+import { ChristmasSleigh } from './themes/christmas-sleigh'
 
 export function TopBar({
   data,
@@ -23,7 +24,9 @@ export function TopBar({
   onRemoteAdminLogin,
   onRemoteTargetChange,
   onOpenWikiCategory,
+  onOpenWikiArticle,
   showChirper,
+  christmasEnabled,
   isWikiPage,
   unread,
   severity,
@@ -44,7 +47,9 @@ export function TopBar({
   onRemoteAdminLogin(password: string): void
   onRemoteTargetChange(target: 'client' | 'server'): void
   onOpenWikiCategory(category: string): void
+  onOpenWikiArticle?(articleId: string): void
   showChirper: boolean
+  christmasEnabled: boolean
   isWikiPage: boolean
   unread: number
   severity: string
@@ -64,8 +69,10 @@ export function TopBar({
     <WikiHelp
       articleId="modloader-p2p-connection"
       compact
+      showGuideToggle={false}
       moduleSettings={serverAdminWikiSettings}
       onOpenCategory={onOpenWikiCategory}
+      onOpenWikiArticle={onOpenWikiArticle}
     />
   )
   useEffect(() => {
@@ -131,6 +138,7 @@ export function TopBar({
           onClick={onChirper}
         />}
       </nav>
+      {christmasEnabled && <ChristmasSleigh />}
       <LanguageMenu />
       <ModeBadge
         mode={data.mode}

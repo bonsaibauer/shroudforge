@@ -2,7 +2,15 @@
 
 interface Window {
   ipc?: { postMessage(message: string): void }
-  __shroudforgeUpdate(snapshot: unknown): void
+  __shroudforgeUpdate(snapshot: unknown, opening?: number): void
+  __shroudforgeStartup?: { visible: boolean; reducedMotion: boolean }
+  __shroudforgeStartScreen?: {
+    begin(opening: number): void
+    rendered(opening: number): void
+    cover(): void
+    configure(reducedMotion: boolean, labels?: Record<string, string>): void
+    fail(): void
+  }
   __shroudforgeWindowState(state: unknown): void
   __shroudforgeCommandResult(
     result: import('../../notifications/ui/notification-types').CommandResult,

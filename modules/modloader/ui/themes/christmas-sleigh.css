@@ -1,0 +1,98 @@
+.topbar:has(> .christmas-sleigh) > .top-actions {
+  flex: 0 1 auto;
+  overflow-y: hidden;
+  overflow-anchor: none;
+  scrollbar-width: none;
+}
+
+.topbar:has(> .christmas-sleigh) > .top-actions::-webkit-scrollbar {
+  display: none;
+}
+
+.christmas-sleigh {
+  display: grid;
+  place-items: center;
+  flex: 1 0 88px;
+  min-width: 88px;
+  height: 58px;
+  pointer-events: none;
+}
+
+.christmas-sleigh svg {
+  display: block;
+  width: 88px;
+  height: 56px;
+  overflow: visible;
+}
+
+.christmas-sleigh__santa { animation: 1.5s ease-in-out infinite alternate christmas-santa-bounce; }
+.christmas-sleigh__lead { animation: 1.5s ease-in-out infinite alternate christmas-lead-tighten; }
+.christmas-sleigh__sleigh { animation: 1.5s ease-in-out infinite alternate christmas-sleigh-ride; }
+.christmas-sleigh__reindeer { animation: 3s ease-in-out infinite alternate christmas-reindeer-fly; }
+.christmas-sleigh__shoe { animation: 1.5s cubic-bezier(.5,.55,.5,.7) infinite alternate christmas-fly; }
+.christmas-sleigh__green-package { animation: 1.5s cubic-bezier(.7,.5,.5,.75) infinite alternate christmas-fly; }
+.christmas-sleigh__yellow-package { animation: 1.5s cubic-bezier(.6,.45,.5,.8) infinite alternate christmas-fly; }
+
+@keyframes christmas-reindeer-fly {
+  0% { transform: translate(0, 5%) rotate(-2deg); }
+  50% { transform: translate(-3%, -5%) rotate(2deg); }
+  100% { transform: translate(-3%, 15%) rotate(-2deg); }
+}
+@keyframes christmas-santa-bounce {
+  0% { transform: translateY(15%) scale(1.05, .95) rotate(-1deg); }
+  100% { transform: translateY(-20%); }
+}
+@keyframes christmas-lead-tighten {
+  0% { transform: translate(0, 10%) scaleX(1.05); }
+  100% { transform: translate(0, -32%) rotate(12deg) scaleX(1.1); }
+}
+@keyframes christmas-fly {
+  0% { transform: translateY(16%) scaleX(1.05); }
+  33% { transform: translateY(2%); }
+  100% { transform: translateY(-20%); }
+}
+@keyframes christmas-sleigh-ride {
+  0% { transform: translateY(15%) rotate(-4deg); }
+  100% { transform: translateY(-15%); }
+}
+
+@media (max-width: 760px) {
+  .christmas-sleigh { flex-basis: 64px; min-width: 64px; }
+  .christmas-sleigh svg { width: 64px; height: 42px; }
+}
+
+.themes-christmas-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--sf-line);
+  border-radius: 14px;
+  background: var(--sf-glass);
+  cursor: pointer;
+}
+
+.themes-christmas-setting > span {
+  display: grid;
+  gap: 5px;
+}
+
+.themes-christmas-setting strong {
+  color: var(--sf-text-strong);
+  font-size: 13px;
+}
+
+.themes-christmas-setting small {
+  color: var(--sf-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.themes-christmas-setting input {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--sf-gold-bright);
+  cursor: pointer;
+}

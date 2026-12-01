@@ -1,17 +1,18 @@
-ShroudForge World Editor blueprint format: SFBP V7
-==================================================
+SFBP format 7 (legacy import)
+=============================
 
 Extension: .sfbp
 Version marker: SHROUDFORGE_WORLD_BLUEPRINT_V7
-Reference implementation: mods/world-editor/src/sfbp_v7.lua
+Current converter: modules/schematics/convert_schematic_v7.rs
+Archived decoder reference: modules/schematics/schemas/7/sfbp_v7.lua
 
-The World Editor uses this Lua implementation to validate and decode loaded
-blueprints. It also checks the current prop limit and placement recipes, which
-depend on the active configuration and game. The executable implementation is
-published alongside this document at /schemas/sfbp/v7.lua.
+Format 7 remains documented as a legacy import format. The Schematics module
+converts valid V7 files to format 8 and validates the converted document before
+it is saved. A V7 file cannot be loaded, saved as the current format, or sent
+over multiplayer until conversion succeeds.
 
-SFBP V7 is a line-based text format, not JSON. The World Editor writes
-lines separated by LF (U+000A), with no trailing LF after the final line.
+SFBP V7 is a line-based text format, not JSON. Files use lines separated by
+LF (U+000A), with no trailing LF after the final line.
 Use this exact line ending and do not add a byte order mark. Commas separate
 fields within a line. The file contains ten header lines followed by exactly
 the number of prop lines declared on line 10. Numeric fields must be finite.
@@ -43,7 +44,7 @@ Voxel values are integers from 0 through 65,535. Coverage values mean:
   0  Unknown. Preserve the target cell when pasting.
   1  Empty. Clear the target in replace mode, skip it in additive mode.
   2  Occupied. The corresponding voxel value must be nonzero.
-On load, the reader sets values with coverage 0 or 1 to zero.
+On import, the converter sets values with coverage 0 or 1 to zero.
 
 Prop lines
 ----------
@@ -60,11 +61,11 @@ representing the high and low 64-bit halves of the native entity-template UUID.
 They cannot both be zero. Preserve them as strings or exact integers, never as
 floating-point numbers. The reader accepts uppercase and lowercase hex digits.
 
-The prop count cannot exceed the configured Maximum props per blueprint or
-the implementation maximum of 1,000,000. The default configured limit is
-60,000. Local blueprint files are limited to 256 MiB. Online transfer has a
-separate 32 MiB limit. Placement also depends on the active world and runtime,
-including voxel grid alignment and availability of the required operations.
+The converter accepts at most 1,000,000 props and validates the converted
+format-8 document before saving it. Local schematic files are limited to
+256 MiB. Applications may apply lower limits when placing props. Placement
+also depends on the active world and runtime, including voxel grid alignment
+and availability of the required operations.
 
 Example with voxels and one prop
 -------------------------------
@@ -97,6 +98,6 @@ props
 -
 0
 
-Examples illustrate the wire format. Loading a prop requires its item to have
-a current placement recipe. This specification describes V7 and does not
-claim compatibility with other format versions.
+Examples illustrate the legacy file format. Converting a prop requires its
+item to have a current placement recipe. This specification describes V7 and
+does not claim compatibility with other format versions.

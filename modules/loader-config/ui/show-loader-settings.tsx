@@ -1,6 +1,6 @@
 import type { Settings } from './loader-settings'
 import { postRequest } from '../../transport/ui/send-host-command'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Locale, TranslationKey, useI18n } from '../../ui-resources/i18n'
 import type { PageId, Snapshot } from '../../modloader/ui/ui-snapshot'
 import type { CommandResult } from '../../notifications/ui/notification-types'
@@ -19,18 +19,26 @@ export function SettingsPage({
   data,
   settings,
   setSettings,
+  openWikiHelpArticle,
   openWikiCategory,
   notifyCommandResult,
+  themes,
+  serverAdminAuthenticated,
+  initialTab = 'general',
 }: {
   data: Snapshot
   settings: Settings
   setSettings(v: Settings): void
+  openWikiHelpArticle?(articleId: string): void
   openWikiCategory(category: string): void
   notifyCommandResult(result: CommandResult): void
+  themes: ReactNode
+  serverAdminAuthenticated: boolean
+  initialTab?: 'general' | 'themes'
 }) {
   const { t, locale, locales, setLocale } = useI18n()
   const { setZoomPercent } = usePageZoom()
-  const [tab, setTab] = useState('general')
+  const [tab, setTab] = useState<string>(initialTab)
   const [messageNameDraft, setMessageNameDraft] = useState(
     settings.messageNameFallback || 'Flameborn',
   )
@@ -40,10 +48,11 @@ export function SettingsPage({
   )
   const modulePreferences = settings.modulePreferences || {}
   const modloaderPreferences = modulePreferences.modloaderUi || {}
+  const startPage = modloaderPreferences.startPage === 'themes' ? 'settings' : modloaderPreferences.startPage
   const configuredStartPage = startPageOptions.includes(
-    modloaderPreferences.startPage,
+    startPage,
   )
-    ? modloaderPreferences.startPage
+    ? startPage
     : 'news'
   const save = () => postRequest('save-settings', { settings })
   const reload = () => {
@@ -154,6 +163,7 @@ export function SettingsPage({
         items={[
           ['general', t('settings.general')],
           ['modules', t('settings.modules')],
+          ['themes', t('nav.themes')],
           ['paths', t('settings.paths.title')],
           ['advanced', t('settings.advanced')],
         ]}
@@ -321,6 +331,7 @@ export function SettingsPage({
               enabled={modulePreferences.gameProfileDiscovery?.enabled !== false}
               onChange={changeProfileDiscovery}
               wikiModuleSettings={data.uiVanilla ? { ...modulePreferences.wiki, enabled: false } : modulePreferences.wiki}
+              openWikiHelpArticle={openWikiHelpArticle}
               openWikiCategory={openWikiCategory}
             />
           </Card>
@@ -352,6 +363,21 @@ export function SettingsPage({
               onChange={changeExportEnabled}
             />
             <p className="hint">{t('settings.exports.hint')}</p>
+            <SettingsRow
+              label={t('settings.exports.schematicsPath')}
+              detail={t('settings.exports.schematicsPathHint')}
+              control={
+                <div className="storage-path-row">
+                  <input value={data.schematicsPath} readOnly title={data.schematicsPath} />
+                  <button
+                    className="button ghost"
+                    onClick={() => postRequest('open-path', { key: 'schematics' })}
+                  >
+                    {t('settings.paths.open')}
+                  </button>
+                </div>
+              }
+            />
           </Card>
           <GamefileBackupManagement data={data} />
         </>
@@ -362,8 +388,10 @@ export function SettingsPage({
           settings={settings}
           setSettings={setSettings}
           notifyCommandResult={notifyCommandResult}
+          serverAdminAuthenticated={serverAdminAuthenticated}
         />
       )}
+      {tab === 'themes' && themes}
       {tab === 'paths' && <StoragePathsEditor data={data} />}
       {tab === 'advanced' && (
         <AdvancedSettingsEditor settings={settings} setSettings={setSettings} />

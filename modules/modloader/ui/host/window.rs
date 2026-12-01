@@ -207,7 +207,8 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
             }
         }
     }
-    if !arguments.desktop && !arguments.vanilla_session
+    if !arguments.desktop
+        && !arguments.vanilla_session
         && read_central_config(&arguments.root)["modules"]["modloaderUi"]["enabled"] == false
     {
         return Ok(());
@@ -295,21 +296,23 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
         game_pid,
         arguments.desktop,
     );
-    let mut native_menu_toggle = if !arguments.desktop && !arguments.server && !arguments.vanilla_session {
-        let enabled = read_central_config(&arguments.root)
-            .pointer("/general/showNativeModMenu")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
-        match NativeMenuToggle::new(game_pid, enabled, hotkey_proxy.clone()) {
-            Ok(toggle) => toggle,
-            Err(error) => {
-                let _ = shroudforge_logging::append(&arguments.root, 'W', "native-menu", &error);
-                None
+    let mut native_menu_toggle =
+        if !arguments.desktop && !arguments.server && !arguments.vanilla_session {
+            let enabled = read_central_config(&arguments.root)
+                .pointer("/general/showNativeModMenu")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            match NativeMenuToggle::new(game_pid, enabled, hotkey_proxy.clone()) {
+                Ok(toggle) => toggle,
+                Err(error) => {
+                    let _ =
+                        shroudforge_logging::append(&arguments.root, 'W', "native-menu", &error);
+                    None
+                }
             }
-        }
-    } else {
-        None
-    };
+        } else {
+            None
+        };
     let control_sender = sender.clone();
     let (updater_request_sender, updater_request_receiver) =
         mpsc::channel::<UpdaterRequestResult>();
@@ -405,6 +408,15 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
         WebViewBuilder::new_with_web_context(&mut web_context),
         html.as_bytes(),
     )
+    .with_background_color((5, 12, 21, 255))
+    .with_initialization_script(&format!(
+        "window.__shroudforgeStartup = {};",
+        serde_json::json!({
+            "visible": arguments.desktop,
+            "reducedMotion": announcement_config.pointer("/general/reducedMotion")
+                .and_then(serde_json::Value::as_bool).unwrap_or(false),
+        })
+    ))
     .with_ipc_handler(handler)
     .build(&window)?;
     let _ = webview.set_visible(window.is_visible() && !window.is_minimized());
@@ -450,6 +462,11 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
     let mut next_refresh = Instant::now();
     let mut latest_snapshot = String::new();
     let mut last_snapshot = String::new();
+    let mut ui_ready = false;
+    let mut opening = 1u64;
+    let mut started_opening = 0u64;
+    let mut latest_snapshot_opening = 0u64;
+    let mut last_snapshot_opening = 0u64;
     let mut last_window_state = String::new();
     let mut webview_visible = window.is_visible() && !window.is_minimized();
     let mut next_announcement_retry = Instant::now() + Duration::from_secs(30);
@@ -463,12 +480,13 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
     let mut loaded_settings_revision = live_settings_revision(&arguments.root);
     let mut keybind_layout_revision = shroudforge_hotkeys::layout_revision();
     let mut pending_window_geometry_save: Option<Instant> = None;
-    let main_menu_preload_event_name = (!arguments.desktop && !arguments.server && !arguments.vanilla_session).then(|| {
-        format!(
-            "Local\\ShroudForge.ModloaderUI.MainMenu.{}",
-            arguments.game_pid
-        )
-    });
+    let main_menu_preload_event_name =
+        (!arguments.desktop && !arguments.server && !arguments.vanilla_session).then(|| {
+            format!(
+                "Local\\ShroudForge.ModloaderUI.MainMenu.{}",
+                arguments.game_pid
+            )
+        });
     let mut main_menu_preload_event = main_menu_preload_event_name
         .as_deref()
         .map(open_event)
@@ -538,7 +556,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                         && unsafe { WaitForSingleObject(main_menu_preload_event, 0) }
                             == WAIT_OBJECT_0
                     {
-                        refresher.request(&active_provider);
+                        refresher.request(&active_provider, opening);
                         initial_snapshot_requested = true;
                         initial_snapshot_running = true;
                     }
@@ -647,19 +665,14 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                     if result.operation == "search-catalog" {
                         match result.result {
                             Ok(value) => {
-                                let items = value["items"]
-                                    .as_array()
-                                    .map(|items| serde_json::Value::Array(items.clone()))
-                                    .unwrap_or_else(|| serde_json::json!([]));
                                 if let Ok(mut catalog) = catalog_state.lock() {
+                                    *catalog = value;
                                     catalog["state"] = "ready".into();
-                                    catalog["query"] = result.subject.into();
-                                    catalog["message"] = if items.as_array().is_some_and(Vec::is_empty) {
-                                        "No matching ShroudForge mods found.".into()
+                                    catalog["message"] = if catalog["items"].as_array().is_some_and(Vec::is_empty) {
+                                        "No matching ShroudEdit mods found.".into()
                                     } else {
                                         serde_json::Value::Null
                                     };
-                                    catalog["items"] = items;
                                 }
                             }
                             Err(error) => {
@@ -690,6 +703,42 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                         next_refresh = Instant::now();
                         continue;
                     }
+                    if result.operation == "load-catalog-project" {
+                        if let Ok(mut catalog) = catalog_state.lock() {
+                            match result.result {
+                                Ok(detail) => {
+                                    catalog["detail"] = detail;
+                                    catalog["detailState"] = "ready".into();
+                                    catalog["detailError"] = serde_json::Value::Null;
+                                }
+                                Err(error) => {
+                                    catalog["detail"] = serde_json::Value::Null;
+                                    catalog["detailState"] = "error".into();
+                                    catalog["detailError"] = error.into();
+                                }
+                            }
+                        }
+                        next_refresh = Instant::now();
+                        continue;
+                    }
+                    if result.operation == "preview-modpack" {
+                        if let Ok(mut catalog) = catalog_state.lock() {
+                            match result.result {
+                                Ok(preview) => {
+                                    catalog["packPreview"] = preview;
+                                    catalog["packPreviewState"] = "ready".into();
+                                    catalog["packPreviewError"] = serde_json::Value::Null;
+                                }
+                                Err(error) => {
+                                    catalog["packPreview"] = serde_json::Value::Null;
+                                    catalog["packPreviewState"] = "error".into();
+                                    catalog["packPreviewError"] = error.into();
+                                }
+                            }
+                        }
+                        next_refresh = Instant::now();
+                        continue;
+                    }
                     if result.operation == "check-system-update" {
                         if let Ok(mut release) = release_state.lock() {
                             match &result.result {
@@ -711,52 +760,73 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             }
                         }
                     }
-                    if result.operation.starts_with("recycle-bin-") {
+                    if result.operation.starts_with("recycle-bin-")
+                        || matches!(
+                            result.operation.as_str(),
+                            "convert-schematic" | "convert-automatic-schematics"
+                        )
+                    {
                         let unavailable = result.result.as_ref().err().is_some_and(|error| {
                             super::report_command_result::is_module_unavailable_warning(error)
                         });
-                        if unavailable {
-                            if let Some(error) = result.result.as_ref().err() {
-                                report_command_result(
-                                    &arguments.root,
-                                    &webview,
-                                    &result.request_id,
-                                    "Updates",
-                                    "Recycle bin",
-                                    Err(error.clone()),
-                                    "recycleBin.error",
-                                    None,
-                                    false,
-                                );
-                            }
+                        let is_list = result.operation == "recycle-bin-list";
+                        if result.report_result || unavailable || result.result.is_err() {
+                            let (action, success_message) = match result.operation.as_str() {
+                                "recycle-bin-restore" => (
+                                    "Restore recycle bin entry",
+                                    "recycleBin.restored",
+                                ),
+                                "recycle-bin-delete" => (
+                                    "Delete recycle bin entry",
+                                    "recycleBin.deleted",
+                                ),
+                                "recycle-bin-empty" => {
+                                    ("Empty recycle bin", "recycleBin.emptied")
+                                }
+                                "convert-schematic" => {
+                                    ("Convert schematic", "schematics.updated")
+                                }
+                                "convert-automatic-schematics" => {
+                                    ("Convert schematics", "schematics.updated")
+                                }
+                                _ => (
+                                    "Load recycle bin",
+                                    if result.result.is_ok() {
+                                        "recycleBin.loaded"
+                                    } else {
+                                        "recycleBin.error"
+                                    },
+                                ),
+                            };
+                            let command_result = result
+                                .result
+                                .as_ref()
+                                .map(|_| ())
+                                .map_err(|error| error.clone());
+                            report_command_result(
+                                &arguments.root,
+                                &webview,
+                                &result.request_id,
+                                "Updates",
+                                action,
+                                command_result,
+                                success_message,
+                                None,
+                                false,
+                            );
                         }
-                        let payload = if unavailable {
-                            serde_json::json!({
-                                "requestId": result.request_id,
-                                "action": result.operation,
-                                "success": false,
-                                "skipped": true
-                            })
-                        } else {
-                            match result.result {
-                                Ok(value) => serde_json::json!({
+                        if is_list && !unavailable {
+                            if let Ok(value) = result.result {
+                                let payload = serde_json::json!({
                                     "requestId": result.request_id,
-                                    "action": result.operation,
-                                    "success": true,
-                                    "value": value
-                                }),
-                                Err(error) => serde_json::json!({
-                                    "requestId": result.request_id,
-                                    "action": result.operation,
-                                    "success": false,
-                                    "error": error
-                                }),
+                                    "entries": value["entries"].clone()
+                                });
+                                if let Ok(payload) = serde_json::to_string(&payload) {
+                                    let _ = webview.evaluate_script(&format!(
+                                        "window.dispatchEvent(new CustomEvent('shroudforge-recycle-bin-list',{{detail:{payload}}}));"
+                                    ));
+                                }
                             }
-                        };
-                        if let Ok(payload) = serde_json::to_string(&payload) {
-                            let _ = webview.evaluate_script(&format!(
-                                "window.dispatchEvent(new CustomEvent('shroudforge-recycle-bin-result',{{detail:{payload}}}));"
-                            ));
                         }
                         continue;
                     }
@@ -1037,6 +1107,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             next_refresh = Instant::now();
                         }
                         Command::Hide(request_id) => {
+                            let _ = webview.evaluate_script("window.__shroudforgeStartScreen?.cover();");
                             cancel_keybind_capture(&capture_owner, None);
                             let result = shroudforge_loader_config::config::publish_window_visibility(
                                 &arguments.root,
@@ -1179,11 +1250,12 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             &mut active_provider,
                             &mut next_refresh,
                         ),
-                        Command::SaveSetting(scope, module, key, setting, request_id) => apply_loader_setting(
+                        Command::SaveSetting(scope, module, key, setting, target, request_id) => apply_loader_setting(
                             scope,
                             module,
                             key,
                             setting,
+                            target,
                             request_id,
                             &arguments,
                             &webview,
@@ -1260,7 +1332,104 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             &webview,
                             &mut next_refresh,
                         ),
+                        Command::ManageSchematic(action, id, value, request_id) => {
+                            use base64::Engine as _;
+                            let result = (|| -> Result<(), String> {
+                                match action.as_str() {
+                                    "import" => {
+                                        let encoded = value.as_str().ok_or("Schematic data is missing")?;
+                                        let encoded = encoded.rsplit_once(',').map_or(encoded, |(_, data)| data);
+                                        let bytes = base64::engine::general_purpose::STANDARD
+                                            .decode(encoded)
+                                            .map_err(|error| format!("Schematic data is invalid: {error}"))?;
+                                        shroudforge_schematics::schematic_library::import_schematic(
+                                            &arguments.root,
+                                            &id,
+                                            &bytes,
+                                        )
+                                    }
+                                    "rename" => {
+                                        shroudforge_schematics::schematic_library::rename(
+                                            &arguments.root,
+                                            &id,
+                                            value
+                                                .as_str()
+                                                .ok_or("New schematic name is missing")?,
+                                        )
+                                    }
+                                    "duplicate" => {
+                                        shroudforge_schematics::schematic_library::duplicate(
+                                            &arguments.root,
+                                            &id,
+                                            value
+                                                .as_str()
+                                                .ok_or("New schematic name is missing")?,
+                                        )
+                                    }
+                                    "delete" => shroudforge_schematics::schematic_library::delete(
+                                        &arguments.root,
+                                        &id,
+                                    ),
+                                    "set-cover" => {
+                                        let encoded =
+                                            value.as_str().ok_or("Cover image data is missing")?;
+                                        let encoded = encoded.rsplit_once(',').map_or(encoded, |(_, data)| data);
+                                        let bytes = base64::engine::general_purpose::STANDARD
+                                            .decode(encoded)
+                                            .map_err(|error| format!("Cover image data is invalid: {error}"))?;
+                                        shroudforge_schematics::schematic_library::set_cover(
+                                            &arguments.root,
+                                            &id,
+                                            &bytes,
+                                        )
+                                    }
+                                    "undo-cover" => {
+                                        shroudforge_schematics::schematic_library::undo_cover(
+                                            &arguments.root,
+                                            &id,
+                                        )
+                                    }
+                                    _ => Err("Unsupported Schematics action".into()),
+                                }
+                            })();
+                            report_command_result(
+                                &arguments.root,
+                                &webview,
+                                &request_id,
+                                "Schematics",
+                                &action,
+                                result,
+                                "schematics.updated",
+                                None,
+                                false,
+                            );
+                            next_refresh = Instant::now();
+                        }
                         Command::UpdaterRequest(operation, subject, request_id, mut request) => {
+                            if request["command"] == "search-catalog" {
+                                if let Ok(mut catalog) = catalog_state.lock() {
+                                    catalog["state"] = "loading".into();
+                                    catalog["query"] = request["query"].clone();
+                                    catalog["loader"] = request["loader"].clone();
+                                    catalog["category"] = request["category"].clone();
+                                    catalog["gameVersion"] = request["gameVersion"].clone();
+                                    catalog["sort"] = request["sort"].clone();
+                                    catalog["page"] = request["page"].clone();
+                                    catalog["limit"] = request["limit"].clone();
+                                    catalog["message"] = serde_json::Value::Null;
+                                }
+                            } else if request["command"] == "load-catalog-project" {
+                                if let Ok(mut catalog) = catalog_state.lock() {
+                                    catalog["detailState"] = "loading".into();
+                                    catalog["detailError"] = serde_json::Value::Null;
+                                }
+                            } else if request["command"] == "preview-modpack" {
+                                if let Ok(mut catalog) = catalog_state.lock() {
+                                    catalog["packPreviewState"] = "loading".into();
+                                    catalog["packPreviewError"] = serde_json::Value::Null;
+                                    catalog["packPreview"] = serde_json::Value::Null;
+                                }
+                            }
                             if operation == "check-system-update" {
                                 if let Ok(mut release) = release_state.lock() {
                                     release["state"] = "checking".into();
@@ -1269,7 +1438,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             }
                             if matches!(
                                 request["command"].as_str(),
-                                Some("search-catalog" | "install-mod" | "update-mod")
+                                Some("search-catalog" | "load-catalog-project" | "preview-modpack" | "install-mod" | "update-mod" | "update-schematic" | "update-modpack")
                             ) {
                                 request["provider"] = active_provider.clone();
                             }
@@ -1312,25 +1481,49 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             &webview,
                             &mut next_refresh,
                         ),
-                        Command::UiReady => write_activity(
-                            &arguments.root,
-                            "modloader-ui",
-                            "WebView rendered",
-                            "Ready",
-                            None,
-                            "debug",
-                        ),
+                        Command::UiReady => {
+                            ui_ready = true;
+                            started_opening = 0;
+                            last_snapshot.clear();
+                            last_window_state.clear();
+                            next_refresh = Instant::now();
+                            write_activity(
+                                &arguments.root,
+                                "modloader-ui",
+                                "WebView rendered",
+                                "Ready",
+                                None,
+                                "debug",
+                            );
+                        }
                         Command::UiLog(event) => {
                             super::record_ui_log::record_ui_log(&arguments.root, &webview, event)
                         }
-                        Command::UiError(message) => write_activity(
-                            &arguments.root,
-                            "modloader-ui",
-                            "WebView JavaScript error",
-                            "Failed",
-                            Some(&message),
-                            "error",
-                        ),
+                        Command::UiError(message) => {
+                            shroudforge_logging::capture_diagnostic_error(
+                                &arguments.root,
+                                shroudforge_logging::DiagnosticCategory::ApplicationErrors,
+                                if arguments.desktop {
+                                    "desktop"
+                                } else if arguments.server {
+                                    "server"
+                                } else {
+                                    "client"
+                                },
+                                "modloader-ui",
+                                "webview_error",
+                                "render",
+                                None,
+                            );
+                            write_activity(
+                                &arguments.root,
+                                "modloader-ui",
+                                "WebView JavaScript error",
+                                "Failed",
+                                Some(&message),
+                                "error",
+                            )
+                        }
                     }
                 }
                 if Instant::now() >= next_visibility_poll {
@@ -1341,6 +1534,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                         .unwrap_or(0);
                     if requested_id != visibility_request_id {
                         visibility_request_id = requested_id;
+                        let was_shown = shown;
                         shown = if arguments.server && !arguments.desktop {
                             false
                         } else {
@@ -1349,8 +1543,16 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                                 .unwrap_or(shown)
                         };
                         if shown {
+                            if !was_shown || window.is_minimized() {
+                                opening += 1;
+                                let _ = webview.evaluate_script(&format!(
+                                    "window.__shroudforgeStartScreen?.begin({opening});"
+                                ));
+                                next_refresh = Instant::now();
+                            }
                             window.set_minimized(false);
                         } else {
+                            let _ = webview.evaluate_script("window.__shroudforgeStartScreen?.cover();");
                             cancel_keybind_capture(&capture_owner, None);
                         }
                         window.set_visible(shown);
@@ -1368,7 +1570,8 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                 }
                 if Instant::now() >= next_window_state_refresh {
                     let windows = shroudforge_loader_config::config::window_state(&arguments.root);
-                    if let Ok(payload) = serde_json::to_string(&windows)
+                    if ui_ready
+                        && let Ok(payload) = serde_json::to_string(&windows)
                         && payload != last_window_state
                         && webview
                             .evaluate_script(&format!("window.__shroudforgeWindowState({payload});"))
@@ -1410,6 +1613,13 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                     shown_at = Instant::now();
                 }
                 let visible = window.is_visible() && !window.is_minimized();
+                if ui_ready && visible && started_opening != opening {
+                    if webview.evaluate_script(&format!(
+                        "window.__shroudforgeStartScreen?.begin({opening});"
+                    )).is_ok() {
+                        started_opening = opening;
+                    }
+                }
                 if visible != webview_visible {
                     let _ = webview.set_visible(visible);
                     webview_visible = visible;
@@ -1435,7 +1645,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                         Duration::from_millis(module_config.refresh_milliseconds.clamp(250, 10_000))
                     };
                     if visible && !initial_snapshot_running {
-                        refresher.request(&active_provider);
+                        refresher.request(&active_provider, opening);
                         if !initial_snapshot_requested {
                             initial_snapshot_requested = true;
                             initial_snapshot_running = true;
@@ -1461,16 +1671,21 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                     }
                     if let Some(payload) = refreshed.payload {
                         latest_snapshot = payload;
+                        latest_snapshot_opening = refreshed.opening;
+                        if latest_snapshot_opening != opening {
+                            next_refresh = Instant::now();
+                        }
                     }
                 }
-                if visible
+                if ui_ready && visible
                     && !latest_snapshot.is_empty()
-                    && latest_snapshot != last_snapshot
+                    && (latest_snapshot != last_snapshot || latest_snapshot_opening != last_snapshot_opening)
                     && webview
-                        .evaluate_script(&format!("window.__shroudforgeUpdate({latest_snapshot});"))
+                        .evaluate_script(&format!("window.__shroudforgeUpdate({latest_snapshot}, {latest_snapshot_opening});"))
                         .is_ok()
                 {
                     last_snapshot = latest_snapshot.clone();
+                    last_snapshot_opening = latest_snapshot_opening;
                 }
             }
             Event::MainEventsCleared => {
@@ -1657,7 +1872,13 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                 {
                     shown = !shown;
                     if shown {
+                        opening += 1;
+                        let _ = webview.evaluate_script(&format!(
+                            "window.__shroudforgeStartScreen?.begin({opening});"
+                        ));
                         window.set_minimized(false);
+                    } else {
+                        let _ = webview.evaluate_script("window.__shroudforgeStartScreen?.cover();");
                     }
                     window.set_visible(shown);
                     let _ = shroudforge_loader_config::config::publish_window_visibility(
@@ -1696,6 +1917,14 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
             } => {
                 cancel_keybind_capture(&capture_owner, None);
                 if arguments.desktop {
+                    write_activity(
+                        &arguments.root,
+                        "modloader-ui",
+                        "Desktop Modloader close request",
+                        "Shutting down",
+                        Some("The desktop window received a close request and is exiting."),
+                        "info",
+                    );
                     let _ = shroudforge_loader_config::config::publish_window_visibility(
                         &arguments.root,
                         "modloaderUi",
@@ -1704,6 +1933,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                     *control_flow = ControlFlow::Exit;
                 } else {
                     shown = false;
+                    let _ = webview.evaluate_script("window.__shroudforgeStartScreen?.cover();");
                     window.set_visible(false);
                     let _ = shroudforge_loader_config::config::publish_window_visibility(
                         &arguments.root,

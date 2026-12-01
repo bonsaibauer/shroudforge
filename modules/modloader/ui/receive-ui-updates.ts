@@ -1,7 +1,8 @@
 import { readUiStorage, writeUiStorage } from './store-ui-preferences'
 import type { Settings } from '../../loader-config/ui/loader-settings'
 import { post, postRequest } from '../../transport/ui/send-host-command'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useI18n } from '../../ui-resources/i18n'
 import type { Dispatch, SetStateAction } from 'react'
 import { Snapshot, PageId, startPageOptions } from './ui-snapshot'
 import type { CommandResult } from '../../notifications/ui/notification-types'
@@ -28,6 +29,8 @@ export function useUiUpdates({
   setSelectedMod,
   notifyCommandResult,
 }: UiUpdateActions) {
+  const { t } = useI18n()
+  const [renderedOpening, setRenderedOpening] = useState<number | undefined>()
   const previousStartPage = useRef<string | undefined>(undefined)
   const pendingStartPage = useRef<string | undefined>(undefined)
   const previousWindowVisible = useRef<boolean | undefined>(undefined)
@@ -41,11 +44,31 @@ export function useUiUpdates({
   }, [data])
 
   useEffect(() => {
-    post('ui-ready')
-    window.__shroudforgeUpdate = (next) => {
+    const reduce = renderedOpening === undefined
+      ? window.__shroudforgeStartup?.reducedMotion ?? data.settings.reducedMotion
+      : data.settings.reducedMotion
+    window.__shroudforgeStartScreen?.configure(reduce, {
+      'hide': t('common.close'),
+      'minimize-window': t('common.minimize'),
+      'toggle-maximize-window': t('common.maximize'),
+    })
+  }, [data.settings.reducedMotion, renderedOpening, t])
+
+  useEffect(() => {
+    if (renderedOpening === undefined) return
+    // Effects run after the snapshot commit. Allow the chosen page and settings
+    // effects to paint before releasing the independent document overlay.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => window.__shroudforgeStartScreen?.rendered(renderedOpening))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [data, renderedOpening])
+
+  useEffect(() => {
+    window.__shroudforgeUpdate = (next, opening) => {
       const snapshot = next as Snapshot
       const start = snapshot.settings.modulePreferences?.modloaderUi?.startPage
-      const validStart = startPageOptions.includes(start)
+      const validStart = start === 'themes' || startPageOptions.includes(start)
       const visible = Boolean(snapshot.windows?.modloaderUi?.visible)
       if (!localeHydrated.current && snapshot.locale) {
         localeHydrated.current = true
@@ -61,12 +84,13 @@ export function useUiUpdates({
       }
       if (previousWindowVisible.current === false && visible) {
         const nextPage = pendingStartPage.current || start
-        setPage(startPageOptions.includes(nextPage) ? nextPage : 'news')
+        setPage(nextPage === 'themes' || startPageOptions.includes(nextPage) ? nextPage : 'news')
         pendingStartPage.current = undefined
       }
       if (start) previousStartPage.current = start
       previousWindowVisible.current = visible
       setData(snapshot)
+      setRenderedOpening(opening)
       setSettings((current) =>
         JSON.stringify(current) === JSON.stringify(dataRef.current.settings)
           ? snapshot.settings
@@ -109,6 +133,8 @@ export function useUiUpdates({
       window.dispatchEvent(new CustomEvent<CommandResult>('shroudforge-command-result', { detail: result }))
       notifyCommandResult(result)
     }
+    // The host must not publish the first snapshot before these handlers exist.
+    post('ui-ready')
     post('refresh')
     const drag = (event: MouseEvent) => {
       const target = event.target as HTMLElement
