@@ -62,6 +62,26 @@ pub fn download_catalog_version(
     update_mod_id: Option<&str>,
     queue_item_id: &str,
 ) -> Result<(String, PathBuf), String> {
+    download_catalog_version_into(
+        root,
+        provider,
+        client,
+        resolved,
+        update_mod_id,
+        queue_item_id,
+        None,
+    )
+}
+
+pub(crate) fn download_catalog_version_into(
+    root: &Path,
+    provider: &CatalogProviderConfig,
+    client: &reqwest::blocking::Client,
+    resolved: &ResolvedContent,
+    update_mod_id: Option<&str>,
+    queue_item_id: &str,
+    destination_parent: Option<&Path>,
+) -> Result<(String, PathBuf), String> {
     shroudforge_updater::check_update_cancelled(root)?;
     shroudforge_updater::set_active_queue_item_state(
         root,
@@ -90,6 +110,13 @@ pub fn download_catalog_version(
     if version.id != resolved.version_id || version.project_id != resolved.project_id {
         return Err("Version metadata does not belong to the resolved project".into());
     }
+    crate::set_update_item_state::record_catalog_version(
+        root,
+        queue_item_id,
+        &version.project_id,
+        &version.id,
+        &version._version_number,
+    )?;
     let file = version
         .files
         .iter()
@@ -123,6 +150,7 @@ pub fn download_catalog_version(
     let mut hasher = ModHashVerifier::new(&file.hashes)?;
     crate::download_response_body::download_response_body(
         root,
+        Some(queue_item_id),
         download_client.get(&file.url),
         MAX_MOD_BYTES,
         Duration::from_secs(30),
@@ -149,7 +177,7 @@ pub fn download_catalog_version(
     shroudforge_updater::set_active_queue_item_state(
         root,
         queue_item_id,
-        "installing",
+        "extracting",
         Some("Download verified. Preparing mod installation"),
     )?;
 
@@ -178,7 +206,33 @@ pub fn download_catalog_version(
         .map_err(|error| format!("Invalid mod.json: {error}"))?;
     shroudforge_package::validate_manifest(&manifest)
         .map_err(|error| format!("Invalid mod manifest: {error}"))?;
-    if update_mod_id.is_none() && find_mod_package(root, &manifest.id).is_some() {
+    let project_slug =
+        crate::install_catalog_mod::catalog_project_slug(client, provider, &resolved.project_id)?;
+    if manifest.id != project_slug {
+        return Err(format!(
+            "mod.json ID '{}' differs from ShroudEdit project slug '{}'",
+            manifest.id, project_slug
+        ));
+    }
+    if manifest.version.to_string() != version._version_number {
+        return Err(format!(
+            "mod.json version '{}' differs from published version '{}'",
+            manifest.version, version._version_number
+        ));
+    }
+    if let Some(game_version) = crate::mod_installation::catalog::current_game_version(root)
+        && !manifest.game_versions.is_empty()
+        && !manifest.game_versions.contains(&game_version)
+    {
+        return Err(format!(
+            "Mod '{}' does not support installed game version {game_version}",
+            manifest.id
+        ));
+    }
+    if update_mod_id.is_none()
+        && destination_parent.is_none()
+        && find_mod_package(root, &manifest.id).is_some()
+    {
         return Err(format!("Mod '{}' is already installed", manifest.name));
     }
     if let Some(expected_id) = update_mod_id
@@ -235,7 +289,7 @@ pub fn download_catalog_version(
     // belong to extraction and are removed by its guard.
     drop(extraction_cleanup);
     shroudforge_updater::check_update_cancelled(root)?;
-    let destination = mods.join(&manifest.id);
+    let destination = destination_parent.unwrap_or(&mods).join(&manifest.id);
     if let Some(expected_id) = update_mod_id {
         if manifest.id != expected_id {
             return Err("updated mod identity changed".into());
@@ -279,7 +333,7 @@ fn valid_native_ini_entrypoint(package: &Path) -> Result<bool, String> {
 }
 
 /// Archive layout belongs to installation. The running mod loader sees folders only.
-fn select_extracted_package(
+pub(crate) fn select_extracted_package(
     root: &Path,
     extraction: &Path,
     expected_id: Option<&str>,

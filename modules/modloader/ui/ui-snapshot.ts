@@ -6,10 +6,13 @@ import type {
   BackupManagement,
 } from '../../updater/ui/update-types'
 import type { Settings } from '../../loader-config/ui/loader-settings'
+import type { SentrySettings } from '../../loader-config/ui/loader-settings'
 import { DEFAULT_UI_TARGET_SETTINGS } from '../../loader-config/ui/module-visibility'
 import type { ModInfo } from './mod-types'
 import type { DiagnosticStatus } from '../../runtime-diagnostics/ui/diagnostic-status'
 import type { Notice } from '../../notifications/ui/notification-types'
+import type { SchematicInfo } from '../../schematics/ui/schematic-types'
+export type { SchematicInfo } from '../../schematics/ui/schematic-types'
 
 export type RuntimeProblemCode =
   | 'profile-unavailable'
@@ -23,6 +26,8 @@ export type Snapshot = {
   uiVanilla?: boolean
   installationTarget?: 'client' | 'server'
   diagnostics?: DiagnosticStatus
+  sentryLocal: SentrySettings
+  sentryRemote: SentrySettings
   dllCandidates: DllCandidate[]
   dllChainEntries: DllLoadEntry[]
   windows?: Record<
@@ -72,6 +77,14 @@ export type Snapshot = {
   gameVersion: string
   version: string
   mods: ModInfo[]
+  modpacks: Array<{
+    id: string
+    name: string
+    version: string
+    mods: Array<{ id: string; source: string; optional: boolean; selected: boolean; installed: boolean }>
+  }>
+  schematics: SchematicInfo[]
+  schematicsEnabled: boolean
   hotkeyConflicts: Array<{
     firstId: string
     secondId: string
@@ -193,6 +206,7 @@ export type PageId =
   | 'compatibility'
   | 'settings'
   | 'server-management'
+  | 'themes' // Legacy start page, opens the Themes tab in Settings.
   | 'wiki'
 
 export type LinkDefinition = {
@@ -221,8 +235,11 @@ export const empty: Snapshot = {
   remoteServerState: 'connecting',
   mode: 'DESKTOP',
   gameVersion: '',
-  version: '1.0.0',
+  version: '',
   mods: [],
+  modpacks: [],
+  schematics: [],
+  schematicsEnabled: true,
   hotkeyConflicts: [],
   activity: [],
   notices: [],
@@ -230,7 +247,7 @@ export const empty: Snapshot = {
   readNoticeIdsServer: [],
   locale: 'en-GB',
   release: {
-    currentVersion: '1.0.0',
+    currentVersion: '',
     updaterAvailable: false,
     updateAvailable: false,
     state: 'idle',
@@ -245,6 +262,26 @@ export const empty: Snapshot = {
     transaction: { pending: false },
     rollback: { systemUpdates: 0, modPackages: 0 },
     restore: { status: 'idle' },
+  },
+  sentryLocal: {
+    enabled: false,
+    consentVersion: 0,
+    categories: {
+      applicationErrors: true,
+      modStartupErrors: true,
+      updateFailures: true,
+      selectedWarnings: true,
+    },
+  },
+  sentryRemote: {
+    enabled: false,
+    consentVersion: 0,
+    categories: {
+      applicationErrors: true,
+      modStartupErrors: true,
+      updateFailures: true,
+      selectedWarnings: true,
+    },
   },
   settings: {
     targetUi: DEFAULT_UI_TARGET_SETTINGS,

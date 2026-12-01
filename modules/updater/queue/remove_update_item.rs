@@ -4,7 +4,11 @@ use crate::update_queue_storage::update_update_queue;
 #[cfg(windows)]
 pub fn remove_update_queue_item(root: &std::path::Path, id: &str) -> Result<(), String> {
     update_update_queue(root, |queue| {
-        if queue["run"]["state"] == "running" {
+        if queue["run"]["state"] == "running"
+            && queue["run"]["itemIds"]
+                .as_array()
+                .is_some_and(|items| items.iter().any(|item| item == id))
+        {
             return Err("update queue items cannot be removed while the queue is running".into());
         }
         let items = queue["items"]

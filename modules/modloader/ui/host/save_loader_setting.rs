@@ -133,6 +133,7 @@ pub(crate) fn save_setting_to(
     }
     let module = module.ok_or("missing module setting target")?;
     let module_setting_valid = match module {
+        "sentry" => key == "settings",
         "modDetection" => matches!(key, "enabled" | "tolerateUnknownManifestFields"),
         "dllManager" => matches!(key, "enabled" | "profiles" | "excludedDllNames"),
         "debugConsole" => {
@@ -165,6 +166,8 @@ pub(crate) fn save_setting_to(
                 | "refreshIntervalMinutes"
         ),
         "worldEditor" => matches!(key, "enabled" | "toggleKey" | "refreshMilliseconds"),
+        "schematics" => matches!(key, "enabled" | "conversionMode"),
+        "themes" => matches!(key, "clientTheme" | "serverTheme" | "christmas"),
         "network" => matches!(key, "enabled" | "serverSteamId" | "allowedClientSteamIds"),
         "gameProfileDiscovery" => key == "enabled",
         "runtimeDiagnostics" => matches!(
@@ -185,6 +188,28 @@ pub(crate) fn save_setting_to(
     };
     if !module_setting_valid {
         return Err("unsupported module setting".into());
+    }
+    if module == "sentry" && key == "settings" {
+        return shroudforge_loader_config::config::save_sentry_settings(root, setting, remote_config);
+    }
+    if module == "schematics"
+        && key == "conversionMode"
+        && !matches!(setting.as_str(), Some("manual" | "automatic"))
+    {
+        return Err("schematic conversion mode must be manual or automatic".into());
+    }
+    if matches!((module, key), ("themes", "clientTheme"))
+        && !matches!(setting.as_str(), Some("standard" | "flameborn"))
+    {
+        return Err("client theme must be standard or flameborn".into());
+    }
+    if matches!((module, key), ("themes", "serverTheme"))
+        && !matches!(setting.as_str(), Some("standard" | "frostwing"))
+    {
+        return Err("server theme must be standard or frostwing".into());
+    }
+    if matches!((module, key), ("themes", "christmas")) && !setting.is_boolean() {
+        return Err("christmas theme setting must be boolean".into());
     }
     if module == "updates"
         && key == "enabled"
@@ -365,5 +390,37 @@ mod tests {
             .is_err()
         );
         assert_eq!(std::fs::read(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn schematics_conversion_mode_accepts_manual_or_automatic_only() {
+        let root = tempfile::tempdir().unwrap();
+        for mode in ["manual", "automatic"] {
+            save_setting(
+                root.path(),
+                "module",
+                Some("schematics"),
+                "conversionMode",
+                &json!(mode),
+            )
+            .unwrap();
+            let saved = shroudforge_loader_config::config::read_loader(root.path()).unwrap();
+            assert_eq!(saved["modules"]["schematics"]["conversionMode"], mode);
+        }
+        let path = shroudforge_loader_config::paths::loader_config(root.path());
+        let before = std::fs::read(&path).unwrap();
+        for invalid in [json!("always"), json!(true), serde_json::Value::Null] {
+            assert!(
+                save_setting(
+                    root.path(),
+                    "module",
+                    Some("schematics"),
+                    "conversionMode",
+                    &invalid,
+                )
+                .is_err()
+            );
+            assert_eq!(std::fs::read(&path).unwrap(), before);
+        }
     }
 }

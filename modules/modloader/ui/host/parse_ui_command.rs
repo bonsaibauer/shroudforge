@@ -22,9 +22,29 @@ pub(crate) struct UiCommand {
     #[serde(default)]
     pub(crate) query: Option<String>,
     #[serde(default)]
+    pub(crate) loader: Option<Vec<String>>,
+    #[serde(default)]
+    pub(crate) category: Option<Vec<String>>,
+    #[serde(default)]
+    pub(crate) game_version: Option<Vec<String>>,
+    #[serde(default)]
+    pub(crate) environment: Option<Vec<String>>,
+    #[serde(default)]
+    pub(crate) project_type: Option<String>,
+    #[serde(default)]
+    pub(crate) content_type: Option<String>,
+    #[serde(default)]
+    pub(crate) sort: Option<String>,
+    #[serde(default)]
+    pub(crate) page: Option<usize>,
+    #[serde(default)]
+    pub(crate) limit: Option<usize>,
+    #[serde(default)]
     pub(crate) locale: Option<String>,
     #[serde(default)]
     pub(crate) action: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) report_result: Option<bool>,
     #[serde(default)]
     pub(crate) job_id: Option<String>,
     #[serde(default)]
@@ -35,6 +55,8 @@ pub(crate) struct UiCommand {
     pub(crate) ids: Option<Vec<String>>,
     #[serde(default)]
     pub(crate) selected: Option<bool>,
+    #[serde(default)]
+    pub(crate) start: Option<bool>,
     #[serde(default)]
     pub(crate) remove_mods: Option<bool>,
     #[serde(default)]
@@ -49,6 +71,10 @@ pub(crate) struct UiCommand {
     pub(crate) target: Option<String>,
     #[serde(default)]
     pub(crate) project_id: Option<String>,
+    #[serde(default)]
+    pub(crate) version_id: Option<String>,
+    #[serde(default)]
+    pub(crate) optional_mods: Option<Vec<String>>,
     #[serde(default)]
     pub(crate) title: Option<String>,
     #[serde(default)]
@@ -100,13 +126,14 @@ pub(crate) enum Command {
     SaveModSettings(String, serde_json::Value, String, String),
     AssessHotkey(HotkeyAssessmentTarget, String),
     SaveSettings(UiSettings, String),
-    SaveSetting(String, Option<String>, String, serde_json::Value, String),
+    SaveSetting(String, Option<String>, String, serde_json::Value, Option<String>, String),
     RemoteAdminLogin(String, String),
     BrowsePath(String, String),
     OpenPath(String, String),
     SetWindowVisibility(String, bool, String),
     SaveLanguage(String, String),
     RunModAction(String, String, String),
+    ManageSchematic(String, String, serde_json::Value, String),
     UpdaterRequest(String, String, String, serde_json::Value),
     SetNewsRead(Vec<String>, bool, bool, String),
     Diagnostics(String, Option<String>, String),
@@ -145,10 +172,7 @@ pub(crate) fn parse_ui_command(value: UiCommand, desktop: bool, server: bool) ->
         ),
         "fetch-server-rights" => Command::FetchServerRights(value.request_id.unwrap_or_default()),
         "save-server-rights" => match value.values {
-            Some(values) => Command::SaveServerRights(
-                values,
-                value.request_id.unwrap_or_default(),
-            ),
+            Some(values) => Command::SaveServerRights(values, value.request_id.unwrap_or_default()),
             None => return None,
         },
         "refresh-mod" => match value.mod_id {
@@ -214,13 +238,19 @@ pub(crate) fn parse_ui_command(value: UiCommand, desktop: bool, server: bool) ->
             None => return None,
         },
         "save-setting" => match (value.scope, value.key) {
-            (Some(scope), Some(key)) => Command::SaveSetting(
-                scope,
-                value.module,
-                key,
-                value.value,
-                value.request_id.unwrap_or_default(),
-            ),
+            (Some(scope), Some(key)) => {
+                if value.target.as_deref().is_some_and(|target| !matches!(target, "local" | "server")) {
+                    return None;
+                }
+                Command::SaveSetting(
+                    scope,
+                    value.module,
+                    key,
+                    value.value,
+                    value.target,
+                    value.request_id.unwrap_or_default(),
+                )
+            }
             _ => return None,
         },
         "remote-admin-login" => match value.password {
@@ -246,6 +276,23 @@ pub(crate) fn parse_ui_command(value: UiCommand, desktop: bool, server: bool) ->
         "run-mod-action" => match (value.mod_id, value.action) {
             (Some(id), Some(action)) => {
                 Command::RunModAction(id, action, value.request_id.unwrap_or_default())
+            }
+            _ => return None,
+        },
+        "manage-schematic" => match (value.action, value.id) {
+            (Some(action), Some(id))
+                if matches!(
+                    action.as_str(),
+                    "import" | "rename" | "duplicate" | "delete" | "set-cover" | "undo-cover"
+                ) && shroudforge_schematics::schematic_library::valid_name(&id)
+                    && value.value.to_string().len() <= 96 * 1024 * 1024 =>
+            {
+                Command::ManageSchematic(
+                    action,
+                    id,
+                    value.value,
+                    value.request_id.unwrap_or_default(),
+                )
             }
             _ => return None,
         },
@@ -277,10 +324,21 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
             "check-system-update",
             "Updates".into(),
         ),
+        "check-all-updates" => ("check-all-updates", "check-all-updates", "Updates".into()),
         "check-mod-updates" => (
             "check-mod-updates",
             "check-mod-updates",
             "ShroudEdit mods".into(),
+        ),
+        "check-schematic-updates" => (
+            "check-schematic-updates",
+            "check-schematic-updates",
+            "ShroudEdit schematics".into(),
+        ),
+        "check-modpack-updates" => (
+            "check-modpack-updates",
+            "check-modpack-updates",
+            "ShroudEdit modpacks".into(),
         ),
         "stage-update" => (
             "stage-system-update",
@@ -326,9 +384,30 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
             "Backup Management".into(),
         ),
         "search-catalog" => ("search-catalog", "search-catalog", value.query.clone()?),
+        "clear-catalog-cache" => (
+            "clear-catalog-cache",
+            "clear-catalog-cache",
+            "ShroudEdit catalog cache".into(),
+        ),
+        "load-catalog-project" => (
+            "load-catalog-project",
+            "load-catalog-project",
+            value.project_id.clone()?,
+        ),
+        "preview-modpack" => (
+            "preview-modpack",
+            "preview-modpack",
+            value.project_id.clone()?,
+        ),
         "install-mod" => ("install-mod", "install-mod", value.project_id.clone()?),
         "update-mod" => ("update-mod", "update-mod", value.mod_id.clone()?),
+        "update-schematic" | "update-modpack" => (
+            value.command.as_str(),
+            value.command.as_str(),
+            value.project_id.clone()?,
+        ),
         "remove-mod" => ("remove-mod", "recycle-mod", value.mod_id.clone()?),
+        "remove-modpack" => ("remove-modpack", "recycle-modpack", value.mod_id.clone()?),
         "updater-request" => {
             let action = value.action.as_deref()?;
             if !matches!(
@@ -337,8 +416,12 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
                     | "recycle-bin-restore"
                     | "recycle-bin-delete"
                     | "recycle-bin-empty"
-            ) || (matches!(action, "recycle-bin-restore" | "recycle-bin-delete")
-                && value.id.is_none())
+                    | "convert-schematic"
+                    | "convert-automatic-schematics"
+            ) || (matches!(
+                action,
+                "recycle-bin-restore" | "recycle-bin-delete" | "convert-schematic"
+            ) && value.id.is_none())
             {
                 return None;
             }
@@ -349,11 +432,18 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
     let mut request = serde_json::to_value(value).ok()?;
     request["command"] = command.into();
     match value.command.as_str() {
-        "check-updates" | "check-mod-updates" => request["manual"] = true.into(),
+        "check-updates"
+        | "check-all-updates"
+        | "check-mod-updates"
+        | "check-schematic-updates"
+        | "check-modpack-updates" => request["manual"] = true.into(),
         "stage-update" => request["waitForGame"] = value.wait_for_game.unwrap_or(!desktop).into(),
         "start-update-queue" => {
-            request["waitForGame"] = value.wait_for_game.unwrap_or(!desktop).into();
-            request["showWindow"] = (!server).into();
+            request["waitForGame"] = false.into();
+            request["showWindow"] = false.into();
+            if desktop {
+                request["restartDesktopTarget"] = if server { "server" } else { "client" }.into();
+            }
         }
         "remove-update-queue-item" => request["id"] = value.key.clone()?.into(),
         "capture-gamefile-originals" => {

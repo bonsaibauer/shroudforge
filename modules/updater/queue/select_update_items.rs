@@ -25,8 +25,14 @@ pub fn select_update_queue_items(
 ) -> Result<(), String> {
     let requested_ids = ids.iter().map(String::as_str).collect::<HashSet<_>>();
     update_update_queue(root, |queue| {
-        if queue["run"]["state"] == "running" {
-            return Err("update selection cannot change while the queue is running".into());
+        if queue["run"]["state"] == "running"
+            && queue["run"]["itemIds"].as_array().is_some_and(|items| {
+                items
+                    .iter()
+                    .any(|id| id.as_str().is_some_and(|id| requested_ids.contains(id)))
+            })
+        {
+            return Err("an active update cannot change selection".into());
         }
         let items = queue["items"]
             .as_array_mut()

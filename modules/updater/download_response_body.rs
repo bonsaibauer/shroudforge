@@ -4,6 +4,7 @@ const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(200);
 
 pub(crate) fn download_response_body(
     root: &Path,
+    queue_item_id: Option<&str>,
     request: reqwest::RequestBuilder,
     maximum_bytes: u64,
     idle_timeout: Duration,
@@ -17,6 +18,8 @@ pub(crate) fn download_response_body(
         .build()
         .map_err(|error| format!("could not start the download runtime: {error}"))?;
 
+    let mut progress =
+        crate::set_update_item_state::QueueDownloadProgress::new(root, queue_item_id);
     runtime.block_on(async {
         let mut cancellation_checks = tokio::time::interval(CANCELLATION_POLL_INTERVAL);
         cancellation_checks.tick().await;
@@ -43,6 +46,7 @@ pub(crate) fn download_response_body(
                         return Err(oversized_error.into());
                     }
                     on_response(content_length)?;
+                    progress.publish(0, content_length, false)?;
                     last_progress = std::time::Instant::now();
                     break (response, content_length);
                 }
@@ -70,6 +74,7 @@ pub(crate) fn download_response_body(
                                 return Err(oversized_error.into());
                             }
                             on_chunk(&chunk, content_length)?;
+                            progress.publish(received, content_length, false)?;
                             last_progress = std::time::Instant::now();
                         }
                         Ok(None) => break,
@@ -92,6 +97,7 @@ pub(crate) fn download_response_body(
         }
 
         crate::check_update_cancelled(root)?;
+        progress.publish(received, content_length, true)?;
         Ok((received, content_length))
     })
 }
@@ -168,6 +174,7 @@ mod tests {
 
         let result = download_response_body(
             root.path(),
+            None,
             request(&url),
             1024,
             Duration::from_secs(2),
@@ -196,6 +203,7 @@ mod tests {
 
         let result = download_response_body(
             root.path(),
+            None,
             request(&url),
             1024,
             Duration::from_secs(2),
@@ -219,6 +227,7 @@ mod tests {
 
         let result = download_response_body(
             root.path(),
+            None,
             request(&url),
             1024,
             Duration::from_millis(300),

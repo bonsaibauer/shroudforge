@@ -291,7 +291,11 @@ export function NoticeCard({
               </button>
             ))}
             {onRead && (
-              <button onClick={onRead}>
+              <button
+                className={unread ? 'notice-mark-read' : undefined}
+                onClick={onRead}
+              >
+                {unread && <Icon name="check" />}
                 {cardT(unread ? 'news.markRead' : 'news.markUnread')}
               </button>
             )}

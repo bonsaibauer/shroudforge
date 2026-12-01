@@ -7,6 +7,51 @@ using namespace BootstrapImplementation;
 namespace BootstrapImplementation {
 auto session_started = std::chrono::steady_clock::now();
 std::atomic_bool runtime_ready{false};
+std::string current_startup_phase{"bootstrap"};
+std::mutex startup_phase_mutex;
+
+std::string startup_phase_snapshot() {
+    std::scoped_lock lock(startup_phase_mutex);
+    return current_startup_phase;
+}
+
+void append_sentry_pending_event(
+        const std::filesystem::path& root,
+        const char* category,
+        const char* code) {
+    try {
+        const auto config = ShroudforgeConfig::Read(root);
+        const auto modules = config.value("modules", nlohmann::json::object());
+        const auto sentry = modules.value("sentry", nlohmann::json::object());
+        const auto categories = sentry.value("categories", nlohmann::json::object());
+        if (!sentry.value("enabled", false) || sentry.value("consentVersion", 0) != 1 ||
+            !categories.value(category, false)) return;
+
+        const auto directory = ShroudforgeConfig::Directory(root, "logs", "shroudforge/logs");
+        std::filesystem::create_directories(directory);
+        const auto path = directory / L"sentry-pending.jsonl";
+        size_t count = 0;
+        {
+            std::ifstream input(path, std::ios::binary);
+            std::string line;
+            while (count < 32 && std::getline(input, line)) ++count;
+        }
+        if (count >= 32) return;
+        const auto role = is_dedicated_server_process() ? "server" : "client";
+        const auto event = nlohmann::json{
+            {"schemaVersion", 1},
+            {"role", role},
+            {"category", category},
+            {"phase", startup_phase_snapshot()},
+            {"component", "windows-bootstrap"},
+            {"code", code},
+        };
+        std::ofstream output(path, std::ios::binary | std::ios::app);
+        if (output) output << event.dump() << '\n';
+    } catch (...) {
+        // A diagnostic queue must never prevent or interrupt game startup.
+    }
+}
 
 std::string single_line(std::string_view value) {
     std::string result;
@@ -88,7 +133,15 @@ void begin_log_session(const std::filesystem::path& root) {
 }
 
 void log(char level, const std::string& message) {
-    if (!ShroudforgeConfig::Allows(module_directory(),level)) return;
+    const auto root = module_directory();
+    if (root.empty()) return;
+    if (level == 'E') {
+        append_sentry_pending_event(root, "applicationErrors", "bootstrap_error");
+    } else if (level == 'W' &&
+        message.starts_with("KFC Runtime initialization failed:")) {
+        append_sentry_pending_event(root, "selectedWarnings", "native_runtime_unavailable");
+    }
+    if (!ShroudforgeConfig::Allows(root, level)) return;
     const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - session_started).count();
     char prefix[96]{};
@@ -97,8 +150,6 @@ void log(char level, const std::string& message) {
         elapsed % 1000);
     const auto line = std::string(prefix) + single_line(message) + '\n';
     OutputDebugStringA(line.c_str());
-    const auto root = module_directory();
-    if (root.empty()) return;
     LogGuard guard;
     if (!guard.held) return;
     const auto role = is_dedicated_server_process() ? L"server" : L"client";
@@ -175,6 +226,10 @@ void log_shroudforge_banner(bool dedicated_server) {
 
 void startup_stage(const std::filesystem::path& root, const char* stage) {
     (void)root;
+    {
+        std::scoped_lock lock(startup_phase_mutex);
+        current_startup_phase = stage ? stage : "bootstrap";
+    }
     if (std::string_view(stage) == "runtime-ready") {
         runtime_ready.store(true, std::memory_order_release);
     }

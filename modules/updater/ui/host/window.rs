@@ -98,24 +98,8 @@ pub fn run(root: Option<PathBuf>) -> Result<(), String> {
                 Err(poisoned) => poisoned.into_inner().clone(),
             };
             if let Some(root) = selected_root {
-                if let Err(error) = cancel_running_queue_before_close(&root) {
-                    let message = format!(
-                        "The update queue could not be cancelled safely. The updater window stayed open: {error}"
-                    );
-                    let _ = shroudforge_logging::append(
-                        &root,
-                        'E',
-                        "updater",
-                        &message,
-                    );
-                    send_event(
-                        &webview,
-                        "__shroudforgeUpdaterResult",
-                        &serde_json::json!({"error": message}),
-                    );
-                    *control_flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(100));
-                    return;
-                }
+                // Queue ownership belongs to the independent worker. Closing its view
+                // must not turn an installation into a cancellation.
                 let _ = shroudforge_loader_config::config::publish_window_visibility(
                     &root, "updates", false,
                 );
@@ -199,46 +183,6 @@ pub fn run(root: Option<PathBuf>) -> Result<(), String> {
             }
         }
     });
-}
-
-fn cancel_running_queue_before_close(root: &Path) -> Result<bool, String> {
-    let queue = crate::try_read_update_queue_value(root);
-    if queue
-        .as_ref()
-        .is_ok_and(|queue| queue["run"]["state"] != "running")
-    {
-        return Ok(false);
-    }
-    if queue
-        .as_ref()
-        .is_ok_and(|queue| queue["run"]["installing"] == true && queue["run"]["cancelable"] != true)
-    {
-        return Ok(false);
-    }
-    let run_token = queue
-        .as_ref()
-        .ok()
-        .and_then(|queue| crate::update_queue_storage::update_queue_run_token(&queue["run"]));
-    // Signal through the cancellation file before touching the queue lock.
-    // The independent worker polls this file in downloads, extraction, copies,
-    // installation and rollback. The window must stay responsive if a worker
-    // is currently waiting on the shared installation lock.
-    crate::scheduled::clear_system_update(root, run_token.as_deref())?;
-    let (level, message) = match queue {
-        Ok(_) => (
-            'I',
-            "Updater window close requested. Active update queue cancellation was signalled"
-                .to_owned(),
-        ),
-        Err(error) => (
-            'W',
-            format!(
-                "Updater window close requested. The update queue could not be read ({error}), but cancellation was signalled"
-            ),
-        ),
-    };
-    let _ = shroudforge_logging::append(root, level, "updater", &message);
-    Ok(true)
 }
 
 struct UpdaterWindowMutex(windows_sys::Win32::Foundation::HANDLE);
@@ -393,7 +337,14 @@ fn handle_command(
             });
             Ok(())
         }
-        "check-mod-updates" => {
+        "check-all-updates"
+        | "check-mod-updates"
+        | "check-schematic-updates"
+        | "check-modpack-updates" => {
+            let check_command = command["command"]
+                .as_str()
+                .unwrap_or("check-mod-updates")
+                .to_owned();
             let running = mod_check_running.clone();
             let results = results.clone();
             let root = root_path.clone();
@@ -410,7 +361,7 @@ fn handle_command(
             std::thread::spawn(move || {
                 let result = crate::run_request(
                     &root,
-                    &serde_json::json!({"command":"check-mod-updates","manual":true}),
+                    &serde_json::json!({"command":check_command,"manual":true}),
                 );
                 if let Ok(mut value) = running.lock() {
                     *value = false;
@@ -445,7 +396,16 @@ fn handle_command(
             .map(|_| ()),
         _ => {
             let request = updater_request(&root_path, command);
-            crate::run_request(&root_path, &request).map(|_| ())
+            let results = results.clone();
+            std::thread::spawn(move || {
+                let result = crate::run_request(&root_path, &request);
+                let message = match result {
+                    Ok(value) => value,
+                    Err(error) => serde_json::json!({"error":error}),
+                };
+                let _ = results.send(message);
+            });
+            Ok(())
         }
     };
     match result {
@@ -464,7 +424,7 @@ fn updater_request(root: &Path, command: &serde_json::Value) -> serde_json::Valu
         "remove-update-queue-item" => {
             request["id"] = command["key"].clone();
         }
-        "search-catalog" | "install-mod" | "update-mod" => {
+        "search-catalog" | "install-mod" | "update-mod" | "update-schematic" | "update-modpack" => {
             let config = shroudforge_loader_config::config::read_loader(root).unwrap_or_default();
             request["provider"] =
                 config
@@ -486,8 +446,11 @@ fn open_url(url: &str) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
 
-    if !url.starts_with("https://") && url != "mailto:support@shroudedit.com" {
-        return Err("Only HTTPS links and the ShroudEdit support address can be opened.".into());
+    if !shroudforge_ui_resources::is_allowed_external_url(url) {
+        return Err(
+            "Only HTTPS links, Enshrouded server links, and the ShroudEdit support address can be opened."
+                .into(),
+        );
     }
     let operation = std::ffi::OsStr::new("open")
         .encode_wide()
@@ -595,6 +558,10 @@ fn read_snapshot(
         ),
         "modUpdates": config.pointer("/modules/updates/mods/latestUpdates").cloned().unwrap_or_else(|| serde_json::json!([])),
         "modCheckResult": config.pointer("/modules/updates/mods/lastCheckResult").cloned(),
+        "schematicUpdates": config.pointer("/modules/updates/schematics/latestUpdates").cloned().unwrap_or_else(|| serde_json::json!([])),
+        "schematicCheckResult": config.pointer("/modules/updates/schematics/lastCheckResult").cloned(),
+        "modpackUpdates": config.pointer("/modules/updates/modpacks/latestUpdates").cloned().unwrap_or_else(|| serde_json::json!([])),
+        "modpackCheckResult": config.pointer("/modules/updates/modpacks/lastCheckResult").cloned(),
         "modCheckRunning": mod_check_running.lock().is_ok_and(|value| *value),
         "updatesEnabled": config.pointer("/modules/updates/enabled").and_then(serde_json::Value::as_bool).unwrap_or(false),
         "locale": config.pointer("/general/locale").and_then(serde_json::Value::as_str).unwrap_or("de")
@@ -645,94 +612,4 @@ fn same_path(left: &Path, right: &Path) -> bool {
     left.to_string_lossy()
         .replace('/', "\\")
         .eq_ignore_ascii_case(&right.to_string_lossy().replace('/', "\\"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn temporary_root(label: &str) -> PathBuf {
-        let stamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos();
-        std::env::temp_dir().join(format!(
-            "shroudforge-updater-close-{label}-{}-{stamp}",
-            std::process::id()
-        ))
-    }
-
-    #[test]
-    fn closing_during_irreversible_install_does_not_signal_cancellation() {
-        let root = temporary_root("installing");
-        let updates = shroudforge_loader_config::paths::updates_dir(&root);
-        std::fs::create_dir_all(&updates).unwrap();
-        shroudforge_loader_config::config::write_json(
-            &updates.join("update-queue.json"),
-            &serde_json::json!({
-                "schemaVersion": 1,
-                "items": [{"id":"system:test","kind":"system","state":"installing"}],
-                "run": {
-                    "state":"running",
-                    "installing":true,
-                    "cancelable":false,
-                    "cancelRequested":false,
-                    "itemIds":["system:test"]
-                }
-            }),
-        )
-        .unwrap();
-
-        assert!(!cancel_running_queue_before_close(&root).unwrap());
-        crate::check_update_cancelled::check_update_cancelled(&root).unwrap();
-        assert!(!updates.join("cancel-system-update").exists());
-
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn closing_without_a_running_queue_does_not_create_a_cancellation() {
-        let root = temporary_root("idle");
-
-        assert!(!cancel_running_queue_before_close(&root).unwrap());
-        assert!(
-            !shroudforge_loader_config::paths::updates_dir(&root)
-                .join("cancel-system-update")
-                .exists()
-        );
-    }
-
-    #[test]
-    fn closing_with_a_corrupt_queue_still_signals_cancellation() {
-        let root = temporary_root("corrupt");
-        let updates = shroudforge_loader_config::paths::updates_dir(&root);
-        std::fs::create_dir_all(&updates).unwrap();
-        std::fs::write(updates.join("update-queue.json"), b"{").unwrap();
-
-        assert!(cancel_running_queue_before_close(&root).unwrap());
-        assert!(updates.join("cancel-system-update").is_file());
-
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
-    fn closing_when_cancellation_cannot_be_written_keeps_the_window_open() {
-        let root = temporary_root("unwritable-cancel");
-        let updates = shroudforge_loader_config::paths::updates_dir(&root);
-        std::fs::create_dir_all(&updates).unwrap();
-        shroudforge_loader_config::config::write_json(
-            &updates.join("update-queue.json"),
-            &serde_json::json!({
-                "schemaVersion": 1,
-                "items": [],
-                "run": {"state":"running", "runId":"active"}
-            }),
-        )
-        .unwrap();
-        std::fs::create_dir(updates.join("cancel-system-update")).unwrap();
-
-        assert!(cancel_running_queue_before_close(&root).is_err());
-
-        std::fs::remove_dir_all(root).unwrap();
-    }
 }

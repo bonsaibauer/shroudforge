@@ -52,7 +52,14 @@ pub(crate) fn headless_check_system_updates(
                 .and_then(|value| value["build"].as_str()?.parse().ok())
         })
         .unwrap_or(0);
-    let result = crate::fetch_system_release::fetch_latest(&provider, current_version)?;
+    let cached_release = config.pointer("/modules/updates/system/latestRelease");
+    let result = crate::fetch_system_release::fetch_latest_with_cached_checksum(
+        &provider,
+        current_version,
+        cached_release.and_then(|release| release["version"].as_str()),
+        cached_release.and_then(|release| release["checksum"].as_str()),
+        cached_release.and_then(|release| release["downloadUrl"].as_str()),
+    )?;
     let Some(release) = result else {
         let checked_at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -167,53 +174,21 @@ pub fn startup_check(root: &std::path::Path) -> Result<bool, String> {
         Some(release) if release["updateAvailable"].as_bool() == Some(true) => release,
         _ => return Ok(false),
     };
-    let Some(version) = release["version"].as_str() else {
-        return Ok(false);
-    };
-    let mandatory = release["mandatory"].as_bool() == Some(true);
-    let previous_prompt = shroudforge_loader_config::config::read_loader(root)
-        .ok()
-        .and_then(|config| {
-            config
-                .pointer("/modules/updates/system/startupPromptedVersion")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_owned)
-        });
-    if !mandatory && previous_prompt.as_deref() == Some(version) {
+    if release["mandatory"].as_bool() != Some(true) {
+        // Routine results are already persisted and shown in the updater. Do not
+        // interrupt game startup with a second optional-update window.
         return Ok(false);
     }
-
-    match scheduled::open_update_window(root) {
-        Ok(()) => {
-            if !mandatory {
-                let version = version.to_owned();
-                if let Err(error) =
-                    shroudforge_loader_config::config::update_loader(root, |config| {
-                        config["modules"]["updates"]["system"]["startupPromptedVersion"] =
-                            serde_json::Value::String(version);
-                        Ok(())
-                    })
-                {
-                    let _ = shroudforge_logging::append(
-                        root,
-                        'W',
-                        "updater",
-                        &format!("Could not save the startup update prompt: {error}"),
-                    );
-                }
-            }
-            Ok(mandatory)
-        }
-        Err(error) => {
-            let _ = shroudforge_logging::append(
-                root,
-                'E',
-                "updater",
-                &format!("Startup update window could not be opened: {error}"),
-            );
-            if mandatory { Err(error) } else { Ok(false) }
-        }
-    }
+    scheduled::open_update_window(root).map_err(|error| {
+        let _ = shroudforge_logging::append(
+            root,
+            'E',
+            "updater",
+            &format!("Required startup update window could not be opened: {error}"),
+        );
+        error
+    })?;
+    Ok(true)
 }
 #[cfg(not(windows))]
 pub fn startup_check(_: &std::path::Path) -> Result<bool, String> {

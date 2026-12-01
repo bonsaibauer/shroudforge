@@ -83,20 +83,6 @@ export function UpdatePreferences({
           }
         />
         <SettingsRow
-          label={t('settings.modules.updates.autoQueue')}
-          control={
-            <SettingSwitch
-              label={t('settings.modules.updates.autoQueue')}
-              checked={automatic.queueUpdates !== false}
-              disabled={!enabled || automatic.enabled === false}
-              onChange={(value) => changeAutomatic('queueUpdates', value)}
-            />
-          }
-        />
-        <p className="hint settings-module-hint">
-          {t('settings.modules.updates.autoQueueHint')}
-        </p>
-        <SettingsRow
           label={t('settings.modules.updates.interval')}
           control={
             <SettingsNumber
@@ -119,6 +105,20 @@ export function UpdatePreferences({
             />
           }
         />
+        <SettingsRow
+          label={t('settings.modules.updates.autoQueue')}
+          control={
+            <SettingSwitch
+              label={t('settings.modules.updates.autoQueue')}
+              checked={automatic.queueUpdates !== false}
+              disabled={!enabled}
+              onChange={(value) => changeAutomatic('queueUpdates', value)}
+            />
+          }
+        />
+        <p className="hint settings-module-hint">
+          {t('settings.modules.updates.autoQueueHint')}
+        </p>
         <SettingsRow
           label={t('settings.modules.updates.recycleBinCleanup')}
           control={

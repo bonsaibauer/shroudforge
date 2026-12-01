@@ -1,7 +1,7 @@
 pub(crate) use crate::check_update_cancelled::check_update_cancelled;
 pub(crate) use crate::clear_staged_update::clear_system_update;
 pub(crate) use crate::system_stage::stage_system_update;
-pub(crate) use crate::write_update_status::{write_status, write_status_with_version};
+pub(crate) use crate::write_update_status::write_status;
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -9,7 +9,7 @@ use std::{
     process::Command,
 };
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, GetLastError},
+    Foundation::{CloseHandle, ERROR_INVALID_PARAMETER, ERROR_NO_MORE_FILES, GetLastError, HWND},
     System::{
         Diagnostics::ToolHelp::{
             CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
@@ -17,7 +17,10 @@ use windows_sys::Win32::{
         },
         Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
     },
-    UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, PostMessageW, WM_CLOSE},
+    UI::WindowsAndMessaging::{
+        EnumWindows, GW_OWNER, GetWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
+        WM_CLOSE,
+    },
 };
 
 pub(crate) fn prepare_release_file_locks(
@@ -129,15 +132,32 @@ fn prepare_release_file_locks_with_shutdown(
             return Ok(());
         }
         let pids = owned.iter().map(|(pid, _)| *pid).collect::<HashSet<_>>();
-        let close_requests = request_process_close(&pids)?;
+        let (close_requests, close_errors) = request_process_close(&pids)?;
+        let close_targets = close_requests
+            .iter()
+            .map(|(pid, window)| format!("PID {pid}, HWND 0x{window:X}"))
+            .collect::<Vec<_>>();
         let _ = shroudforge_logging::append(
             root,
-            'I',
+            if close_requests.is_empty() || !close_errors.is_empty() {
+                'W'
+            } else {
+                'I'
+            },
             "updater",
             &format!(
-                "Asked {} ShroudForge process(es) to close before replacing update files ({} window close request(s))",
+                "Requested graceful close before replacing update files for {} ShroudForge process(es). Selected windows: {}. Close request errors: {}",
                 owned.len(),
-                close_requests
+                if close_targets.is_empty() {
+                    "none, no visible main window was found".to_owned()
+                } else {
+                    close_targets.join(", ")
+                },
+                if close_errors.is_empty() {
+                    "none".to_owned()
+                } else {
+                    close_errors.join("; ")
+                }
             ),
         );
         let started = std::time::Instant::now();
@@ -564,24 +584,41 @@ fn hash_file(path: &Path) -> Result<[u8; 32], String> {
     Ok(hash.finalize().into())
 }
 
-fn request_process_close(pids: &HashSet<u32>) -> Result<usize, String> {
+fn request_process_close(pids: &HashSet<u32>) -> Result<(Vec<(u32, usize)>, Vec<String>), String> {
     struct CloseRequests<'a> {
         pids: &'a HashSet<u32>,
-        posted: usize,
+        windows: HashMap<u32, (HWND, bool)>,
     }
     unsafe extern "system" fn close_window(
         window: windows_sys::Win32::Foundation::HWND,
         context: isize,
     ) -> i32 {
         let requests = unsafe { &mut *(context as *mut CloseRequests<'_>) };
+        if unsafe { IsWindowVisible(window) } == 0 {
+            return 1;
+        }
         let mut pid = 0;
         unsafe { GetWindowThreadProcessId(window, &mut pid) };
-        if requests.pids.contains(&pid) && unsafe { PostMessageW(window, WM_CLOSE, 0, 0) } != 0 {
-            requests.posted += 1;
+        if requests.pids.contains(&pid) {
+            let is_main_window = unsafe { GetWindow(window, GW_OWNER) }.is_null();
+            match requests.windows.entry(pid) {
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    entry.insert((window, is_main_window));
+                }
+                std::collections::hash_map::Entry::Occupied(mut entry)
+                    if is_main_window && !entry.get().1 =>
+                {
+                    entry.insert((window, true));
+                }
+                _ => {}
+            }
         }
         1
     }
-    let mut requests = CloseRequests { pids, posted: 0 };
+    let mut requests = CloseRequests {
+        pids,
+        windows: HashMap::new(),
+    };
     if unsafe {
         EnumWindows(
             Some(close_window),
@@ -594,7 +631,19 @@ fn request_process_close(pids: &HashSet<u32>) -> Result<usize, String> {
             unsafe { GetLastError() }
         ));
     }
-    Ok(requests.posted)
+    let mut posted = Vec::with_capacity(requests.windows.len());
+    let mut failures = Vec::new();
+    for (pid, (window, _)) in requests.windows {
+        if unsafe { PostMessageW(window, WM_CLOSE, 0, 0) } == 0 {
+            failures.push(format!(
+                "Windows could not request the selected ShroudForge window for PID {pid} to close (error {})",
+                unsafe { GetLastError() }
+            ));
+            continue;
+        }
+        posted.push((pid, window as usize));
+    }
+    Ok((posted, failures))
 }
 
 pub(crate) fn process_is_running(pid: u32) -> Result<bool, String> {
@@ -622,128 +671,121 @@ pub(crate) fn process_is_running(pid: u32) -> Result<bool, String> {
     }
 }
 
-pub(crate) fn wait_for_game_processes(root: &Path) -> Result<(), String> {
-    use std::{mem::size_of, time::Duration};
+pub(crate) fn running_game_processes(root: &Path) -> Result<Vec<u32>, String> {
+    use std::mem::size_of;
     let root = root
         .canonicalize()
         .map_err(|e| format!("invalid install root for process scan: {e}"))?;
     let root_key = root.to_string_lossy().to_lowercase();
-    let mut last_waiting_pid = None;
-    loop {
-        check_update_cancelled(&root)?;
-        let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
-        if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+        return Err(format!(
+            "could not enumerate game processes (Windows error {})",
+            unsafe { GetLastError() }
+        ));
+    }
+    let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
+    entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+    let mut running = Vec::new();
+    let mut has_entry = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
+    if !has_entry {
+        let error = unsafe { GetLastError() };
+        if error != ERROR_NO_MORE_FILES {
+            unsafe { CloseHandle(snapshot) };
             return Err(format!(
-                "could not enumerate game processes (Windows error {})",
-                unsafe { GetLastError() }
+                "could not read the process list (Windows error {error})"
             ));
         }
-        let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
-        entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
-        let mut running: Option<(u32, String)> = None;
-        let mut has_entry = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
+    }
+    while has_entry {
+        let exe = String::from_utf16_lossy(
+            &entry.szExeFile[..entry
+                .szExeFile
+                .iter()
+                .position(|c| *c == 0)
+                .unwrap_or(entry.szExeFile.len())],
+        );
+        if exe.eq_ignore_ascii_case("enshrouded.exe")
+            || exe.eq_ignore_ascii_case("enshrouded_server.exe")
+        {
+            let process = unsafe {
+                OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION | 0x0010_0000,
+                    0,
+                    entry.th32ProcessID,
+                )
+            };
+            if process.is_null() {
+                let error = unsafe { GetLastError() };
+                if error != ERROR_INVALID_PARAMETER {
+                    unsafe { CloseHandle(snapshot) };
+                    return Err(format!(
+                        "cannot verify Enshrouded process {} (Windows error {error})",
+                        entry.th32ProcessID
+                    ));
+                }
+            } else {
+                let mut path = vec![0u16; 32768];
+                let mut length = path.len() as u32;
+                let queried = unsafe {
+                    QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut length)
+                } != 0;
+                unsafe { CloseHandle(process) };
+                if !queried {
+                    unsafe { CloseHandle(snapshot) };
+                    return Err(format!(
+                        "cannot read image path for Enshrouded process {}",
+                        entry.th32ProcessID
+                    ));
+                }
+                let image_path = String::from_utf16_lossy(&path[..length as usize]);
+                let image_root = PathBuf::from(&image_path)
+                    .parent()
+                    .and_then(|path| path.canonicalize().ok());
+                // Canonicalize both sides so Steam libraries reached through junctions
+                // still match. If the executable path cannot be resolved, wait safely
+                // instead of assuming the game has exited.
+                let belongs_to_install = image_root
+                    .map(|path| path.to_string_lossy().eq_ignore_ascii_case(&root_key))
+                    .unwrap_or(true);
+                if belongs_to_install {
+                    running.push(entry.th32ProcessID);
+                }
+            }
+        }
+        has_entry = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
         if !has_entry {
             let error = unsafe { GetLastError() };
             if error != ERROR_NO_MORE_FILES {
                 unsafe { CloseHandle(snapshot) };
                 return Err(format!(
-                    "could not read the process list (Windows error {error})"
+                    "could not continue reading the process list (Windows error {error})"
                 ));
             }
         }
-        while has_entry {
-            let exe = String::from_utf16_lossy(
-                &entry.szExeFile[..entry
-                    .szExeFile
-                    .iter()
-                    .position(|c| *c == 0)
-                    .unwrap_or(entry.szExeFile.len())],
+    }
+    unsafe { CloseHandle(snapshot) };
+    Ok(running)
+}
+
+pub(crate) fn wait_for_game_processes(root: &Path) -> Result<(), String> {
+    let mut previous = Vec::new();
+    loop {
+        check_update_cancelled(root)?;
+        let running = running_game_processes(root)?;
+        if running != previous {
+            let _ = shroudforge_logging::append(
+                root,
+                'D',
+                "updater",
+                &format!("Waiting for game processes: {running:?}"),
             );
-            if exe.eq_ignore_ascii_case("enshrouded.exe")
-                || exe.eq_ignore_ascii_case("enshrouded_server.exe")
-            {
-                let process = unsafe {
-                    OpenProcess(
-                        PROCESS_QUERY_LIMITED_INFORMATION | 0x0010_0000,
-                        0,
-                        entry.th32ProcessID,
-                    )
-                };
-                if process.is_null() {
-                    let error = unsafe { GetLastError() };
-                    if error != ERROR_INVALID_PARAMETER {
-                        unsafe { CloseHandle(snapshot) };
-                        return Err(format!(
-                            "cannot verify Enshrouded process {} (Windows error {error})",
-                            entry.th32ProcessID
-                        ));
-                    }
-                } else {
-                    let mut path = vec![0u16; 32768];
-                    let mut length = path.len() as u32;
-                    let queried = unsafe {
-                        QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut length)
-                    } != 0;
-                    unsafe { CloseHandle(process) };
-                    if !queried {
-                        unsafe { CloseHandle(snapshot) };
-                        return Err(format!(
-                            "cannot read image path for Enshrouded process {}",
-                            entry.th32ProcessID
-                        ));
-                    }
-                    let image_path = String::from_utf16_lossy(&path[..length as usize]);
-                    let image_root = PathBuf::from(&image_path)
-                        .parent()
-                        .and_then(|path| path.canonicalize().ok());
-                    // Canonicalize both sides so Steam libraries reached through junctions
-                    // still match. If the executable path cannot be resolved, wait safely
-                    // instead of assuming the game has exited.
-                    let belongs_to_install = image_root
-                        .map(|path| path.to_string_lossy().eq_ignore_ascii_case(&root_key))
-                        .unwrap_or(true);
-                    if belongs_to_install {
-                        running = Some((entry.th32ProcessID, image_path));
-                        break;
-                    }
-                }
-            }
-            has_entry = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
-            if !has_entry {
-                let error = unsafe { GetLastError() };
-                if error != ERROR_NO_MORE_FILES {
-                    unsafe { CloseHandle(snapshot) };
-                    return Err(format!(
-                        "could not continue reading the process list (Windows error {error})"
-                    ));
-                }
-            }
         }
-        unsafe { CloseHandle(snapshot) };
-        if let Some((pid, image_path)) = running {
-            if last_waiting_pid != Some(pid) {
-                let _ = shroudforge_logging::append(
-                    &root,
-                    'D',
-                    "updater",
-                    &format!(
-                        "Enshrouded is still running (PID {pid}, {image_path}). Waiting before installation"
-                    ),
-                );
-                last_waiting_pid = Some(pid);
-            }
-        } else {
-            if last_waiting_pid.is_some() {
-                let _ = shroudforge_logging::append(
-                    &root,
-                    'I',
-                    "updater",
-                    "Enshrouded process exited. Updater continues",
-                );
-            }
+        if running.is_empty() {
             return Ok(());
         }
-        std::thread::sleep(Duration::from_secs(1));
+        previous = running;
+        std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }
 
@@ -816,7 +858,7 @@ pub fn open_update_window(root: &Path) -> Result<(), String> {
     }
 }
 
-pub fn start_system_waiter(root: &Path) -> Result<(), String> {
+pub fn start_system_waiter(root: &Path, run_token: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     let executable = shroudforge_loader_config::paths::updater_executable(root);
     if !executable.is_file() {
@@ -829,6 +871,8 @@ pub fn start_system_waiter(root: &Path) -> Result<(), String> {
     Command::new(executable)
         .args(["--run-queue", "--root"])
         .arg(canonical_root)
+        .arg("--run-id")
+        .arg(run_token)
         .creation_flags(0x08000000)
         .spawn()
         .map(|_| ())

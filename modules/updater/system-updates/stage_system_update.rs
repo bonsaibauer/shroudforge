@@ -61,6 +61,7 @@ pub(crate) fn stage_system_update(root: &Path, request: &serde_json::Value) -> R
     write_download_progress(root, version, 0, None, Some(0));
     let (_, content_length) = crate::download_response_body::download_response_body(
         root,
+        None,
         client.get(url),
         MAX_UPDATE_BYTES,
         std::time::Duration::from_secs(30),

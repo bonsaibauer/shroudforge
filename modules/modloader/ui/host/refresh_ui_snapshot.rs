@@ -12,15 +12,16 @@ use std::sync::{Arc, Mutex};
 type SharedValue = Arc<Mutex<serde_json::Value>>;
 
 pub(crate) struct RefreshedSnapshot {
+    pub(crate) opening: u64,
     pub(crate) central: serde_json::Value,
     pub(crate) payload: Option<String>,
 }
 
 pub(crate) struct SnapshotRefresher {
-    requests: Sender<serde_json::Value>,
+    requests: Sender<(serde_json::Value, u64)>,
     results: Receiver<RefreshedSnapshot>,
     running: bool,
-    queued: Option<serde_json::Value>,
+    queued: Option<(serde_json::Value, u64)>,
 }
 
 #[derive(Default)]
@@ -42,7 +43,7 @@ impl SnapshotRefresher {
         release_announcement: &SharedValue,
         catalog: &SharedValue,
     ) -> Self {
-        let (requests, request_receiver) = mpsc::channel::<serde_json::Value>();
+        let (requests, request_receiver) = mpsc::channel::<(serde_json::Value, u64)>();
         let (result_sender, results) = mpsc::channel();
         let root = arguments.root.clone();
         let (game_pid, desktop, server, vanilla_session) = (
@@ -59,7 +60,7 @@ impl SnapshotRefresher {
 
         std::thread::spawn(move || {
             let mut previous = PreviousStatus::default();
-            for provider in request_receiver {
+            for (provider, opening) in request_receiver {
                 let refreshed = refresh(
                     &root,
                     game_pid,
@@ -71,6 +72,7 @@ impl SnapshotRefresher {
                     &release_announcement,
                     &catalog,
                     &mut previous,
+                    opening,
                 );
                 if result_sender.send(refreshed).is_err() {
                     break;
@@ -86,12 +88,12 @@ impl SnapshotRefresher {
         }
     }
 
-    pub(crate) fn request(&mut self, provider: &serde_json::Value) {
+    pub(crate) fn request(&mut self, provider: &serde_json::Value, opening: u64) {
         if self.running {
-            self.queued = Some(provider.clone());
+            self.queued = Some((provider.clone(), opening));
             return;
         }
-        self.running = self.requests.send(provider.clone()).is_ok();
+        self.running = self.requests.send((provider.clone(), opening)).is_ok();
     }
 
     pub(crate) fn take(&mut self) -> Option<RefreshedSnapshot> {
@@ -101,9 +103,9 @@ impl SnapshotRefresher {
             self.running = false;
         }
         if !self.running
-            && let Some(provider) = self.queued.take()
+            && let Some((provider, opening)) = self.queued.take()
         {
-            self.request(&provider);
+            self.request(&provider, opening);
         }
         latest
     }
@@ -120,6 +122,7 @@ fn refresh(
     release_announcement: &SharedValue,
     catalog: &SharedValue,
     previous: &mut PreviousStatus,
+    opening: u64,
 ) -> RefreshedSnapshot {
     let central = read_central_config(root);
     let locale = central
@@ -172,6 +175,7 @@ fn refresh(
     );
     log_configuration_errors(root, &snapshot, &mut previous.configuration_errors);
     RefreshedSnapshot {
+        opening,
         central,
         payload: serde_json::to_string(&snapshot).ok(),
     }

@@ -1,0 +1,102 @@
+/* This screen is painted by the document before the React bundle starts. */
+html, body { margin: 0; background: #050c15; }
+
+#start-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 48%, #0c2333 0%, #07131f 38%, #050b13 76%);
+  opacity: 1;
+  transition: opacity 240ms ease;
+}
+
+#start-screen[hidden] { display: none; }
+#start-screen.start-screen-leaving { opacity: 0; pointer-events: none; }
+
+.start-screen-depth {
+  position: absolute;
+  inset: -12%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 46% 44%, #128fc226 0%, #1485bc0b 24%, transparent 48%),
+    radial-gradient(ellipse at 64% 58%, #207abe15 0%, transparent 37%),
+    radial-gradient(ellipse at 31% 65%, #159bce0e 0%, transparent 30%);
+  filter: blur(clamp(20px, 5vmin, 64px));
+}
+
+.start-screen-hammer {
+  display: block;
+  position: relative;
+  width: min(52vmin, 380px);
+  height: min(52vmin, 380px);
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+  filter: drop-shadow(0 0 22px #2ba5e524);
+}
+
+#start-screen.start-screen-running .start-screen-hammer {
+  animation: shroudforge-start-turn 1400ms cubic-bezier(.4, 0, .2, 1) infinite;
+  will-change: transform;
+}
+
+.start-screen-error {
+  max-width: 440px;
+  margin: 64px 24px;
+  color: #eef6ff;
+  font: 14px/1.6 "Segoe UI", sans-serif;
+  text-align: center;
+}
+
+.start-screen-chrome {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 54px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.start-screen-drag { align-self: stretch; flex: 1; }
+.start-screen-chrome button {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #91a5b7;
+  font: 18px/1 "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+.start-screen-chrome button:hover { background: #b5dfff14; color: #eef6ff; }
+.start-screen-chrome button[data-start-command="hide"]:hover { background: #ff707825; }
+.start-screen-chrome button:focus-visible { outline: 2px solid #53c7ea; outline-offset: 2px; }
+
+@keyframes shroudforge-start-turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(-360deg); }
+}
+
+body.reduced-motion #start-screen,
+#start-screen.start-screen-reduced { transition: none; }
+body.reduced-motion #start-screen .start-screen-hammer,
+#start-screen.start-screen-reduced .start-screen-hammer { animation: none; will-change: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  #start-screen { transition: none; }
+  #start-screen.start-screen-running .start-screen-hammer { animation: none; will-change: auto; }
+}
+
+@media (pointer: coarse) {
+  .start-screen-chrome { height: 60px; padding: 6px; }
+  .start-screen-chrome button { width: 44px; height: 44px; }
+}
