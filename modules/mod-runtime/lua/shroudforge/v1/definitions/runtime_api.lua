@@ -1038,6 +1038,8 @@ function RuntimeWorldEntityChangeJob:result() end
 --- update. Changes started with `start_spawn` and `start_destroy` run one at a time, in the order they
 --- were started, for all mods. At most 256 may wait at once; a finished change counts until its
 --- result is read or its job is released. Availability is that of `runtime.world.entity.spawn`.
+--- The job is bound to the world session active at this call. If that session changes before the
+--- native operation is submitted, `result()` returns a stale-session error without publishing it.
 --- @param template_uuid_high_hex string
 --- @param template_uuid_low_hex string
 --- @param position number[] Three world coordinates.
@@ -1051,6 +1053,7 @@ function runtime.world.entity.start_spawn(template_uuid_high_hex, template_uuid_
 --- Destroy like `destroy(entity_handle)`, without waiting on the mods' update loop: the removal and
 --- the check that the handle disappeared run on the background thread of `start_spawn`, in the same
 --- order. Availability is that of `runtime.world.entity.destroy`.
+--- The job is bound to the world session active at this call and rejects execution after a session change.
 --- @param entity_handle integer Handle returned by query_props, spawn or a start_spawn result.
 --- @return RuntimeWorldEntityChangeJob? job
 --- @return string? reason

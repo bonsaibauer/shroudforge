@@ -97,7 +97,10 @@ impl EntityChangeQueue {
                 .map_err(|error| format!("no thread for entity changes: {error}"))?;
             *sender = Some(queue);
         }
-        if sender.as_ref().is_some_and(|queue| queue.send(task).is_ok()) {
+        if sender
+            .as_ref()
+            .is_some_and(|queue| queue.send(task).is_ok())
+        {
             return Ok(EntityChangeJob {
                 done,
                 cached: None,
@@ -175,10 +178,18 @@ pub(super) fn lua_world_entity_start_spawn(
         }
     }
     let spawn = read_spawn_arguments(&args, "runtime.world.entity.start_spawn")?;
+    let expected_session = runtime_provider::world_session_id();
+    if expected_session == 0 {
+        return Ok((
+            LuaValue::Nil,
+            Some("runtime world session is unavailable".into()),
+        ));
+    }
     started_job(
         lua,
         Box::new(move || {
-            runtime_provider::world_entity_spawn(
+            runtime_provider::world_entity_spawn_for_session(
+                expected_session,
                 spawn.template_uuid,
                 spawn.position,
                 spawn.rotation,
@@ -207,9 +218,19 @@ pub(super) fn lua_world_entity_start_destroy(
         ));
     }
     let handle = args.get::<u32>(0)?;
+    let expected_session = runtime_provider::world_session_id();
+    if expected_session == 0 {
+        return Ok((
+            LuaValue::Nil,
+            Some("runtime world session is unavailable".into()),
+        ));
+    }
     started_job(
         lua,
-        Box::new(move || runtime_provider::world_entity_destroy_handle(handle).map(|()| None)),
+        Box::new(move || {
+            runtime_provider::world_entity_destroy_handle_for_session(expected_session, handle)
+                .map(|()| None)
+        }),
     )
 }
 

@@ -201,10 +201,10 @@ bool destroy_entity_handle_once(std::uint64_t expected_session, std::uint32_t en
 }
 }
 
-bool DestroyEntityHandle(std::uint32_t entity_handle, std::uint32_t* outcome) {
+bool DestroyEntityHandleForSession(std::uint64_t session, std::uint32_t entity_handle,
+                                   std::uint32_t* outcome) {
     if (!entity_handle || !outcome) return false;
     *outcome = 1;
-    const auto session = KfcRuntimeWorldSessionId();
     if (!session) return false;
     const auto dispatch_deadline = GetTickCount64() + 250;
     for (;;) {
@@ -216,6 +216,14 @@ bool DestroyEntityHandle(std::uint32_t entity_handle, std::uint32_t* outcome) {
         Sleep(2);
     }
 }
+
+bool DestroyEntityHandle(std::uint32_t entity_handle, std::uint32_t* outcome) {
+    if (!entity_handle || !outcome) return false;
+    *outcome = 1;
+    const auto session = KfcRuntimeWorldSessionId();
+    if (!session) return false;
+    return DestroyEntityHandleForSession(session, entity_handle, outcome);
+}
 }
 
 extern "C" {
@@ -226,6 +234,11 @@ bool __cdecl KfcRuntimeWorldEntityDestroy(const double* position, const double* 
 
 bool __cdecl KfcRuntimeWorldEntityDestroyHandle(std::uint32_t entity_handle, std::uint32_t* outcome) {
     return WorldRuntime::DestroyEntityHandle(entity_handle, outcome);
+}
+
+bool __cdecl KfcRuntimeWorldEntityDestroyHandleForSession(std::uint64_t expected_session,
+    std::uint32_t entity_handle, std::uint32_t* outcome) {
+    return WorldRuntime::DestroyEntityHandleForSession(expected_session, entity_handle, outcome);
 }
 }
 
