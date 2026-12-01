@@ -16,6 +16,16 @@ export const DEFAULT_SENTRY_SETTINGS: SentrySettings = {
   },
 }
 
+export type ShroudForgeWelcomeMod = { id: string; name: string }
+
+export const SHROUDFORGE_WELCOME_MODS: readonly ShroudForgeWelcomeMod[] = [
+  { id: 'crafting-essentials', name: 'Crafting Essentials' },
+  { id: 'survival', name: 'Survival' },
+  { id: 'unlimited-flight', name: 'Unlimited Flight' },
+  { id: 'unlock-blueprints', name: 'Unlock Blueprints' },
+  { id: 'world-editor', name: 'World Editor' },
+]
+
 const categories = [
   ['applicationErrors', 'settings.modules.sentry.applicationErrors', 'settings.modules.sentry.applicationErrorsHint'],
   ['modStartupErrors', 'settings.modules.sentry.modStartupErrors', 'settings.modules.sentry.modStartupErrorsHint'],
@@ -128,19 +138,30 @@ export function SentryModuleSettings({
 }
 
 export function SentryConsentDialog({
+  page,
   value,
   target,
   saveTarget,
+  canInstallMods,
+  installedModIds,
   onSave,
   onSaved,
+  onFinishMods,
+  onInstallMods,
 }: {
+  page: 'consent' | 'mods'
   value: SentrySettings
   target: 'client' | 'server'
   saveTarget: 'local' | 'server'
+  canInstallMods: boolean
+  installedModIds: readonly string[]
   onSave(value: SentrySettings, target: 'local' | 'server'): string
   onSaved(value: SentrySettings): void
+  onFinishMods(): void
+  onInstallMods(mods: readonly ShroudForgeWelcomeMod[]): void
 }) {
   const { t } = useI18n()
+  const installedMods = new Set(installedModIds)
   const savedCategories = useMemo(() => ({ ...value.categories }), [
     value.categories.applicationErrors,
     value.categories.modStartupErrors,
@@ -148,6 +169,9 @@ export function SentryConsentDialog({
     value.categories.selectedWarnings,
   ])
   const [draft, setDraft] = useState(savedCategories)
+  const [selectedMods, setSelectedMods] = useState<string[]>(() =>
+    SHROUDFORGE_WELCOME_MODS.map((mod) => mod.id),
+  )
   const [saving, setSaving] = useState(false)
   const pending = useRef<{ requestId: string; value: SentrySettings } | null>(null)
   const onSavedRef = useRef(onSaved)
@@ -184,6 +208,9 @@ export function SentryConsentDialog({
     pending.current = { requestId, value: next }
     setSaving(true)
   }
+  const selectedInstallableMods = SHROUDFORGE_WELCOME_MODS.filter(
+    (mod) => selectedMods.includes(mod.id) && !installedMods.has(mod.id),
+  )
 
   return (
     <div className="overlay server-admin-overlay sentry-consent-overlay" role="presentation">
@@ -191,38 +218,78 @@ export function SentryConsentDialog({
         aria-labelledby="sentry-consent-title" aria-describedby="sentry-consent-description">
         <header>
           <div>
-            <small>SHROUDFORGE · {t('settings.modules.sentry.title')}</small>
+            <small>SHROUDFORGE · {page === 'mods' ? 'MODS' : t('settings.modules.sentry.title')}</small>
             <h2 id="sentry-consent-title">
-              {t('sentryConsent.title', { target: t(`sentryConsent.target.${target}`) })}
+              {page === 'mods'
+                ? t('shroudforgeMods.title')
+                : t('sentryConsent.title', { target: t(`sentryConsent.target.${target}`) })}
             </h2>
           </div>
         </header>
         <div className="modal-body">
-          <p id="sentry-consent-description">{t('sentryConsent.description')}</p>
-          <p className="hint sentry-consent-log-context">{t('sentryConsent.logContext')}</p>
-          <div className="sentry-consent-options">
-            {categories.map(([key, label, detail]) => (
-              <div key={key}>
-                <Toggle
-                  label={t(label)}
-                  checked={draft[key]}
-                  disabled={saving}
-                  onChange={(checked) => setDraft((current) => ({ ...current, [key]: checked }))}
-                />
-                <p className="hint">{t(detail)}</p>
+          {page === 'mods' ? (
+            <>
+              <p id="sentry-consent-description">{t('shroudforgeMods.description')}</p>
+              <div className="sentry-consent-options">
+                {SHROUDFORGE_WELCOME_MODS.map((mod) => (
+                  <div key={mod.id}>
+                    <Toggle
+                      label={mod.name}
+                      checked={selectedMods.includes(mod.id) && !installedMods.has(mod.id)}
+                      disabled={installedMods.has(mod.id)}
+                      onChange={(checked) => setSelectedMods((current) => checked
+                        ? current.includes(mod.id) ? current : [...current, mod.id]
+                        : current.filter((id) => id !== mod.id))}
+                    />
+                    {installedMods.has(mod.id) && (
+                      <p className="hint">{t('shroudforgeMods.alreadyInstalled')}</p>
+                    )}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <button type="button" className="button ghost sentry-privacy-link"
-            onClick={() => postRequest('open-url', { url: 'https://shroudedit.com/legal/privacy' })}>
-            {t('sentryConsent.privacy')}
-          </button>
-          <div className="remote-admin-actions">
-            <button className="button ghost" type="button" disabled={saving}
-              onClick={() => submit(false)}>{t('sentryConsent.noThanks')}</button>
-            <button className="button" type="button" disabled={saving}
-              onClick={() => submit(true)}>{t('sentryConsent.enable')}</button>
-          </div>
+              {!canInstallMods && selectedInstallableMods.length > 0 && (
+                <p className="hint" role="status">{t('shroudforgeMods.updaterUnavailable')}</p>
+              )}
+              <div className="remote-admin-actions">
+                <button className="button ghost" type="button" onClick={onFinishMods}>
+                  {t('sentryConsent.noThanks')}
+                </button>
+                <button className="button" type="button"
+                  disabled={!canInstallMods || selectedInstallableMods.length === 0}
+                  onClick={() => onInstallMods(selectedInstallableMods)}>
+                  {t('shroudforgeMods.install')}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p id="sentry-consent-description">{t('sentryConsent.description')}</p>
+              <p className="hint sentry-consent-log-context">{t('sentryConsent.logContext')}</p>
+              <div className="sentry-consent-options">
+                {categories.map(([key, label, detail]) => (
+                  <div key={key}>
+                    <Toggle
+                      label={t(label)}
+                      checked={draft[key]}
+                      disabled={saving}
+                      onChange={(checked) => setDraft((current) => ({ ...current, [key]: checked }))}
+                    />
+                    <p className="hint">{t(detail)}</p>
+                  </div>
+                ))}
+              </div>
+              <button type="button" className="button ghost sentry-privacy-link"
+                onClick={() => postRequest('open-url', { url: 'https://shroudedit.com/legal/privacy' })}>
+                {t('sentryConsent.privacy')}
+              </button>
+              <div className="remote-admin-actions">
+                <button className="button ghost" type="button" disabled={saving}
+                  onClick={() => submit(false)}>{t('sentryConsent.noThanks')}</button>
+                <button className="button" type="button" disabled={saving}
+                  onClick={() => submit(true)}>{t('sentryConsent.enable')}</button>
+              </div>
+            </>
+          )}
         </div>
       </section>
     </div>

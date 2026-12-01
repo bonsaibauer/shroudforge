@@ -1,7 +1,7 @@
 use crate::download_mod_package::download_catalog_version_into;
 use crate::mod_installation::catalog::{
     catalog_project_for_mod, forget_catalog_install, remember_catalog_install,
-    resolve_catalog_version,
+    resolve_catalog_project_reference, resolve_catalog_version,
 };
 use crate::provider_config::CatalogProviderConfig;
 use crate::replace_installed_mod::replace_catalog_mod_with_runtime_dependencies;
@@ -204,8 +204,16 @@ pub(crate) fn prepare_mod_from_catalog(
         ))
         .build()
         .map_err(|error| error.to_string())?;
+    let project = resolve_catalog_project_reference(&client, provider, project_id)?
+        .ok_or("ShroudEdit project ID or slug was not found")?;
+    let canonical_project_id = project
+        .get("id")
+        .or_else(|| project.get("project_id"))
+        .and_then(serde_json::Value::as_str)
+        .filter(|id| !id.is_empty())
+        .ok_or("ShroudEdit project has no ID")?;
     if let Some(id) = update_mod_id {
-        if catalog_project_for_mod(root, id).as_deref() != Some(project_id)
+        if catalog_project_for_mod(root, id).as_deref() != Some(canonical_project_id)
             || find_mod_package(root, id).is_none()
         {
             return Err(
@@ -217,7 +225,7 @@ pub(crate) fn prepare_mod_from_catalog(
         root,
         &client,
         provider,
-        project_id,
+        canonical_project_id,
         &[],
         selected_version_id,
     )?;
@@ -234,7 +242,7 @@ pub(crate) fn prepare_mod_from_catalog(
     };
     for item in std::iter::once(plan.primary).chain(plan.dependencies) {
         crate::check_update_cancelled(root)?;
-        if item.project_id != project_id {
+        if item.project_id != canonical_project_id {
             let slug = catalog_project_slug(&client, provider, &item.project_id)?;
             if let Some(local_path) = find_mod_package(root, &slug) {
                 let local = shroudforge_package::config::read_manifest_path(root, &local_path)?;
@@ -269,7 +277,9 @@ pub(crate) fn prepare_mod_from_catalog(
             queue_item_id,
             Some(&prepared.stage.0),
         )?;
-        if item.project_id == project_id && update_mod_id.is_some_and(|expected| expected != id) {
+        if item.project_id == canonical_project_id
+            && update_mod_id.is_some_and(|expected| expected != id)
+        {
             return Err("catalog update package identity changed".into());
         }
         let previous = if update_mod_id == Some(id.as_str()) {
@@ -402,23 +412,13 @@ pub(crate) fn catalog_project_slug(
     provider: &CatalogProviderConfig,
     project_id: &str,
 ) -> Result<String, String> {
-    let response = client
-        .get(format!(
-            "{}/v3/project/{project_id}",
-            provider.base_url.trim_end_matches('/')
-        ))
-        .send()
-        .map_err(|error| format!("Could not read ShroudEdit dependency project: {error}"))?;
-    if !response.status().is_success() {
-        return Err(format!(
-            "ShroudEdit dependency project {project_id} returned HTTP {}",
-            response.status()
-        ));
-    }
-    let project: serde_json::Value = response
-        .json()
-        .map_err(|error| format!("Invalid ShroudEdit dependency project: {error}"))?;
-    if project["id"].as_str() != Some(project_id) {
+    let project = resolve_catalog_project_reference(client, provider, project_id)?
+        .ok_or_else(|| format!("ShroudEdit dependency project {project_id} was not found"))?;
+    let returned_id = project
+        .get("id")
+        .or_else(|| project.get("project_id"))
+        .and_then(serde_json::Value::as_str);
+    if returned_id != Some(project_id) {
         return Err(format!(
             "ShroudEdit returned a different project for {project_id}"
         ));

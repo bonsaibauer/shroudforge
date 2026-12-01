@@ -22,6 +22,57 @@ pub fn clear_catalog_api_cache(root: &Path) -> Result<(), String> {
     api_cache::clear(root)
 }
 
+pub(crate) fn resolve_catalog_project_reference(
+    client: &reqwest::blocking::Client,
+    provider: &CatalogProviderConfig,
+    reference: &str,
+) -> Result<Option<serde_json::Value>, String> {
+    if reference.is_empty()
+        || reference.len() > 128
+        || !reference
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+    {
+        return Err("invalid ShroudEdit project ID or slug".into());
+    }
+    let response = client
+        .get(format!(
+            "{}/v3/project/{reference}",
+            provider.base_url.trim_end_matches('/')
+        ))
+        .send()
+        .map_err(|error| format!("ShroudEdit is unreachable: {error}"))?;
+    if response.status().as_u16() == 404 {
+        return Ok(None);
+    }
+    if !response.status().is_success() {
+        return Err(format!(
+            "ShroudEdit project lookup returned HTTP {}",
+            response.status()
+        ));
+    }
+    let project: serde_json::Value = response
+        .json()
+        .map_err(|error| format!("Invalid ShroudEdit project response: {error}"))?;
+    let project_id = string_field(&project, &["id", "project_id"]);
+    let slug = string_field(&project, &["slug"]);
+    if !valid_catalog_project_reference(&project_id)
+        || !valid_catalog_project_reference(&slug)
+        || (project_id != reference && slug != reference)
+    {
+        return Ok(None);
+    }
+    Ok(Some(project))
+}
+
+fn valid_catalog_project_reference(reference: &str) -> bool {
+    !reference.is_empty()
+        && reference.len() <= 128
+        && reference
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+}
+
 #[derive(Clone, Default, Deserialize, Serialize)]
 struct CatalogApiOptions {
     categories_by_project_type: HashMap<String, Vec<String>>,
@@ -231,23 +282,10 @@ fn lookup_catalog_mod_by_manifest_id(
         }
         cached
     } else {
-        let response = client
-            .get(format!("{base}/v3/project/{mod_id}"))
-            .send()
-            .map_err(|error| format!("ShroudEdit is unreachable: {error}"))?;
-        if response.status().as_u16() == 404 {
+        let Some(project) = resolve_catalog_project_reference(client, provider, mod_id)? else {
             api_cache::write(root, project_key, &serde_json::Value::Null);
             return Ok(None);
-        }
-        if !response.status().is_success() {
-            return Err(format!(
-                "ShroudEdit project lookup returned HTTP {}",
-                response.status()
-            ));
-        }
-        let project: serde_json::Value = response
-            .json()
-            .map_err(|error| format!("Invalid ShroudEdit project response: {error}"))?;
+        };
         project
     };
     let project_id = string_field(&project, &["id", "project_id"]);

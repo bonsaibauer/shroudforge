@@ -34,7 +34,11 @@ import { DEFAULT_WIKI_CATEGORY } from '../../wiki/mediawiki-api'
 import { createRoot } from 'react-dom/client'
 import flyingDragon from '../../../assets/flying_dragon.svg'
 import { ThemeEffects } from './themes/theme-effects'
-import { SentryConsentDialog, saveSentrySettings } from './show-sentry-settings'
+import {
+  SentryConsentDialog,
+  saveSentrySettings,
+  type ShroudForgeWelcomeMod,
+} from './show-sentry-settings'
 import { isAnimatedTheme, themeForTarget } from './themes/theme-types'
 import type { AnimatedThemeId, ThemeId } from './themes/theme-types'
 import type { UpdaterCommand } from '../../updater/ui/update-types'
@@ -77,6 +81,7 @@ export function App() {
   const [serverAdminLoginPending, setServerAdminLoginPending] = useState(false)
   const [serverAdminLoginError, setServerAdminLoginError] = useState<string | null>(null)
   const [confirmServerVanilla, setConfirmServerVanilla] = useState(false)
+  const [shroudForgeModsWelcomeOpen, setShroudForgeModsWelcomeOpen] = useState(false)
   const pendingServerLogin = useRef<string | null>(null)
   const pendingDragonRequest = useRef<string | null>(null)
   const pendingThemeEffects = useRef(new Map<string, AnimatedThemeId>())
@@ -347,12 +352,9 @@ export function App() {
     : remoteSentryConsentPending
       ? 'remote'
       : null
-  const sentryConsentValue = sentryConsentScope === 'remote'
-    ? data.sentryRemote
-    : data.sentryLocal
-  const sentryConsentTarget = sentryConsentScope === 'remote'
-    ? 'server'
-    : localTarget
+  const installedShroudForgeModIds = data.mods
+    .filter((mod) => !mod.packId && !mod.nativeOnly)
+    .map((mod) => mod.id)
   const saveSentryConsent = (
     value: import('../../loader-config/ui/loader-settings').SentrySettings,
     target: 'local' | 'server',
@@ -362,9 +364,33 @@ export function App() {
   ) => {
     if (sentryConsentScope === 'remote')
       setData((current) => ({ ...current, sentryRemote: value }))
-    else
+    else {
       setData((current) => ({ ...current, sentryLocal: value }))
+      setShroudForgeModsWelcomeOpen(true)
+    }
   }
+  const installShroudForgeMods = (
+    mods: readonly ShroudForgeWelcomeMod[],
+  ) => {
+    const installedIds = new Set(installedShroudForgeModIds)
+    for (const mod of mods) {
+      if (installedIds.has(mod.id)) continue
+      onUpdaterCommand('install-mod', {
+        projectId: mod.id,
+        title: mod.name,
+        contentType: 'mod',
+        start: true,
+      })
+    }
+    setShroudForgeModsWelcomeOpen(false)
+  }
+  const consentDialogScope = shroudForgeModsWelcomeOpen ? 'local' : sentryConsentScope
+  const consentDialogValue = consentDialogScope === 'remote'
+    ? data.sentryRemote
+    : data.sentryLocal
+  const consentDialogTarget = consentDialogScope === 'remote'
+    ? 'server'
+    : localTarget
   const vanillaSessionActive = data.vanillaSession === true
   const showVanillaBanner = vanillaRequested || vanillaSessionActive
   const selectGameMode = (nextVanilla: boolean) => {
@@ -972,13 +998,19 @@ export function App() {
           </section>
         </div>
       </PageZoomProvider>
-      {sentryConsentScope && (
+      {(sentryConsentScope || shroudForgeModsWelcomeOpen) && (
         <SentryConsentDialog
-          value={sentryConsentValue}
-          target={sentryConsentTarget}
-          saveTarget={sentryConsentScope === 'remote' ? 'server' : 'local'}
+          page={shroudForgeModsWelcomeOpen ? 'mods' : 'consent'}
+          value={consentDialogValue}
+          target={consentDialogTarget}
+          saveTarget={shroudForgeModsWelcomeOpen ? 'local' : consentDialogScope === 'remote' ? 'server' : 'local'}
+          canInstallMods={data.release.updaterAvailable === true &&
+            data.settings.modulePreferences?.updates?.enabled === true}
+          installedModIds={installedShroudForgeModIds}
           onSave={saveSentryConsent}
           onSaved={finishSentryConsent}
+          onFinishMods={() => setShroudForgeModsWelcomeOpen(false)}
+          onInstallMods={installShroudForgeMods}
         />
       )}
       {confirmServerVanilla && (
