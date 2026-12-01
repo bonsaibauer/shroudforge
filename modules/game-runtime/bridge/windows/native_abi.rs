@@ -133,9 +133,21 @@ pub(super) type WorldVoxelWrite =
     unsafe extern "C" fn(*const i32, *const u32, *const u16, usize, *mut u32) -> bool;
 pub(super) type WorldEntitySpawn =
     unsafe extern "C" fn(*const u64, *const f64, *const f64, u32, u32, *mut u32, *mut u32) -> bool;
+pub(super) type WorldEntitySpawnForSession = unsafe extern "C" fn(
+    u64,
+    *const u64,
+    *const f64,
+    *const f64,
+    u32,
+    u32,
+    *mut u32,
+    *mut u32,
+) -> bool;
 pub(super) type WorldEntityPlacement =
     unsafe extern "C" fn(*const f64, *const f64, *const f32, u32, u32, *mut u32) -> bool;
 pub(super) type WorldEntityDestroyHandle = unsafe extern "C" fn(u32, *mut u32) -> bool;
+pub(super) type WorldEntityDestroyHandleForSession =
+    unsafe extern "C" fn(u64, u32, *mut u32) -> bool;
 pub(super) type WorldEntityFinish = unsafe extern "C" fn(bool, *mut u32) -> bool;
 pub(super) type RuntimePatchAvailable = unsafe extern "C" fn(*const c_char) -> bool;
 pub(super) type RuntimePatchSetEnabled =
@@ -191,9 +203,11 @@ pub(super) struct Provider {
     pub(super) world_voxel_write: WorldVoxelWrite,
     pub(super) world_grid_get_spec_for_session: Option<WorldGridGetSpecForSession>,
     pub(super) world_entity_spawn: WorldEntitySpawn,
+    pub(super) world_entity_spawn_for_session: Option<WorldEntitySpawnForSession>,
     pub(super) world_entity_place: WorldEntityPlacement,
     pub(super) world_entity_destroy: WorldEntityPlacement,
     pub(super) world_entity_destroy_handle: WorldEntityDestroyHandle,
+    pub(super) world_entity_destroy_handle_for_session: Option<WorldEntityDestroyHandleForSession>,
     pub(super) world_entity_finish: WorldEntityFinish,
     pub(super) runtime_patch_available: RuntimePatchAvailable,
     pub(super) runtime_patch_set_enabled: RuntimePatchSetEnabled,

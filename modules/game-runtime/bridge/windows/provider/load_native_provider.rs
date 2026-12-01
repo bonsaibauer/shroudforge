@@ -182,6 +182,10 @@ pub(in crate::windows) fn provider() -> Option<&'static Provider> {
                             WorldGridGetSpecForSession
                         ),
                         world_entity_spawn: symbol!("KfcRuntimeWorldEntitySpawn", WorldEntitySpawn),
+                        world_entity_spawn_for_session: optional_symbol!(
+                            "KfcRuntimeWorldEntitySpawnForSession",
+                            WorldEntitySpawnForSession
+                        ),
                         world_entity_place: symbol!(
                             "KfcRuntimeWorldEntityPlace",
                             WorldEntityPlacement
@@ -193,6 +197,10 @@ pub(in crate::windows) fn provider() -> Option<&'static Provider> {
                         world_entity_destroy_handle: symbol!(
                             "KfcRuntimeWorldEntityDestroyHandle",
                             WorldEntityDestroyHandle
+                        ),
+                        world_entity_destroy_handle_for_session: optional_symbol!(
+                            "KfcRuntimeWorldEntityDestroyHandleForSession",
+                            WorldEntityDestroyHandleForSession
                         ),
                         world_entity_finish: symbol!(
                             "KfcRuntimeWorldEntityFinishBuilding",

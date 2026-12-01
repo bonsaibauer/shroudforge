@@ -340,6 +340,13 @@ KFC_RUNTIME_API uint32_t KFC_RUNTIME_CALL KfcRuntimeWorldGridGetSpecForSession(
 KFC_RUNTIME_API bool KFC_RUNTIME_CALL KfcRuntimeWorldEntitySpawn(
     const uint64_t* template_uuid, const double* position, const double* rotation,
     uint32_t tracking, uint32_t flags, uint32_t* queue_token, uint32_t* outcome);
+/* Optional ABI-12 session-bound entity spawn. expected_session is captured by
+   the caller before queueing and is validated again inside the native Scene
+   guard. An old provider can keep the existing spawn contract unchanged. */
+KFC_RUNTIME_API bool KFC_RUNTIME_CALL KfcRuntimeWorldEntitySpawnForSession(
+    uint64_t expected_session, const uint64_t* template_uuid,
+    const double* position, const double* rotation, uint32_t tracking,
+    uint32_t flags, uint32_t* queue_token, uint32_t* outcome);
 KFC_RUNTIME_API bool KFC_RUNTIME_CALL KfcRuntimeWorldEntityPlace(
     const double* position, const double* rotation, const float* bounds,
     uint32_t tracking, uint32_t feedback, uint32_t* outcome);
@@ -348,6 +355,10 @@ KFC_RUNTIME_API bool KFC_RUNTIME_CALL KfcRuntimeWorldEntityDestroy(
     uint32_t tracking, uint32_t feedback, uint32_t* outcome);
 KFC_RUNTIME_API bool KFC_RUNTIME_CALL KfcRuntimeWorldEntityDestroyHandle(
     uint32_t entity_handle, uint32_t* outcome);
+/* Optional ABI-12 session-bound handle destruction. A handle submitted in an
+   earlier world session is rejected before the native command is published. */
+KFC_RUNTIME_API bool KFC_RUNTIME_CALL KfcRuntimeWorldEntityDestroyHandleForSession(
+    uint64_t expected_session, uint32_t entity_handle, uint32_t* outcome);
 KFC_RUNTIME_API bool KFC_RUNTIME_CALL KfcRuntimeWorldEntityFinishBuilding(
     bool complete, uint32_t* outcome);
 

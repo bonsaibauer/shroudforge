@@ -116,6 +116,16 @@ pub fn world_entity_spawn(
 ) -> Result<u32, String> {
     Err("native world runtime is available on Windows only".into())
 }
+pub fn world_entity_spawn_for_session(
+    _: u64,
+    _: [u64; 2],
+    _: [f64; 3],
+    _: [f64; 4],
+    _: u32,
+    _: u32,
+) -> Result<u32, String> {
+    Err("native world runtime is available on Windows only".into())
+}
 pub fn world_entity_placement(
     _: bool,
     _: [f64; 3],
@@ -151,6 +161,9 @@ pub fn world_grid_get_spec(_: &str) -> Result<GridSpecResult, String> {
     Err("native voxel grid access is available on Windows only".into())
 }
 pub fn world_entity_destroy_handle(_: u32) -> Result<(), String> {
+    Err("native world runtime is available on Windows only".into())
+}
+pub fn world_entity_destroy_handle_for_session(_: u64, _: u32) -> Result<(), String> {
     Err("native world runtime is available on Windows only".into())
 }
 pub fn world_entity_finish_building(_: bool) -> Result<(), String> {
