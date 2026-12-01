@@ -8,7 +8,24 @@ pub(crate) fn assess_hotkey_change(
     arguments: &Arguments,
     webview: &wry::WebView,
 ) {
-    let result = shroudforge_package::assess_hotkey_change(&arguments.root, &target);
+    let remote_server_target = !arguments.server
+        && shroudforge_loader_config::config::read_loader(&arguments.root)
+            .ok()
+            .and_then(|config| {
+                config
+                    .pointer("/modules/modloaderUi/remoteTarget")
+                    .and_then(serde_json::Value::as_str)
+                    .map(|target| target == "server")
+            })
+            .unwrap_or(false);
+    let result = if remote_server_target && matches!(&target, HotkeyAssessmentTarget::Module { .. })
+    {
+        // The Server target's module settings belong to another installation.
+        // The server validates binding syntax when it saves the mirrored config.
+        Ok(shroudforge_package::HotkeyAssessment::Allowed)
+    } else {
+        shroudforge_package::assess_hotkey_change(&arguments.root, &target)
+    };
     let (payload, error) = match result {
         Ok(shroudforge_package::HotkeyAssessment::Allowed) => (
             serde_json::json!({ "requestId": request_id, "allowed": true }),
