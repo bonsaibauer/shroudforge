@@ -34,7 +34,7 @@ import { DEFAULT_WIKI_CATEGORY } from '../../wiki/mediawiki-api'
 import { createRoot } from 'react-dom/client'
 import flyingDragon from '../../../assets/flying_dragon.svg'
 import { ThemeEffects } from './themes/theme-effects'
-import { SentryConsentDialog } from './show-sentry-settings'
+import { SentryConsentDialog, saveSentrySettings } from './show-sentry-settings'
 import { isAnimatedTheme, themeForTarget } from './themes/theme-types'
 import type { AnimatedThemeId, ThemeId } from './themes/theme-types'
 import type { UpdaterCommand } from '../../updater/ui/update-types'
@@ -356,13 +356,7 @@ export function App() {
   const saveSentryConsent = (
     value: import('../../loader-config/ui/loader-settings').SentrySettings,
     target: 'local' | 'server',
-  ) => postRequest('save-setting', {
-    scope: 'module',
-    module: 'sentry',
-    key: 'settings',
-    target,
-    value,
-  })
+  ) => saveSentrySettings(value, target)
   const finishSentryConsent = (
     value: import('../../loader-config/ui/loader-settings').SentrySettings,
   ) => {

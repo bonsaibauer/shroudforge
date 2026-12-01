@@ -2,7 +2,7 @@ import type { SentrySettings } from '../../loader-config/ui/loader-settings'
 import { Card } from '../../ui-resources/show-card'
 import { ModuleEnabledRow, SettingSwitch, SettingsRow, Toggle } from '../../ui-resources/edit-setting'
 import { postRequest } from '../../transport/ui/send-host-command'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../../ui-resources/i18n'
 
 export const DEFAULT_SENTRY_SETTINGS: SentrySettings = {
@@ -23,6 +23,16 @@ const categories = [
   ['selectedWarnings', 'settings.modules.sentry.selectedWarnings', 'settings.modules.sentry.selectedWarningsHint'],
 ] as const
 
+export function saveSentrySettings(value: SentrySettings, target: 'local' | 'server') {
+  return postRequest('save-setting', {
+    scope: 'module',
+    module: 'sentry',
+    key: 'settings',
+    target,
+    value,
+  })
+}
+
 export function SentryModuleSettings({
   value,
   remote,
@@ -35,12 +45,28 @@ export function SentryModuleSettings({
   target: 'local' | 'server'
 }) {
   const { t } = useI18n()
-  const current = value ?? DEFAULT_SENTRY_SETTINGS
+  const current = useMemo<SentrySettings>(() => ({
+    enabled: value?.enabled ?? DEFAULT_SENTRY_SETTINGS.enabled,
+    consentVersion: value?.consentVersion ?? DEFAULT_SENTRY_SETTINGS.consentVersion,
+    categories: {
+      applicationErrors: value?.categories.applicationErrors ?? DEFAULT_SENTRY_SETTINGS.categories.applicationErrors,
+      modStartupErrors: value?.categories.modStartupErrors ?? DEFAULT_SENTRY_SETTINGS.categories.modStartupErrors,
+      updateFailures: value?.categories.updateFailures ?? DEFAULT_SENTRY_SETTINGS.categories.updateFailures,
+      selectedWarnings: value?.categories.selectedWarnings ?? DEFAULT_SENTRY_SETTINGS.categories.selectedWarnings,
+    },
+  }), [
+    value?.enabled,
+    value?.consentVersion,
+    value?.categories.applicationErrors,
+    value?.categories.modStartupErrors,
+    value?.categories.updateFailures,
+    value?.categories.selectedWarnings,
+  ])
   const [draft, setDraft] = useState(current)
   const [saving, setSaving] = useState(false)
   const pending = useRef<{ requestId: string; previous: SentrySettings } | null>(null)
 
-  useEffect(() => setDraft(current), [value])
+  useEffect(() => setDraft(current), [current])
   useEffect(() => {
     const onResult = (event: Event) => {
       const result = (event as CustomEvent<{ requestId: string; success: boolean }>).detail
@@ -57,13 +83,7 @@ export function SentryModuleSettings({
     if (saving || next.consentVersion !== 1) return
     const previous = draft
     setDraft(next)
-    const requestId = postRequest('save-setting', {
-      scope: 'module',
-      module: 'sentry',
-      key: 'settings',
-      target,
-      value: next,
-    })
+    const requestId = saveSentrySettings(next, target)
     pending.current = { requestId, previous }
     setSaving(true)
   }
@@ -121,22 +141,30 @@ export function SentryConsentDialog({
   onSaved(value: SentrySettings): void
 }) {
   const { t } = useI18n()
-  const [draft, setDraft] = useState(value.categories)
+  const savedCategories = useMemo(() => ({ ...value.categories }), [
+    value.categories.applicationErrors,
+    value.categories.modStartupErrors,
+    value.categories.updateFailures,
+    value.categories.selectedWarnings,
+  ])
+  const [draft, setDraft] = useState(savedCategories)
   const [saving, setSaving] = useState(false)
   const pending = useRef<{ requestId: string; value: SentrySettings } | null>(null)
+  const onSavedRef = useRef(onSaved)
+  onSavedRef.current = onSaved
 
-  useEffect(() => setDraft(value.categories), [value])
+  useEffect(() => setDraft(savedCategories), [savedCategories])
   useEffect(() => {
     const onResult = (event: Event) => {
       const result = (event as CustomEvent<{ requestId: string; success: boolean }>).detail
       if (!pending.current || result.requestId !== pending.current.requestId) return
-      if (result.success) onSaved(pending.current.value)
+      if (result.success) onSavedRef.current(pending.current.value)
       pending.current = null
       setSaving(false)
     }
     window.addEventListener('shroudforge-command-result', onResult)
     return () => window.removeEventListener('shroudforge-command-result', onResult)
-  }, [onSaved])
+  }, [])
 
   const submit = (enabled: boolean) => {
     if (saving) return
@@ -163,7 +191,7 @@ export function SentryConsentDialog({
         aria-labelledby="sentry-consent-title" aria-describedby="sentry-consent-description">
         <header>
           <div>
-            <small>SHROUDFORGE · SENTRY</small>
+            <small>SHROUDFORGE · {t('settings.modules.sentry.title')}</small>
             <h2 id="sentry-consent-title">
               {t('sentryConsent.title', { target: t(`sentryConsent.target.${target}`) })}
             </h2>
