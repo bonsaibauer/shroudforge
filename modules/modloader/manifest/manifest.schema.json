@@ -53,19 +53,19 @@
       "pattern": "^(?:assets/[A-Za-z0-9._/-]+|[A-Za-z0-9_-][A-Za-z0-9._-]*)$"
     },
     "dependencies": {
-      "description": "Mods that must be available before this mod starts. Each id is another mod's manifest id. Version is a SemVer version requirement. If optional is true, the dependency does not block startup when missing, disabled, or outside the version range.",
+      "description": "Dependencies required before this mod starts. An id may be another mod's manifest id or a built-in ShroudForge id such as `shroudforge-api` for the Lua API or `shroudforge` for the ShroudForge release. Version is a SemVer requirement. If optional is true, a mod dependency does not block startup when missing, disabled, or outside the version range.",
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "description": "One mod dependency.",
+        "description": "One mod or built-in ShroudForge dependency.",
         "required": [
           "id",
           "version"
         ],
         "properties": {
           "id": {
-            "description": "Exact id from the dependency mod's mod.json.",
+            "description": "Exact mod id from the dependency mod's mod.json, or a built-in ShroudForge id such as `shroudforge-api` or `shroudforge`.",
             "type": "string",
             "pattern": "^[A-Za-z0-9._-]+$",
             "maxLength": 64

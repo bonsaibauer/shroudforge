@@ -302,22 +302,18 @@ mod tests {
     }
 
     #[test]
-    fn shipped_mod_packages_have_valid_eml_and_extension_manifests() {
+    fn mods_directory_contains_only_the_install_guide() {
         let repository_root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(2)
             .expect("modloader crate lives under modules");
         let mods = repository_root.join("mods");
+        assert!(mods.join("README.md").is_file(), "mod install guide is present");
         let packages = std::fs::read_dir(&mods)
-            .expect("shipped mods directory exists")
+            .expect("mods directory exists")
             .map(|entry| entry.expect("mod directory entry is readable").path())
             .filter(|path| path.join("mod.json").is_file())
             .collect::<Vec<_>>();
-        assert!(!packages.is_empty(), "at least one shipped mod is checked");
-
-        for package in packages {
-            read_manifest_path(repository_root, &package)
-                .unwrap_or_else(|error| panic!("{}: {error}", package.display()));
-        }
+        assert!(packages.is_empty(), "mod packages are maintained separately");
     }
 }

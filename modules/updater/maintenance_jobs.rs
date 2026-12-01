@@ -173,7 +173,6 @@ const CURRENT_MOD_IDS: &[&str] = &[
 
 const LEGACY_SHROUDFORGE_MODS: &[(&str, &str)] = &[
     ("flight", "mod.flight"),
-    ("unlock-blueprints", "mod.unlock-blueprints"),
     ("sf-world-editor", "sf-world-editor"),
     ("no-stamina-loss", "mod.no-stamina-loss"),
     ("sf-no-stamina-loss", "sf-no-stamina-loss"),

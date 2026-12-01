@@ -25,42 +25,11 @@ if (-not $PSBoundParameters.ContainsKey('Version')) {
 }
 if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION must use MAJOR.MINOR.PATCH: $version" }
 
-function Copy-ShroudForgeMods([string]$Destination) {
+function Copy-ModInstallGuide([string]$Destination) {
     New-Item -ItemType Directory -Force -Path $Destination | Out-Null
-    $forbiddenLuaTokens = @(
-        'get_by_qualified_hash',
-        'get_by_impact_hash',
-        'qualified_hash',
-        'impact_hash',
-        'RuntimePatch',
-        'create_patch',
-        'set_patch_enabled',
-        'signature',
-        'Payload'
-    )
-    foreach ($directory in Get-ChildItem -LiteralPath (Join-Path $root 'mods') -Force -Directory) {
-        $manifestPath = Join-Path $directory.FullName 'mod.json'
-        $luaPath = Join-Path $directory.FullName 'src\mod.lua'
-        if (-not (Test-Path -LiteralPath $manifestPath)) { continue }
-        if (-not (Test-Path -LiteralPath $luaPath)) { throw "Lua entrypoint missing: $luaPath" }
-        $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-        if (-not $manifest.id) { throw "Invalid mod manifest: $manifestPath" }
-        foreach ($luaFile in Get-ChildItem -LiteralPath (Join-Path $directory.FullName 'src') -Filter '*.lua' -Force -Recurse -File) {
-            $source = Get-Content -LiteralPath $luaFile.FullName -Raw
-            foreach ($token in $forbiddenLuaTokens) {
-                if ($source -cmatch [regex]::Escape($token)) {
-                    throw "Forbidden token '$token' in Lua mod: $($luaFile.FullName)"
-                }
-            }
-        }
-        $target = Join-Path $Destination $directory.Name
-        foreach ($file in Get-ChildItem -LiteralPath $directory.FullName -Force -Recurse -File) {
-            $relative = [IO.Path]::GetRelativePath($directory.FullName, $file.FullName)
-            $destinationFile = Join-Path $target $relative
-            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destinationFile) | Out-Null
-            Copy-Item -LiteralPath $file.FullName -Destination $destinationFile -Force
-        }
-    }
+    $readmePath = Join-Path $root 'mods\README.md'
+    if (-not (Test-Path -LiteralPath $readmePath -PathType Leaf)) { throw "Mods install guide is missing: $readmePath" }
+    Copy-Item -LiteralPath $readmePath -Destination (Join-Path $Destination 'README.md') -Force
 }
 
 $package = Join-Path $root 'build\package'
@@ -83,7 +52,7 @@ if (-not $WithoutUpdater) {
 New-Item -ItemType Directory -Force -Path (Join-Path $dataPackage 'runtime\profiles') | Out-Null
 Get-ChildItem -LiteralPath (Join-Path $root 'modules\game-runtime\profiles') -Exclude 'dev' | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $dataPackage 'runtime\profiles') -Recurse -Force }
 Copy-Item -LiteralPath (Join-Path $root 'modules\modloader\mod-profiles') -Destination (Join-Path $dataPackage 'runtime\profiles\mod-profiles') -Recurse -Force
-Copy-ShroudForgeMods (Join-Path $package 'mods')
+Copy-ModInstallGuide (Join-Path $package 'mods')
 # Explicit release inputs: never ship an installation's generated state, events or locks.
 $configSource = Join-Path $root 'modules/loader-config'
 $configPackage = Join-Path $dataPackage 'config'
@@ -108,10 +77,11 @@ Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
 $releaseZip = [System.IO.Compression.ZipFile]::OpenRead($archive)
 try {
     $entryNames = @($releaseZip.Entries | ForEach-Object { $_.FullName })
+    $modsEntries = @($entryNames | Where-Object { $_.StartsWith('mods/', [StringComparison]::OrdinalIgnoreCase) })
     $updaterEntryPresent = $entryNames -contains 'shroudforge/shroudforge-updater.exe'
-    if ($entryNames -notcontains 'winmm.dll' -or $entryNames -notcontains 'dbghelp.dll' -or $entryNames -notcontains 'dinput8.dll' -or $entryNames -notcontains 'shroudforge/shroudforge.exe' -or (-not $WithoutUpdater -and -not $updaterEntryPresent) -or ($WithoutUpdater -and $updaterEntryPresent) -or $entryNames -notcontains 'shroudforge/shroudforge-runtime.dll' -or $entryNames -notcontains 'shroudforge/kfc-runtime.dll' -or $entryNames -notcontains 'shroudforge/config/modloader-config.json' -or
+    if ($modsEntries.Count -ne 1 -or $modsEntries[0] -ne 'mods/README.md' -or $entryNames -notcontains 'winmm.dll' -or $entryNames -notcontains 'dbghelp.dll' -or $entryNames -notcontains 'dinput8.dll' -or $entryNames -notcontains 'shroudforge/shroudforge.exe' -or (-not $WithoutUpdater -and -not $updaterEntryPresent) -or ($WithoutUpdater -and $updaterEntryPresent) -or $entryNames -notcontains 'shroudforge/shroudforge-runtime.dll' -or $entryNames -notcontains 'shroudforge/kfc-runtime.dll' -or $entryNames -notcontains 'shroudforge/config/modloader-config.json' -or
         $entryNames -notcontains 'shroudforge/version.json' -or $entryNames -notcontains 'shroudforge/runtime/profiles/enshrouded/client/1076226.json' -or $entryNames -notcontains 'shroudforge/runtime/profiles/mod-profiles/README.md' -or $entryNames -notcontains 'shroudforge/runtime/profiles/mod-profiles/creative.json') {
-        throw 'Release archive is missing the launcher, loader configuration, version file, or mod compatibility profiles.'
+        throw 'Release archive is missing the mod install guide, launcher, loader configuration, version file, or mod compatibility profiles.'
     }
 } finally {
     $releaseZip.Dispose()
