@@ -44,6 +44,9 @@ import type { AnimatedThemeId, ThemeId } from './themes/theme-types'
 import type { UpdaterCommand } from '../../updater/ui/update-types'
 import './styles.css'
 
+const SHOW_SHROUDEDIT_COMING_SOON = true
+const SHROUDEDIT_SUPPORT_EMAIL = 'support@shroudedit.com'
+
 function runtimeProblemMessage(code: RuntimeProblemCode | undefined): TranslationKey {
   switch (code) {
     case 'profile-unavailable':
@@ -832,6 +835,34 @@ export function App() {
             </NavGroup>}
           </aside>
           <section className="content">
+            {page === 'discover' && !activeMod && SHOW_SHROUDEDIT_COMING_SOON && (
+              <FeatureBanner
+                variant="promo"
+                brand="SHROUDEDIT"
+                title={t('discover.teaser.title')}
+                titleId="shroudedit-teaser-title"
+                description={t('discover.teaser.description')}
+                media={<img src={shroudEditHammer} alt="" />}
+                badge={t('discover.teaser.badge')}
+              >
+                <p className="feature-banner-contact">
+                  {t('discover.teaser.contact')}
+                </p>
+                <div className="feature-banner-actions">
+                  <button
+                    className="button ghost"
+                    type="button"
+                    onClick={() =>
+                      postRequest('open-url', {
+                        url: `mailto:${SHROUDEDIT_SUPPORT_EMAIL}`,
+                      })
+                    }
+                  >
+                    {SHROUDEDIT_SUPPORT_EMAIL}
+                  </button>
+                </div>
+              </FeatureBanner>
+            )}
             {showVanillaBanner && (
               <FeatureBanner
                 variant="warning"
