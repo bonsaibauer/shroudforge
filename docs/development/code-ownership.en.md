@@ -58,7 +58,7 @@ modules/                       # Product modules and application entrypoints
     profiles/                 # Complete approved profiles for individual game builds
   game-profile-discovery/     # Optional native beta-profile preparation from exact cached images
 kfc-parser/                   # Direct parser Git submodule
-mods/                         # Independent Lua mod packages, including world-editor
+mods/                         # Player install guide copied into the release ZIP
 dev/
   build/                      # Product, runtime, website, and complete dev/release build actions
   parser/                     # Prepare the pinned parser submodule integration
@@ -234,7 +234,7 @@ A **profile** is reviewed information for a particular Enshrouded build and targ
 
 `native/code-inventory/resolve_original_call_graph.*` decodes bounded original control flow with Zydis and follows direct calls from registered names. It owns code selection evidence and the shared exact-byte evidence checks used by spawn and voxel writes, not permission to invoke arbitrary functions. `native/impact/submit_building_prop_spawn.*` validates and submits the original building helper with owned command arguments. `native/building/spawn_building_prop.cpp` confirms the exact allocated entity ID and required building components before returning its handle. `native/voxels/write_registered_voxel_grid.*` owns the admitted exact-cell Store writer, aligned chunk preservation, readback, rollback and session fencing. `read_registered_voxel_grid.*` owns the canonical `PinnedRegion` reader used by public reads and writer snapshots/readback. The existing public voxel entrypoint owns bounded retries only for rejection before dispatch.
 
-The Lua World Editor under `mods/world-editor/src/` owns blueprint planning and its session-bound undo journal. `operations.lua` waits for temporary native readiness before placement. `history.lua` restores recorded cells and removes placed props by their handles, independently of the game's bounded undo history. `mod.lua` refreshes readiness and `preview.lua` publishes it through the existing editor-state export.
+The Lua World Editor package is maintained separately in the `shroudforge-mods` repository. Within `world-editor/src/`, `operations.lua` owns blueprint planning and waits for temporary native readiness before placement. `history.lua` restores recorded cells and removes placed props by their handles, independently of the game's bounded undo history. `mod.lua` refreshes readiness and `preview.lua` publishes it through the existing editor-state export.
 
 The dedicated-server coordinators in `operations.lua` and `history.lua` pass the authenticated peer's validated anchor and undo transaction into those same placement and restoration actions. They do not duplicate native feature requirements, grid validation or availability sampling. `p2p.lua` owns framing, transfer integrity, authorization callbacks and result delivery. The editor callback interval is 100 ms. Additional client readiness observations run at most once per two accumulated callback seconds and pause during active work.
 
@@ -257,7 +257,7 @@ The release ZIP contains these main program files:
 | **shroudforge/kfc-runtime.dll** | Native runtime used for approved in-game operations. |
 | **shroudforge/version.json** | Release version and list of files managed by system updates. |
 | **shroudforge/config/modloader-config.json** | Loader and module settings, including custom storage locations. |
-| **mods/<id>/** | Mod packages included in the release. |
+| **mods/README.md** | Install guide for mod packages. |
 
 ShroudForge also creates or updates these working files as you use it:
 
@@ -275,7 +275,7 @@ ShroudForge also creates or updates these working files as you use it:
 
 The Settings → Storage locations page can redirect the mods, status, logs, cache, exports, updates, UI-data, and runtime-data folders. Those paths resolve through `modules/loader-config/resolve_installation_paths.rs`; modules should use that resolver instead of constructing paths themselves. The game install root, configuration file, and injected DLL locations stay fixed because the Windows bootstrap needs them before the configurable storage paths can be read. Selecting a folder changes where new files are written; it does not copy existing files. A custom mods folder outside the game directory may not be discovered by EML.
 
-System updates manage the program files and bundled mods. They do not replace **modloader-config.json**, the selected status file, the write lock, or the mod-update check lock. Bundled mod files are installed under the configured mods folder.
+System releases manage the program files and the **mods/README.md** install guide. They do not replace **modloader-config.json**, the selected status file, the write lock, or the mod-update check lock. Separately installed mod packages stay under the configured Mods folder and use the mod-package installation workflow for updates.
 
 ## Build and development actions
 

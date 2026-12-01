@@ -3,8 +3,8 @@ use mlua::Lua;
 #[test]
 fn unlimited_flight_uses_public_runtime_api_and_restores_owned_values() -> mlua::Result<()> {
     let lua = Lua::new();
-    let root =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods/sf-unlimited-flight/src");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/mod-package-sources/unlimited-flight/src");
     lua.globals().set(
         "flight_source",
         std::fs::read_to_string(root.join("mod.lua")).unwrap(),
