@@ -33,6 +33,7 @@ import type { TranslationKey } from '../../ui-resources/i18n'
 import { DEFAULT_WIKI_CATEGORY } from '../../wiki/mediawiki-api'
 import { createRoot } from 'react-dom/client'
 import flyingDragon from '../../../assets/flying_dragon.svg'
+import shroudEditHammer from '../../../assets/shroudedit-hammer.png'
 import { ThemeEffects } from './themes/theme-effects'
 import {
   SentryConsentDialog,
