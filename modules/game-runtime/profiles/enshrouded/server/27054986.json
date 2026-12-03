@@ -46,7 +46,7 @@
     "changeTrackerRva": 6761904,
     "enabled": true,
     "executionAuthorityMode": 0,
-    "executionModeOffset": 14776776,
+    "executionModeOffset": 14783944,
     "id": "ecs-native-thread-scene-gate-v1",
     "maximumTrackingQueueCapacity": 1048576,
     "maximumWriteBytes": 65536,
@@ -123,7 +123,8 @@
       "ECS writes require the original local-authority lifetime and Scene gates, validated membership, full snapshot comparison, and zero A/B tracking bits. Components using either tracking category remain blocked. Structural write validation does not prove a gameplay effect.",
       "Function RVAs for build 26083076 were mapped from reciprocal unique static code evidence and checked against the exact executable. New-build runtime reads and gameplay effects still require live verification.",
       "The repository production native contract verifier passed the exact build 27054986 building-prop helper, source-index, callees, and profile-value checks for sourceEntityIdsOffset 2104 and allocationFailureMarkerValue 42. No gameplay spawn effect has been run.",
-      "The running exact-build server selected this profile and reported registry=ready, layout=ready, entity_access=guarded-read-write, entity_realm=local-authority. The headless server reported game_thread=unavailable. The target entityDefinitionUuidOffset and system-dependency mapping remain unverified, and no gameplay spawn effect has been run."
+      "The running exact-build server selected this profile and reported registry=ready, layout=ready, entity_access=guarded-read-write, entity_realm=local-authority. The headless server reported game_thread=unavailable. The target entityDefinitionUuidOffset and system-dependency mapping remain unverified, and no gameplay spawn effect has been run.",
+      "Static correction for build 27054986: executionModeOffset is executionEntityManagerOffset + 8 (0xe195c8), where the execution-owner constructor at RVA 0x622c80 stores the mode byte; the executable has 66 byte accesses at that displacement and none at the build 26430253 value 14776776 (0xe179c8), which on this build lies inside the systems array. recordBuilderRva is 0x6a2ee0, whose 312-instruction body matches the build 26430253 record builder at 0x69ef00; on this build 0x69ef00 is inside another function's epilogue. Checked against the exact executable only; no live run with these values."
     ],
     "ownerChain": "docs/evidence/runtime/2026-10-21-enshrouded-server-25988414.de.md",
     "resourceAtomicScalarWriteEvidence": "docs/evidence/runtime/2026-10-21-enshrouded-server-25988414.de.md",
@@ -253,7 +254,7 @@
     "accessSetPackRva": 6410816,
     "compatibilityPredicateRva": 6591248,
     "id": "ecs-system-dependencies-v1",
-    "recordBuilderRva": 6942464,
+    "recordBuilderRva": 6958816,
     "slots": [
       {
         "accessMode": "configuration-read",
