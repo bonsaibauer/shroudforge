@@ -4,6 +4,14 @@ title: "[Feature]: "
 labels:
   - feature
 body:
+  - type: checkboxes
+    id: duplicate-check
+    attributes:
+      label: Please confirm the following.
+      options:
+        - label: "I checked the [existing issues](https://github.com/bonsaibauer/shroudforge/issues?q=is%3Aissue) for duplicate problems"
+          required: true
+
   - type: markdown
     attributes:
       value: |
