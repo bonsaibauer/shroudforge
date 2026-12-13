@@ -111,7 +111,6 @@ $parallelTasks = @(
     }
     if (-not $RustOnly) {
         (Start-BuildPhaseJob -Name 'kfc-runtime' -ScriptPath (Join-Path $actions 'build_kfc_runtime.ps1'))
-        (Start-BuildPhaseJob -Name 'windows-bootstrap' -ScriptPath (Join-Path $actions 'build_windows_bootstrap.ps1'))
     }
 )
 try {

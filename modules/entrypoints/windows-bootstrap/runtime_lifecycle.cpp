@@ -1,4 +1,5 @@
 #include "bootstrap_state.h"
+#include "directinput_chain.h"
 
 using namespace BootstrapImplementation;
 
@@ -133,6 +134,13 @@ DWORD WINAPI run(void*) {
         FreeLibrary(runtime);
         return 1;
     }
+    startup_stage(root, "directinput-chain-init");
+    std::string directinput_error;
+    if (!DirectInputChain::Install(directinput_error)) {
+        startup_failed(root, "directinput-chain-init", directinput_error);
+        FreeLibrary(runtime);
+        return 1;
+    }
     // Install native hooks while the executable entrypoint is still parked.
     // Releasing it first races hook writes against short-lived startup threads.
     startup_stage(root, "native-provider-init");
@@ -149,10 +157,20 @@ DWORD WINAPI run(void*) {
     try {
         create_watchdog = std::thread([&] {
             std::unique_lock lock(create_watchdog_mutex);
-            if (!create_watchdog_condition.wait_for(lock, std::chrono::seconds(15),
-                    [&] { return create_finished; })) {
+            const auto create_started = std::chrono::steady_clock::now();
+            bool watchdog_reported = false;
+            while (!create_watchdog_condition.wait_for(lock,
+                    std::chrono::milliseconds(10), [&] { return create_finished; })) {
                 lock.unlock();
-                log('E', "Runtime initialization has not returned after 15 seconds at runtime-create. Inspect the last [shroudforge::runtime] startup stage above");
+                std::string directinput_error;
+                if (!DirectInputChain::Refresh(directinput_error)) {
+                    log('W', "Could not refresh DirectInput imports for a newly loaded module: " + directinput_error);
+                }
+                if (!watchdog_reported && std::chrono::steady_clock::now() - create_started >= std::chrono::seconds(15)) {
+                    log('E', "Runtime initialization has not returned after 15 seconds at runtime-create. Inspect the last [shroudforge::runtime] startup stage above");
+                    watchdog_reported = true;
+                }
+                lock.lock();
             }
         });
     } catch (...) {
@@ -199,6 +217,10 @@ DWORD WINAPI run(void*) {
         previous = now;
         last_turn.store(seconds_now(), std::memory_order_relaxed);
         EcsRuntime::Tick();
+        std::string refresh_error;
+        if (!DirectInputChain::Refresh(refresh_error)) {
+            log('W', "Could not refresh DirectInput imports for a newly loaded module: " + refresh_error);
+        }
         if (now >= next_runtime_status) {
             if (!heartbeat_thread) write_runtime_heartbeat(root, last_turn.load(std::memory_order_relaxed));
             const auto status = EcsRuntime::Status();

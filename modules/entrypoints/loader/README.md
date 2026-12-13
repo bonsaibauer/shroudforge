@@ -25,12 +25,15 @@ runtime only.
 
 ## Windows proxy and native DLL flow
 
-`dbghelp.dll` and `dinput8.dll` are the loader's game-root proxy entrypoints,
-alongside the game executable. They forward the corresponding Windows DLL
-exports. When the game loads either proxy, it starts the loader. With ShroudForge
-installed, the proxy hands startup to the root `winmm.dll` bootstrap, which
-starts ShroudForge against the sibling `mods/` folder. The ShroudForge release
-ships these proxy DLLs. mod packages do not contain or replace them.
+`dbghelp.dll` is the single game-root ShroudForge proxy and bootstrap, alongside
+the game executable. It forwards the Windows `dbghelp.dll` exports, selects the
+configured EML or ShroudForge backend, and runs the ShroudForge startup gate
+when ShroudForge is selected. The DirectInput chain host is part of this same
+DLL and redirects the game's loaded `DirectInput8Create` imports when a chain
+provider is selected. Ordinary DLLs in `mods/` continue to load through the
+Windows loader. ShroudForge no longer installs root `dinput8.dll` or
+`winmm.dll`. The system DirectInput and WinMM libraries provide their normal
+exports. Mod packages do not contain or replace the root bootstrap.
 
 EML mods register package DLLs with `loader.runtime.register_dll(path)`. The API
 collects those paths during mod execution. the EML runtime loads them into the

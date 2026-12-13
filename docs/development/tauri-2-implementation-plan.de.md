@@ -116,9 +116,7 @@ Beide Archive bleiben getrennt und behalten die vorhandene Struktur: Proxy-DLLs 
 
 ```text
 shroudforge-windows-<version>-<build>.zip
-  winmm.dll
   dbghelp.dll
-  dinput8.dll
   mods/
   shroudforge/
     shroudforge.exe
@@ -137,9 +135,7 @@ Die bestehende `shroudforge.exe` bleibt Hauptprogramm und Tauri-Host; sie behäl
 
 ```text
 shroudforge-linux-<version>-<build>.zip
-  winmm.dll
   dbghelp.dll
-  dinput8.dll
   mods/
   shroudforge/
     shroudforge.AppImage
@@ -152,6 +148,8 @@ shroudforge-linux-<version>-<build>.zip
     licenses/
     version.json                 # hostTarget: linux-x86_64
 ```
+
+`dbghelp.dll` is the Windows PE entry for Wine/Proton in the Linux deployment; it is not a native Linux `.so` injector.
 
 `shroudforge.exe` ist hier **keine zweite Linux-Oberfläche**. Der vorhandene Hotkeycode startet genau diese EXE im Modus `--keyboard-input`, um SDL-Eingabe vom injizierten Spielprozess zu isolieren. Dieser Modus benötigt kein WebView und bleibt für Proton erhalten. Die Windows-Bootstrapaufrufe für Modloader-, Debug-Console- und World-Editor-Fenster werden dagegen auf den nativen Linux-Host umgeleitet. Das Windows-Updater-EXE entfällt im Linux-ZIP, weil Updates nativ durch `shroudforge-updater.AppImage` laufen.
 

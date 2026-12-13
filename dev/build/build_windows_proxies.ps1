@@ -7,9 +7,10 @@ $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $output = Join-Path $root 'build/x64'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
+Remove-Item -LiteralPath (Join-Path $output 'winmm.dll'),(Join-Path $output 'dinput8.dll') -Force -ErrorAction SilentlyContinue
 $cargoTargetPath = if ([IO.Path]::IsPathRooted($CargoTargetDir)) { [IO.Path]::GetFullPath($CargoTargetDir) } else { [IO.Path]::GetFullPath((Join-Path $root $CargoTargetDir)) }
 $cachePath = $null
-$fileNames = @('dbghelp.dll', 'dinput8.dll')
+$fileNames = @('dbghelp.dll')
 $stopwatch = [Diagnostics.Stopwatch]::StartNew()
 function Copy-VerifiedProxy([string]$Source, [string]$Destination, [string]$ExpectedHash) {
     Copy-Item -LiteralPath $Source -Destination $Destination -Force
@@ -68,18 +69,16 @@ try {
         Write-Host "[component-cache] proxies build key=$CacheKey"
     }
 
-    & cargo build --locked --manifest-path (Join-Path $root 'kfc-parser\Cargo.toml') --release -p dbghelp-proxy -p dinput8-proxy --target-dir $cargoTargetPath --timings
-    if ($LASTEXITCODE -ne 0) { throw 'EML-compatible Windows proxy build failed.' }
+    & (Join-Path $PSScriptRoot 'build_windows_bootstrap.ps1') -CargoTargetDir $CargoTargetDir
     foreach ($name in $fileNames) {
-        $binary = Join-Path $cargoTargetPath "release/$name"
-        if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Windows proxy build output is missing: $binary" }
-        Copy-VerifiedProxy -Source $binary -Destination (Join-Path $output $name) -ExpectedHash (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant()
+        $binary = Join-Path $output $name
+        if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Windows entrypoint build output is missing: $binary" }
     }
 
     if ($cachePath) {
         New-Item -ItemType Directory -Force -Path $cachePath | Out-Null
         $files = foreach ($name in $fileNames) {
-            $binary = Join-Path $cargoTargetPath "release/$name"
+            $binary = Join-Path $output $name
             $binaryHash = (Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant()
             $cachedBinary = Join-Path $cachePath $name
             Copy-VerifiedProxy -Source $binary -Destination $cachedBinary -ExpectedHash $binaryHash

@@ -185,7 +185,8 @@ switch ($Component) {
         if ($LASTEXITCODE -ne 0) { throw 'Cannot fingerprint repository Gitlinks.' }
         $repositoryIndex = Get-TextHash $stageListing
         $recipeFiles += Join-Path $PSScriptRoot 'build_windows_proxies.ps1'
-        $recipe = 'cargo build --locked --release -p dbghelp-proxy -p dinput8-proxy, parser workspace profile and default rustc host target'
+        $recipeFiles += Join-Path $PSScriptRoot 'build_windows_bootstrap.ps1'
+        $recipe = 'statically linked Rust dbghelp proxy plus Windows bootstrap and DirectInput IAT chain in one dbghelp.dll'
     }
     'sdl' {
         $inputs += @(Get-WorkingFiles (Join-Path $root 'modules/hotkeys/SDL'))

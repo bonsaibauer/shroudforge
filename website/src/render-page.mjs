@@ -160,13 +160,12 @@ export function renderPage({ releases, generatedAt, siteUrl, config, securityRep
 					<figcaption class="visually-hidden">ShroudForge folder structure inside the Enshrouded game folder</figcaption>
 					<pre><code><span class="tree-root">Enshrouded/</span>  <span class="tree-description">your game folder</span>
 ├─ <span class="tree-item">enshrouded.exe</span>  <span class="tree-description">the game</span>
-├─ <span class="tree-item">dbghelp.dll</span>     <span class="tree-description">ShroudForge DLL</span>
-├─ <span class="tree-item">dinput8.dll</span>     <span class="tree-description">ShroudForge DLL</span>
-├─ <span class="tree-item">winmm.dll</span>       <span class="tree-description">ShroudForge game hook</span>
+├─ <span class="tree-item">dbghelp.dll</span>     <span class="tree-description">ShroudForge entrypoint</span>
 ├─ <span class="tree-item">shroudforge/</span>    <span class="tree-description">loader, libraries, and settings</span>
 │  └─ <span class="tree-item">shroudforge.exe</span>
 └─ <span class="tree-item">mods/</span>           <span class="tree-description">mod packages</span></code></pre>
 				</figure>
+				<p>When updating manually from an older ShroudForge ZIP, remove its old root <code>winmm.dll</code> and <code>dinput8.dll</code>. Keep proxy DLLs installed by other mods.</p>
 				<p class="installation-path">A common Steam folder is:<span class="installation-path-row"><code id="installation-path">C:\\Program Files (x86)\\Steam\\steamapps\\common\\Enshrouded</code><button class="copy-path-button" id="copy-installation-path" type="button">${icon('copy')}<span class="copy-path-label" aria-live="polite">Copy path</span></button></span></p>
 				<p class="installation-finish">That’s it. Start Enshrouded and press F9 to open the Modloader.</p>
 			</section>

@@ -359,15 +359,15 @@ fn load_library(root: &Path, entry: &DllLoadEntry) -> (Option<isize>, Result<(),
     };
     type SetDinputProvider = unsafe extern "system" fn(HMODULE) -> i32;
     let provider_setter: Option<SetDinputProvider> = if entry.mode == DllLoadMode::Dinput8 {
-        // The game proxy, System32 and native mods may all use this basename.
-        // Resolve the installation's host explicitly instead of picking one.
-        let host_path = match root.join("dinput8.dll").canonicalize() {
+        // dbghelp.dll is the sole ShroudForge entry and owns the DirectInput IAT
+        // dispatcher. Resolve that installation's module explicitly.
+        let host_path = match root.join("dbghelp.dll").canonicalize() {
             Ok(path) => path,
             Err(error) => {
                 return (
                     None,
                     Err(format!(
-                        "ShroudForge's dinput8 chain host could not be resolved in the game folder: {error}. Install the matching ShroudForge dinput8.dll and restart"
+                        "ShroudForge's DirectInput chain host could not be resolved in the game folder: {error}. Install the matching ShroudForge dbghelp.dll and restart"
                     )),
                 );
             }
@@ -382,7 +382,7 @@ fn load_library(root: &Path, entry: &DllLoadEntry) -> (Option<isize>, Result<(),
             unsafe { GetProcAddress(host, c"ShroudforgeSetDinput8Provider".as_ptr().cast()) }
         };
         let Some(setter) = setter else {
-            return (None, Err("This DLL needs ShroudForge's dinput8 chain host. Install the matching ShroudForge dinput8.dll in the game folder and restart".into()));
+            return (None, Err("This DLL needs ShroudForge's DirectInput chain host. Install the matching ShroudForge dbghelp.dll in the game folder and restart".into()));
         };
         Some(unsafe { std::mem::transmute(setter) })
     } else {

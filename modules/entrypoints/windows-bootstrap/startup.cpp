@@ -1,4 +1,5 @@
 #include "bootstrap_state.h"
+#include "directinput_chain.h"
 
 using namespace BootstrapImplementation;
 
@@ -56,28 +57,63 @@ bool is_supported_game_process() {
 }
 }
 
+namespace {
+bool shroudforge_backend{};
+bool proxy_initialized{};
+}
+
+extern "C" int WINAPI ShroudforgeProxyProcessAttach(HMODULE module);
+extern "C" void WINAPI ShroudforgeProxyProcessDetach(BOOL process_terminating);
+
 extern "C" __declspec(dllexport) BOOL __cdecl ShroudforgeStop(DWORD timeout_milliseconds) {
     if (stop_event) SetEvent(stop_event);
     if (!runtime_thread) return TRUE;
     return WaitForSingleObject(runtime_thread, timeout_milliseconds) == WAIT_OBJECT_0;
 }
 
+extern "C" BOOL WINAPI ShroudforgeBootstrapAttach(HMODULE module) {
+    self_module = module;
+    // dbghelp.dll also contains the Rust proxy and its TLS. Do not disable
+    // thread notifications for the merged module.
+    if (!is_supported_game_process()) return TRUE;
+    stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (!stop_event) return FALSE;
+    if (!StartupGate::Install()) {
+        CloseHandle(stop_event);
+        stop_event = nullptr;
+        return FALSE;
+    }
+    runtime_thread = CreateThread(nullptr, 0, run, nullptr, 0, nullptr);
+    if (!runtime_thread) {
+        SetEvent(stop_event);
+        CloseHandle(stop_event);
+        stop_event = nullptr;
+        return FALSE;
+    }
+    return TRUE;
+}
+
+extern "C" void WINAPI ShroudforgeBootstrapDetach(BOOL process_terminating) {
+    if (!process_terminating) {
+        DirectInputChain::Shutdown();
+        if (stop_event) SetEvent(stop_event);
+    }
+}
+
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         self_module = module;
-        DisableThreadLibraryCalls(module);
-        // winmm.dll is found beside every executable in the game directory.
-        // The bundled ShroudForge UI also runs there, but must never bootstrap
-        // another runtime or race Enshrouded's asset startup.
-        if (!is_supported_game_process()) return TRUE;
-        stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-        if (!stop_event) return FALSE;
-        if (!StartupGate::Install()) return FALSE;
-        runtime_thread = CreateThread(nullptr, 0, run, nullptr, 0, nullptr);
-        return runtime_thread != nullptr;
+        const auto route = ShroudforgeProxyProcessAttach(module);
+        if (route < 0) return FALSE;
+        proxy_initialized = true;
+        if (route == 0) return TRUE;
+        shroudforge_backend = true;
+        return ShroudforgeBootstrapAttach(module);
     }
-    if (reason == DLL_PROCESS_DETACH && reserved == nullptr && stop_event) {
-        SetEvent(stop_event);
+    if (reason == DLL_PROCESS_DETACH) {
+        const auto process_terminating = reserved != nullptr;
+        if (shroudforge_backend) ShroudforgeBootstrapDetach(process_terminating);
+        if (proxy_initialized) ShroudforgeProxyProcessDetach(process_terminating ? TRUE : FALSE);
     }
     return TRUE;
 }

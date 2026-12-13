@@ -117,10 +117,6 @@ jobs:
         shell: pwsh
         run: .\dev\build\build_kfc_runtime.ps1 -ParallelJobs 2
 
-      - name: Build Windows bootstrap
-        shell: pwsh
-        run: .\dev\build\build_windows_bootstrap.ps1
-
       - name: Check Windows bootstrap startup gating
         shell: pwsh
         run: |
@@ -133,7 +129,6 @@ jobs:
           name: shroudforge-native-${{ github.run_id }}
           path: |
             build/x64/kfc-runtime.dll
-            build/x64/winmm.dll
           if-no-files-found: error
           retention-days: 1
 
@@ -152,6 +147,8 @@ jobs:
         run: |
           git submodule update --init --recursive -- kfc-parser
           if ($LASTEXITCODE -ne 0) { throw 'Proxy source checkout failed.' }
+          git submodule update --init --recursive -- modules/game-runtime/native/json
+          if ($LASTEXITCODE -ne 0) { throw 'Bootstrap JSON dependency checkout failed.' }
           .\dev\parser\prepare_parser.ps1
 
       - name: Fingerprint proxy inputs
@@ -185,7 +182,6 @@ jobs:
           name: shroudforge-proxies-${{ github.run_id }}
           path: |
             build/x64/dbghelp.dll
-            build/x64/dinput8.dll
           if-no-files-found: error
           retention-days: 1
 

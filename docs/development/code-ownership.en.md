@@ -250,9 +250,7 @@ The release ZIP contains these main program files:
 
 | Installed file | What it is for |
 | --- | --- |
-| **winmm.dll** | Starts the ShroudForge bridge beside Enshrouded. |
-| **dbghelp.dll** | Windows proxy and normal game-imported entry to the ShroudForge bridge. |
-| **dinput8.dll** | Alternative bootstrap and DirectInput chain host for native mods selected by the DLL Manager. |
+| **dbghelp.dll** | Single Windows proxy and ShroudForge bootstrap entry. It forwards system DbgHelp exports and hosts the DirectInput chain dispatcher. |
 | **shroudforge/shroudforge-runtime.dll** | Loader library used by the bridge. |
 | **shroudforge/shroudforge.exe** | Main program: launcher, command-line tools, and linked ShroudForge modules. |
 | **shroudforge/shroudforge-updater.exe** | Owns update checks and actions, queued work, versioned migration jobs, and recycle-bin operations. The Modloader UI sends actions to its request mode. |

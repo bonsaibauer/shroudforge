@@ -60,6 +60,7 @@ ShroudForge is the loader that finds, checks, and starts mods for **Enshrouded**
 3. Right-click the downloaded ZIP and choose **Extract All**.
 4. Open the Enshrouded folder that contains **enshrouded.exe**.
 5. Copy the files from the ZIP into that folder, beside **enshrouded.exe**.
+   When updating manually from an older ShroudForge ZIP, remove the old ShroudForge `winmm.dll` and `dinput8.dll` from the game folder. Keep proxy DLLs installed by other mods.
 6. Start Enshrouded and press **F9** to open the Modloader.
 
 A common Steam folder is:
@@ -94,7 +95,7 @@ Install ShroudForge and the mod on your PC and on the server.
    For an existing `docker run` setup, add this option to its command:
 
    ```bash
-   -e 'WINEDLLOVERRIDES=dbghelp=native,builtin;winmm=native,builtin' \
+   -e 'WINEDLLOVERRIDES=dbghelp=native,builtin' \
    ```
 
    For Docker Compose, add the setting under `environment`, as shown in this complete example:
@@ -109,7 +110,7 @@ Install ShroudForge and the mod on your PC and on the server.
        volumes:
          - ./gamefiles:/opt/enshrouded
        environment:
-         - "WINEDLLOVERRIDES=dbghelp=native,builtin;winmm=native,builtin"
+         - "WINEDLLOVERRIDES=dbghelp=native,builtin"
    ```
 
    Keep your existing image, ports, volume, and other settings. After changing the environment, recreate the Docker container. The normal server port is **15637/udp**.
