@@ -501,11 +501,18 @@ mod tests {
             let fixture = tempfile::tempdir().unwrap();
             let executable = fixture.path().join(executable_name);
             std::fs::write(&executable, []).unwrap();
-            let package = fixture.path().join("installed-mod");
-            std::fs::create_dir(&package).unwrap();
+            shroudforge_loader_config::config::initialize_loader_config(fixture.path()).unwrap();
+            let package =
+                shroudforge_loader_config::paths::mods_dir(fixture.path()).join("example");
+            let downloaded = fixture.path().join("downloaded");
+            std::fs::create_dir_all(&package).unwrap();
+            std::fs::create_dir(&downloaded).unwrap();
             let manifest =
                 json!({"id":"example","name":"Example","version":"1.0.0","enabled":false});
             std::fs::write(package.join("mod.json"), manifest.to_string()).unwrap();
+            let mut next = manifest;
+            next["version"] = json!("2.0.0");
+            std::fs::write(downloaded.join("mod.json"), next.to_string()).unwrap();
             let native_dll = package.join("native.dll");
             std::fs::write(&native_dll, []).unwrap();
             let wine_path = |path: &Path| {
@@ -557,6 +564,10 @@ mod tests {
             });
             publish(&status);
             assert!(!check(fixture.path(), std::slice::from_ref(&package)).unwrap());
+            let mut older_loader = status.clone();
+            older_loader.as_object_mut().unwrap().remove("executable");
+            publish(&older_loader);
+            assert!(!check(fixture.path(), std::slice::from_ref(&package)).unwrap());
             let other_dll = fixture.path().join("unrelated.dll");
             std::fs::write(&other_dll, []).unwrap();
             let mut unrelated = status.clone();
@@ -578,6 +589,28 @@ mod tests {
                     "{field}"
                 );
             }
+            let replace = || {
+                crate::replace_installed_mod::replace_catalog_mod(
+                    fixture.path(),
+                    "example",
+                    &downloaded,
+                    &package,
+                    "example-project",
+                    "version-2",
+                )
+            };
+            let mut loaded = status.clone();
+            loaded["dllPlan"] = json!([{"path":wine_path(&native_dll)}]);
+            publish(&loaded);
+            assert_eq!(replace().unwrap_err(), "UPDATE_WAITING_FOR_GAME");
+            assert!(native_dll.is_file());
+
+            publish(&status);
+            replace().unwrap();
+            let installed =
+                shroudforge_package::config::read_manifest_path(fixture.path(), &package).unwrap();
+            assert_eq!(installed.version.to_string(), "2.0.0");
+            assert!(!installed.enabled);
         }
     }
 
