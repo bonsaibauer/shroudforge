@@ -1,16 +1,24 @@
-param([string]$CargoTargetDir = 'target')
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $output = Join-Path $root 'build/x64'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 $visualStudio = & (Join-Path $PSScriptRoot 'find_visual_studio.ps1')
-$msbuild = Join-Path $visualStudio 'MSBuild/Current/Bin/MSBuild.exe'
-$cargoTargetPath = if ([IO.Path]::IsPathRooted($CargoTargetDir)) { [IO.Path]::GetFullPath($CargoTargetDir) } else { [IO.Path]::GetFullPath((Join-Path $root $CargoTargetDir)) }
-$proxyLibrary = Join-Path $cargoTargetPath 'release\dbghelp.lib'
-& cargo build --locked --manifest-path (Join-Path $root 'kfc-parser\Cargo.toml') --release -p dbghelp-proxy --features dbghelp-proxy/embedded-bootstrap --target-dir $cargoTargetPath --config 'build.rustflags=["-C","target-feature=+crt-static"]' --timings
-if ($LASTEXITCODE -ne 0) { throw 'ShroudForge dbghelp proxy static library build failed.' }
-if (-not (Test-Path -LiteralPath $proxyLibrary -PathType Leaf)) { throw "ShroudForge dbghelp proxy library is missing: $proxyLibrary" }
-$bootstrap = Join-Path $root 'modules\entrypoints\windows-bootstrap\ShroudForge.Bootstrap.vcxproj'
-& $msbuild $bootstrap /m /t:Build /p:Configuration=Release /p:Platform=x64 "/p:OutDir=$output\" "/p:RustProxyLib=$proxyLibrary"
-if ($LASTEXITCODE -ne 0) { throw 'ShroudForge dbghelp entrypoint build failed.' }
+$proxyLibrary = Join-Path $output 'dbghelp-proxy.lib'
+$modloaderLibrary = Join-Path $output 'shroudforge-modloader.lib'
+foreach ($library in @($proxyLibrary, $modloaderLibrary)) {
+    if (-not (Test-Path -LiteralPath $library -PathType Leaf)) {
+        throw "Merged dbghelp input library is missing: $library. Build Windows proxies and the modloader before linking the entrypoint."
+    }
+}
+$cmake = Join-Path $visualStudio 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'
+$parallelJobCount = [Math]::Min(2, [Environment]::ProcessorCount)
+$nativeBuild = Join-Path $root 'build/native-runtime'
+& $cmake -S $root -B $nativeBuild -A x64 `
+    "-DSHROUDFORGE_NATIVE_COMPILE_JOBS=$parallelJobCount" `
+    "-DSHROUDFORGE_PROXY_STATIC_LIB=$proxyLibrary" `
+    "-DSHROUDFORGE_MODLOADER_STATIC_LIB=$modloaderLibrary" `
+    "-DSHROUDFORGE_OUTPUT_DIR=$output"
+if ($LASTEXITCODE -ne 0) { throw 'Merged ShroudForge native runtime configuration failed.' }
+& $cmake --build $nativeBuild --config Release --target shroudforge-dbghelp --parallel $parallelJobCount
+if ($LASTEXITCODE -ne 0) { throw 'Merged ShroudForge dbghelp entrypoint build failed.' }
 if (-not (Test-Path -LiteralPath (Join-Path $output 'dbghelp.dll') -PathType Leaf)) { throw 'ShroudForge dbghelp entrypoint output is missing.' }

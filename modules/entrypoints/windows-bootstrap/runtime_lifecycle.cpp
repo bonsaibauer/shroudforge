@@ -1,5 +1,6 @@
 #include "bootstrap_state.h"
 #include "directinput_chain.h"
+#include "../loader/runtime_abi.h"
 
 using namespace BootstrapImplementation;
 
@@ -78,15 +79,7 @@ DWORD WINAPI run(void*) {
         return 1;
     }
     if (vanilla) {
-        const auto path = shroudforge_directory(root) / L"shroudforge-runtime.dll";
-        const auto runtime = LoadLibraryW(path.c_str());
-        if (!runtime) {
-            startup_failed(root, "vanilla-preparation", "Could not load the startup preparation component. " + windows_error(GetLastError()));
-            return 1;
-        }
-        const auto prepare = reinterpret_cast<PrepareStartup>(GetProcAddress(runtime, "shroudforge_prepare_vanilla"));
-        const bool prepared = prepare && prepare(root.c_str());
-        FreeLibrary(runtime);
+        const bool prepared = shroudforge_prepare_vanilla(root.c_str());
         if (!prepared) {
             startup_failed(root, "vanilla-preparation", "Could not verify and restore the original game files. See the ShroudForge log.");
             return 1;
@@ -100,52 +93,32 @@ DWORD WINAPI run(void*) {
         return 0;
     }
     clear_runtime_heartbeat(root);
-    // Check the release manifest before starting any UI or loading runtime DLLs.
+    // Check the release manifest before starting UI or runtime initialization.
     startup_stage(root, "startup-update-check");
     if (!run_startup_update_check(root)) return 1;
-    // Start the independent log viewer before any ShroudForge DLL or mod code
-    // can fail during process startup.
+    // Start the independent log viewer before runtime initialization or mod
+    // code can fail during process startup.
     start_debug_console(root);
-    const auto runtime_path = shroudforge_directory(root) / L"shroudforge-runtime.dll";
-    startup_stage(root, "runtime-dll-load");
-    const auto runtime = LoadLibraryW(runtime_path.c_str());
-    if (!runtime) {
-        const auto error = GetLastError();
-        startup_failed(root, "runtime-dll-load", "shroudforge-runtime.dll could not be loaded. " + windows_error(error));
-        EcsRuntime::Shutdown();
-        return 1;
-    }
-    const auto prepare_startup = reinterpret_cast<PrepareStartup>(
-        GetProcAddress(runtime, "shroudforge_prepare_startup"));
-    const auto create = reinterpret_cast<CreateRuntime>(GetProcAddress(runtime, "shroudforge_create"));
-    const auto update = reinterpret_cast<UpdateRuntime>(GetProcAddress(runtime, "shroudforge_update"));
-    const auto destroy = reinterpret_cast<DestroyRuntime>(GetProcAddress(runtime, "shroudforge_destroy"));
-    if (!prepare_startup || !create || !update || !destroy) {
-        startup_failed(root, "runtime-exports", "runtime exports are incomplete");
-        FreeLibrary(runtime);
-        return 1;
-    }
+    startup_stage(root, "runtime-linked-in");
     startup_stage(root, "runtime-exports-resolved");
     start_modloader_ui(root);
     start_world_editor_ui(root);
     startup_stage(root, "startup-preparation");
-    if (!prepare_startup(root.c_str())) {
+    if (!shroudforge_prepare_startup(root.c_str())) {
         startup_failed(root, "startup-preparation", "Startup preparation failed. See the preceding asset or DLL Manager error. Game startup was stopped before releasing the entrypoint");
-        FreeLibrary(runtime);
         return 1;
     }
     startup_stage(root, "directinput-chain-init");
     std::string directinput_error;
     if (!DirectInputChain::Install(directinput_error)) {
         startup_failed(root, "directinput-chain-init", directinput_error);
-        FreeLibrary(runtime);
         return 1;
     }
     // Install native hooks while the executable entrypoint is still parked.
     // Releasing it first races hook writes against short-lived startup threads.
     startup_stage(root, "native-provider-init");
-    if (!EcsRuntime::Initialize()) {
-        log('W', "KFC Runtime initialization failed: " + EcsRuntime::Status());
+    if (!KfcRuntimeBridge::Initialize()) {
+        log('W', "KFC Runtime initialization failed: " + KfcRuntimeBridge::Status());
     }
     log("Startup assets and native-provider setup complete. Releasing the game entrypoint");
     startup.release();
@@ -176,7 +149,7 @@ DWORD WINAPI run(void*) {
     } catch (...) {
         log('W', "Could not start runtime-create watchdog");
     }
-    void* handle = create(root.c_str());
+    void* handle = shroudforge_create(root.c_str());
     {
         std::lock_guard lock(create_watchdog_mutex);
         create_finished = true;
@@ -185,8 +158,7 @@ DWORD WINAPI run(void*) {
     if (create_watchdog.joinable()) create_watchdog.join();
     if (!handle) {
         startup_failed(root, "runtime-create", "Runtime initialization returned no handle. See preceding runtime log entries");
-        EcsRuntime::Shutdown();
-        FreeLibrary(runtime);
+        KfcRuntimeBridge::Shutdown();
         return 1;
     }
     startup_stage(root, "runtime-ready");
@@ -216,14 +188,14 @@ DWORD WINAPI run(void*) {
         const auto delta = std::chrono::duration<double>(now - previous).count();
         previous = now;
         last_turn.store(seconds_now(), std::memory_order_relaxed);
-        EcsRuntime::Tick();
+        KfcRuntimeBridge::Tick();
         std::string refresh_error;
         if (!DirectInputChain::Refresh(refresh_error)) {
             log('W', "Could not refresh DirectInput imports for a newly loaded module: " + refresh_error);
         }
         if (now >= next_runtime_status) {
             if (!heartbeat_thread) write_runtime_heartbeat(root, last_turn.load(std::memory_order_relaxed));
-            const auto status = EcsRuntime::Status();
+            const auto status = KfcRuntimeBridge::Status();
             const auto state = runtime_status_state(status);
             if (state != previous_runtime_status) {
                 log('D', "KFC Runtime details " + status);
@@ -232,7 +204,7 @@ DWORD WINAPI run(void*) {
             }
             next_runtime_status = now + std::chrono::seconds(2);
         }
-        if (!update(handle, delta)) {
+        if (!shroudforge_update(handle, delta)) {
             startup_failed(root, "runtime-update", "Runtime update failed. Stopping the Lua runtime");
             break;
         }
@@ -240,13 +212,12 @@ DWORD WINAPI run(void*) {
     if (heartbeat_stop) SetEvent(heartbeat_stop);
     if (heartbeat.joinable()) heartbeat.join();
     if (heartbeat_stop) CloseHandle(heartbeat_stop);
-    destroy(handle);
-    EcsRuntime::Shutdown();
+    shroudforge_destroy(handle);
+    KfcRuntimeBridge::Shutdown();
     stop_world_editor_ui();
     stop_modloader_ui();
     stop_debug_console();
     clear_runtime_heartbeat(root);
-    FreeLibrary(runtime);
     log("Runtime stopped");
     start_pending_update(root);
     return 0;

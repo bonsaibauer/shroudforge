@@ -908,18 +908,17 @@ their existing separate namespace; this change does not add a second mod API.
 
 ## Build and verification
 
-Build both parts together:
+Build the native entrypoint with the Rust proxy, Modloader, and KFC runtime:
 
 ```powershell
-cmake --build build/native-runtime --config Release --target kfc-runtime
-cargo build --release -p shroudforge-modloader --lib
+.\dev\build\build_windows_proxies.ps1
+.\dev\build\build_modloader.ps1
+.\dev\build\build_windows_bootstrap.ps1
 ```
 
-Artifacts: `build/native-runtime/bin/kfc-runtime.dll` and
-`target/release/shroudforge_modloader.dll` (installed as `shroudforge-runtime.dll`).
-Both updated DLLs are needed. Already running games retain their loaded code;
-installing the pair and restarting activates the new API. No restart or live
-DLL replacement was performed during the read-only verification.
+The installed game runtime is `dbghelp.dll`. Its KFC API remains available at
+ABI version 12. Already running games retain their loaded code, so restart the
+game after replacing the entrypoint.
 
 The normal discovery runner now writes `components.json` in addition to
 reflection/code evidence. Full captured registries and production-reader checks

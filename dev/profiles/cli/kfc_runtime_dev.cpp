@@ -13,7 +13,7 @@ void usage() {
         "  scan-functions <enshrouded.exe> <function-catalog.json> [--out <scan-report.json>]\n"
         "  capture-process <pid> [--out <process-capture.json>]\n"
         "  import-ecs-capture <capture.log> --image-report <image.json> --reflection <kfc-parser-reflection.json> [--id <profile-id>] [--out <component-catalog.json>]\n"
-        "  inspect-provider <kfc-runtime.dll> [--out <provider-report.json>]\n"
+        "  inspect-provider <dbghelp.dll> [--out <provider-report.json>]\n"
         "  validate-profile <profile.json>\n"
         "  approve-profile <draft.json> --function-scan <scan.json> --components <catalog.json>\n"
         "  generate-profile <base-profile.json> <image-report.json> <scan-report.json> --kfc-format <3|4> --components <live-capture.json> --out <draft.json>\n\n"

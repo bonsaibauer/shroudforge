@@ -290,7 +290,7 @@ bool refresh_loaded_modules(std::string& error) {
 }
 }
 
-extern "C" __declspec(dllexport) BOOL WINAPI ShroudforgeSetDinput8Provider(HMODULE module) {
+extern "C" BOOL WINAPI ShroudforgeSetDinput8Provider(HMODULE module) {
     if (!module || module == BootstrapImplementation::self_module) return FALSE;
     const auto create = GetProcAddress(module, "DirectInput8Create");
     if (!create || create == reinterpret_cast<FARPROC>(&DirectInput8CreateDispatch) ||

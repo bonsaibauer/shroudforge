@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace EcsRuntime {
+namespace KfcRuntimeBridge {
 bool Initialize();
 void Tick();
 std::string Status();

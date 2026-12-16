@@ -7,7 +7,7 @@ rust-version.workspace = true
 build = "../build_windows_app_icon.rs"
 
 [lib]
-crate-type = ["rlib", "cdylib"]
+crate-type = ["rlib", "staticlib"]
 path = "embedded.rs"
 
 [[bin]]

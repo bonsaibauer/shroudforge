@@ -109,9 +109,6 @@ $parallelTasks = @(
             CargoTargetDir = $cargoTargetPath
         })
     }
-    if (-not $RustOnly) {
-        (Start-BuildPhaseJob -Name 'kfc-runtime' -ScriptPath (Join-Path $actions 'build_kfc_runtime.ps1'))
-    }
 )
 try {
     Wait-BuildPhaseJobs -Jobs $parallelTasks
@@ -130,6 +127,9 @@ Invoke-BuildPhase -Name 'modloader-workspace-build' -Action {
     & (Join-Path $actions 'build_modloader.ps1') -CargoTargetDir $cargoTargetPath -UseInstalledDependencies -SkipUiBuild
 }
 if (-not $RustOnly) {
+    Invoke-BuildPhase -Name 'merged-windows-entrypoint' -Action {
+        & (Join-Path $actions 'build_windows_bootstrap.ps1')
+    }
     Invoke-BuildPhase -Name 'package-release' -Action {
         & (Join-Path $actions 'package_release.ps1') -BuildNumber $BuildNumber -Version $version -BuildType $BuildType -WithoutUpdater:$WithoutUpdater
     }

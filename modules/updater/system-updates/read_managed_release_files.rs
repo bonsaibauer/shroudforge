@@ -52,10 +52,19 @@ pub(crate) fn obsolete_managed_paths(
         let obsolete_bootstrap_alias = ["winmm.dll", "dinput8.dll"]
             .iter()
             .any(|path| relative.eq_ignore_ascii_case(path));
-        if (!obsolete_mod && !obsolete_updater && !obsolete_bootstrap_alias)
-            || current
-                .iter()
-                .any(|path| path.eq_ignore_ascii_case(relative))
+        // These runtime libraries are now statically linked into dbghelp.dll.
+        // Remove them only when the installed manifest proves ShroudForge owned them.
+        let obsolete_runtime_component = [
+            "shroudforge/shroudforge-runtime.dll",
+            "shroudforge/kfc-runtime.dll",
+        ]
+        .iter()
+        .any(|path| relative.eq_ignore_ascii_case(path));
+        if (!obsolete_mod
+            && !obsolete_updater
+            && !obsolete_bootstrap_alias
+            && !obsolete_runtime_component)
+            || current.iter().any(|path| path.eq_ignore_ascii_case(relative))
         {
             continue;
         }

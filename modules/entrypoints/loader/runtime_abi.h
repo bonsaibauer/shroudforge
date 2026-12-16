@@ -1,0 +1,20 @@
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+bool shroudforge_prepare_vanilla(const wchar_t* game);
+bool shroudforge_prepare_startup(const wchar_t* game);
+void* shroudforge_create(const wchar_t* game);
+bool shroudforge_update(void* handle, double delta_seconds);
+void shroudforge_destroy(void* handle);
+void shroudforge_game_profile_discovery_log(
+    uint8_t level, const wchar_t* game_root, const char* message);
+
+#ifdef __cplusplus
+}
+#endif

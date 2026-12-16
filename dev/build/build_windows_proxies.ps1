@@ -10,7 +10,7 @@ New-Item -ItemType Directory -Force -Path $output | Out-Null
 Remove-Item -LiteralPath (Join-Path $output 'winmm.dll'),(Join-Path $output 'dinput8.dll') -Force -ErrorAction SilentlyContinue
 $cargoTargetPath = if ([IO.Path]::IsPathRooted($CargoTargetDir)) { [IO.Path]::GetFullPath($CargoTargetDir) } else { [IO.Path]::GetFullPath((Join-Path $root $CargoTargetDir)) }
 $cachePath = $null
-$fileNames = @('dbghelp.dll')
+$fileNames = @('dbghelp-proxy.lib')
 $stopwatch = [Diagnostics.Stopwatch]::StartNew()
 function Copy-VerifiedProxy([string]$Source, [string]$Destination, [string]$ExpectedHash) {
     Copy-Item -LiteralPath $Source -Destination $Destination -Force
@@ -69,7 +69,11 @@ try {
         Write-Host "[component-cache] proxies build key=$CacheKey"
     }
 
-    & (Join-Path $PSScriptRoot 'build_windows_bootstrap.ps1') -CargoTargetDir $CargoTargetDir
+    & cargo build --locked --manifest-path (Join-Path $root 'kfc-parser\Cargo.toml') --release -p dbghelp-proxy --features dbghelp-proxy/embedded-bootstrap --target-dir $cargoTargetPath --config 'build.rustflags=["-C","target-feature=+crt-static"]' --timings
+    if ($LASTEXITCODE -ne 0) { throw 'ShroudForge dbghelp proxy static library build failed.' }
+    $proxyLibrary = Join-Path $cargoTargetPath 'release\dbghelp.lib'
+    if (-not (Test-Path -LiteralPath $proxyLibrary -PathType Leaf)) { throw "ShroudForge dbghelp proxy static library is missing: $proxyLibrary" }
+    Copy-Item -LiteralPath $proxyLibrary -Destination (Join-Path $output 'dbghelp-proxy.lib') -Force
     foreach ($name in $fileNames) {
         $binary = Join-Path $output $name
         if (-not (Test-Path -LiteralPath $binary -PathType Leaf)) { throw "Windows entrypoint build output is missing: $binary" }

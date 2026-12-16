@@ -571,7 +571,7 @@ fn symbol(name: &[u8]) -> Option<*const ()> {
     use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
     unsafe {
         let module = GetModuleHandleW(
-            "kfc-runtime.dll\0"
+            "dbghelp.dll\0"
                 .encode_utf16()
                 .collect::<Vec<_>>()
                 .as_ptr(),

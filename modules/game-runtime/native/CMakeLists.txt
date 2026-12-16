@@ -32,8 +32,8 @@ add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../game-profile-discovery"
 set_property(TARGET Zydis Zycore PROPERTY MSVC_RUNTIME_LIBRARY
     "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-# Profiles are package data under paths.runtime/profiles. The provider embeds
-# licenses only, so a profile update never requires recompiling this DLL.
+# Profiles are package data under paths.runtime/profiles. The native runtime
+# embeds licenses only, so profile updates never require recompiling the entrypoint.
 set(generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${generated_dir}")
 set(runtime_license_rc "${generated_dir}/runtime_licenses.rc")
@@ -45,7 +45,7 @@ string(APPEND runtime_license_content
     "\"ZYCORE_LICENSE\" RCDATA \"${zycore_license_path}\"\n")
 file(CONFIGURE OUTPUT "${runtime_license_rc}" CONTENT "@runtime_license_content@" @ONLY)
 
-add_library(kfc-runtime SHARED
+add_library(kfc-runtime OBJECT
     ecs/bind_world_entities.cpp
     ecs/resolve_entity_handle.cpp
     ecs/resolve_entity_command_queue.cpp
@@ -129,14 +129,10 @@ target_include_directories(kfc-runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/json/single_include")
 target_compile_features(kfc-runtime PRIVATE cxx_std_20)
 target_compile_definitions(kfc-runtime PRIVATE
-    KFC_RUNTIME_BUILD WIN32_LEAN_AND_MEAN NOMINMAX)
+    KFC_RUNTIME_BUILD KFC_RUNTIME_DEF_EXPORTS WIN32_LEAN_AND_MEAN NOMINMAX)
 target_link_libraries(kfc-runtime PRIVATE bcrypt Zydis shroudforge-game-profile-discovery)
 set_property(TARGET kfc-runtime PROPERTY MSVC_RUNTIME_LIBRARY
     "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-foreach(configuration DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
-    set_target_properties(kfc-runtime PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY_${configuration} "${CMAKE_BINARY_DIR}/bin")
-endforeach()
 if(MSVC)
     target_compile_options(kfc-runtime PRIVATE /W4 /EHsc
         "$<$<COMPILE_LANGUAGE:CXX>:/MP${SHROUDFORGE_NATIVE_COMPILE_JOBS}>")

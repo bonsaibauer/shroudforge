@@ -281,11 +281,12 @@ flowchart LR
     K --> J
 ~~~ 
 
-At startup, the Windows bridge finds **kfc-runtime.dll** and checks its ABI
-version before calling runtime functions. If the version is not supported, the
-bridge stops safely. Component registration discovery and metadata inspection
-have their own readiness state. A missing game profile does not establish an
-entity manager, dispatcher, or writable world context.
+At startup, the Windows bridge resolves the KFC ABI exports from the loaded
+**dbghelp.dll** and checks the ABI version before calling runtime functions. If
+the version is not supported, the bridge stops safely. Component registration
+discovery and metadata inspection have their own readiness state. A missing
+game profile does not establish an entity manager, dispatcher, or writable
+world context.
 
 The runtime is built and shipped with ShroudForge. There is no separate runtime download or release.
 
