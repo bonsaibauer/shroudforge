@@ -330,6 +330,8 @@ jobs:
     needs: release-check
     if: needs.release-check.outputs.build_release == 'true'
     uses: ./.github/workflows/platform-packages.yml
+    secrets:
+      SHROUDFORGE_SENTRY_DSN: ${{ secrets.SHROUDFORGE_SENTRY_DSN }}
 
   build:
     name: Package verified build outputs

@@ -1,6 +1,9 @@
 name: Build ShroudForge platform packages
 on:
   workflow_call:
+    secrets:
+      SHROUDFORGE_SENTRY_DSN:
+        required: false
 
 permissions:
   contents: read
@@ -53,10 +56,13 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           cargo check --locked -p shroudforge-desktop --features desktop -p shroudforge-cli
           cargo test --locked -p shroudforge-release-feed --lib
+          cargo test --locked -p shroudforge-logging --lib
           cargo test --locked -p shroudforge-updater --lib installation::tests
           cargo test --locked -p shroudforge-updater --lib installation_availability_tests
           cargo test --locked -p shroudforge-modloader-ui --lib host::desktop::tests
       - name: Bundle desktop and CLI
+        env:
+          SHROUDFORGE_SENTRY_DSN: ${{ secrets.SHROUDFORGE_SENTRY_DSN }}
         shell: pwsh
         run: ./dev/build/package_platform.ps1 -Platform $env:PLATFORM -Bundles $env:BUNDLES -Version $env:GITHUB_REF_NAME -BuildNumber $env:GITHUB_RUN_ID
       - uses: actions/upload-artifact@v7

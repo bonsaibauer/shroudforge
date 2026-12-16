@@ -10,6 +10,8 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $output = Join-Path $root 'build/platform-packages'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'
+$env:SHROUDFORGE_DESKTOP_VERSION = $Version
+$env:SHROUDFORGE_DESKTOP_BUILD = $BuildNumber
 $release = Join-Path $env:CARGO_TARGET_DIR 'release'
 $cli = if ($IsWindows) { 'shroudforgectl.exe' } else { 'shroudforgectl' }
 $extra = @()
@@ -28,8 +30,6 @@ try {
     }
     $overrides = Join-Path $root 'build/platform-config.json'
     $config = @{version = $Version}
-    $env:SHROUDFORGE_DESKTOP_VERSION = $Version
-    $env:SHROUDFORGE_DESKTOP_BUILD = $BuildNumber
     if (!$IsWindows) {
         $icons = Join-Path $root 'build/platform-icons'
         npx --yes "@tauri-apps/cli@2.13.1" icon "$root/assets/shroudedit-hammer.png" --output $icons

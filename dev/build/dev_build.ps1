@@ -28,6 +28,7 @@ $repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $actions = Join-Path $repositoryRoot 'dev\build'
 $cargoTargetPath = if ([IO.Path]::IsPathRooted($CargoTargetDir)) { [IO.Path]::GetFullPath($CargoTargetDir) } else { [IO.Path]::GetFullPath((Join-Path $repositoryRoot $CargoTargetDir)) }
 if ($BuildNumber -notmatch '^[A-Za-z0-9._-]+$') { throw 'BuildNumber contains invalid path characters.' }
+$env:SHROUDFORGE_BUILD_NUMBER = $BuildNumber
 if (($SkipProxies -or $SkipDiagnostics) -and -not $RustOnly) {
     throw 'SkipProxies and SkipDiagnostics require RustOnly. Full builds always include these phases.'
 }
