@@ -1,0 +1,67 @@
+name: Build ShroudForge platform packages
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, platform: windows-x64, bundles: nsis }
+          - { runner: windows-11-arm, platform: windows-arm64, bundles: nsis }
+          - { runner: ubuntu-24.04, platform: linux-x64, bundles: 'appimage,deb' }
+          - { runner: ubuntu-24.04-arm, platform: linux-arm64, bundles: 'appimage,deb' }
+          - { runner: macos-latest, platform: macos-universal, bundles: dmg }
+    runs-on: ${{ matrix.runner }}
+    env:
+      CARGO_INCREMENTAL: "0"
+      PLATFORM: ${{ matrix.platform }}
+      BUNDLES: ${{ matrix.bundles }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Prepare workspace
+        shell: pwsh
+        run: |
+          git submodule update --init --recursive -- kfc-parser modules/hotkeys/SDL
+          if ($LASTEXITCODE) { throw 'Submodule setup failed' }
+          if ($env:GITHUB_REF_NAME -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version branch' }
+          Set-Content -LiteralPath VERSION -Value $env:GITHUB_REF_NAME -Encoding ascii
+          ./dev/parser/prepare_parser.ps1
+      - name: Linux WebKit and bundle dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libdbus-1-dev libxdo-dev libfuse2t64
+      - name: macOS universal toolchains
+        if: runner.os == 'macOS'
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - name: Build existing Modloader frontend
+        working-directory: modules/modloader/ui
+        run: |
+          npm ci
+          npm run build
+      - name: Check platform-specific desktop and server code
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo check --locked -p shroudforge-desktop --features desktop -p shroudforge-cli
+          cargo test --locked -p shroudforge-release-feed --lib
+          cargo test --locked -p shroudforge-updater --lib installation::tests
+          cargo test --locked -p shroudforge-updater --lib installation_availability_tests
+          cargo test --locked -p shroudforge-modloader-ui --lib host::desktop::tests
+      - name: Bundle desktop and CLI
+        shell: pwsh
+        run: ./dev/build/package_platform.ps1 -Platform $env:PLATFORM -Bundles $env:BUNDLES -Version $env:GITHUB_REF_NAME -BuildNumber $env:GITHUB_RUN_ID
+      - uses: actions/upload-artifact@v7
+        with:
+          name: platform-${{ matrix.platform }}-${{ github.run_id }}
+          path: build/platform-packages/*
+          if-no-files-found: error
+          retention-days: 1

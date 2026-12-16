@@ -114,7 +114,7 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: shroudforge-proxies-${{ github.run_id }}
-          path: .
+          path: build/x64
 
       - name: Download Rust runtime static library
         uses: actions/download-artifact@v7
@@ -320,9 +320,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  platforms:
+    needs: release-check
+    if: needs.release-check.outputs.build_release == 'true'
+    uses: ./.github/workflows/platform-packages.yml
+
   build:
     name: Package verified build outputs
-    needs: [native, rust, diagnostics]
+    needs: [native, rust, diagnostics, platforms]
     permissions:
       contents: read
     runs-on: windows-latest
@@ -354,6 +359,13 @@ jobs:
           name: shroudforge-rust-${{ github.run_id }}
           path: .
 
+      - name: Download platform packages for the same build
+        uses: actions/download-artifact@v7
+        with:
+          pattern: platform-*-${{ github.run_id }}
+          merge-multiple: true
+          path: build
+
       - name: Package verified build outputs
         shell: pwsh
         run: .\dev\build\package_release.ps1 -BuildNumber "${{ github.run_id }}" -Version "${{ steps.version.outputs.value }}" -BuildType dev
@@ -366,6 +378,12 @@ jobs:
           path: |
             build/shroudforge-*.zip
             build/shroudforge-*.zip.sha256
+            build/client-shroudforge-*.zip
+            build/client-shroudforge-*.zip.sha256
+            build/server-shroudforge-*.zip
+            build/server-shroudforge-*.zip.sha256
+            build/desktop-shroudforge-*
+            build/cli-shroudforge-*
           if-no-files-found: error
 
   defender:
@@ -503,6 +521,11 @@ jobs:
           fi
 
           mkdir -p scanned-release
+          for package in build/{desktop,cli}-shroudforge-*; do
+            [[ "$package" == *.sha256 ]] && continue
+            (cd build && sha256sum --check "$(basename "$package").sha256")
+            cp -- "$package" scanned-release/
+          done
           for archive in "${archives[@]}"; do
             destination="scanned-release/$(basename "${archive%.zip}")"
             mkdir -p "$destination"
@@ -718,6 +741,12 @@ jobs:
           files: |
             build/shroudforge-*.zip
             build/shroudforge-*.zip.sha256
+            build/client-shroudforge-*.zip
+            build/client-shroudforge-*.zip.sha256
+            build/server-shroudforge-*.zip
+            build/server-shroudforge-*.zip.sha256
+            build/desktop-shroudforge-*
+            build/cli-shroudforge-*
             release-security-report/*.zip
             release-security-report/*.zip.sha256
           body_path: changelog/${{ needs.build.outputs.version }}.md

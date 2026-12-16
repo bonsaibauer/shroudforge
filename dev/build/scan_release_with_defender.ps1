@@ -102,7 +102,7 @@ function Restore-DefenderAvailability {
 }
 
 try {
-    $archives = @(Get-ChildItem -LiteralPath $ArchiveDirectory -Filter 'shroudforge-*.zip' -File)
+    $archives = @(Get-ChildItem -LiteralPath $ArchiveDirectory -File | Where-Object { $_.Name -match '^(((client|server)-)?shroudforge-.*\.zip$|(desktop|cli)-shroudforge-)' -and $_.Extension -ne '.sha256' })
     if ($archives.Count -eq 0) {
         throw "No release ZIPs were found in '$ArchiveDirectory'."
     }
@@ -115,7 +115,9 @@ try {
         $scanArchive = Join-Path $scanRoot $archive.Name
         Copy-Item -LiteralPath $archive.FullName -Destination $scanArchive
         $destination = Join-Path $scanRoot ([IO.Path]::GetFileNameWithoutExtension($archive.Name))
-        Expand-Archive -LiteralPath $archive.FullName -DestinationPath $destination
+        if ($archive.Extension -eq '.zip') {
+            Expand-Archive -LiteralPath $archive.FullName -DestinationPath $destination
+        }
     }
 
     $report.prepared_file_count = @(Get-ChildItem -LiteralPath $scanRoot -File -Recurse).Count

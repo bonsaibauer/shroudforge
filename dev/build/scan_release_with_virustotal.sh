@@ -319,7 +319,11 @@ if [[ -z "${VT_API_KEY:-}" ]]; then
   append_global_error 'The VT_API_KEY GitHub Actions secret is not configured.'
 else
   shopt -s nullglob
-  archives=("$archive_directory"/shroudforge-*.zip)
+  archives=("$archive_directory"/shroudforge-*.zip "$archive_directory"/{client,server}-shroudforge-*.zip)
+  for package in "$archive_directory"/{desktop,cli}-shroudforge-*; do
+    [[ "$package" == *.sha256 ]] && continue
+    archives+=("$package")
+  done
   if ((${#archives[@]} == 0)); then
     append_global_error "No shroudforge release ZIPs were found in '$archive_directory'."
   else

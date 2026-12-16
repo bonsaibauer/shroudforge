@@ -88,6 +88,9 @@ try {
 }
 $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
 Set-Content -LiteralPath $checksum -Value "$archiveHash  $([IO.Path]::GetFileName($archive))" -Encoding ascii
+foreach ($target in 'client','server') {
+    & (Join-Path $PSScriptRoot 'package_managed.ps1') -Target $target -Package $package -Manifest $versionManifest -OutputDirectory (Join-Path $root 'build')
+}
 Assert-BuildPath $package
 Remove-Item -LiteralPath $package -Recurse -Force
 
