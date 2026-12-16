@@ -845,6 +845,10 @@ mod restore_release_files;
 #[path = "system-updates/remove_release_files.rs"]
 mod remove_release_files;
 
+#[path = "system-updates/migrate_legacy_shroudforge_dlls.rs"]
+mod migrate_legacy_shroudforge_dlls;
+pub(crate) use migrate_legacy_shroudforge_dlls::migrate_legacy_shroudforge_dlls;
+
 #[path = "control/capture_original_game_files.rs"]
 mod capture_original_game_files;
 #[cfg(windows)]

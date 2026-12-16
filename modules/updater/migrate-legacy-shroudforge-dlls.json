@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "migration.legacy-shroudforge-dlls",
+  "revision": 1,
+  "name": "Remove legacy ShroudForge DLLs",
+  "description": "Removes obsolete ShroudForge DLLs when prior update records prove ownership.",
+  "trigger": "after-install",
+  "repeatable": true,
+  "action": "migrate-legacy-shroudforge-dlls"
+}

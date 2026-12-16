@@ -1695,6 +1695,42 @@ fn read_manifest(entry: &Path) -> Result<EntryManifest, String> {
     Ok(manifest)
 }
 
+pub(crate) fn read_verified_system_update_file(
+    root: &Path,
+    id: &str,
+    relative: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    validate_entry_id(id)?;
+    let relative_path = validate_release_path(relative)?;
+    let manifest_relative = format!("shroudforge/recycle-bin/{id}/manifest.json");
+    let saved_relative = format!("shroudforge/recycle-bin/{id}/files/{relative}");
+    crate::validate_update_paths::validate_file_path(root, &manifest_relative)?;
+    crate::validate_update_paths::validate_file_path(root, &saved_relative)?;
+
+    let entry = shroudforge_loader_config::paths::recycle_bin_dir(root).join(id);
+    let manifest = read_manifest(&entry)?;
+    if manifest.reason != "System update" {
+        return Ok(None);
+    }
+    let Some(recorded) = manifest
+        .files
+        .iter()
+        .find(|file| file.path.eq_ignore_ascii_case(relative))
+    else {
+        return Ok(None);
+    };
+    let saved = entry.join("files").join(relative_path);
+    let actual = stored_file_with_cancellation(&saved, relative, None)?;
+    if &actual != recorded {
+        return Err(format!(
+            "saved file failed its integrity check in system update {id}: {relative}"
+        ));
+    }
+    fs::read(saved)
+        .map(Some)
+        .map_err(|error| format!("could not read saved system update file {relative}: {error}"))
+}
+
 fn unique_stamp() -> u128 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
