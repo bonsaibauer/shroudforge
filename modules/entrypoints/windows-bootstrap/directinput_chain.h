@@ -9,4 +9,4 @@ bool Refresh(std::string& error);
 void Shutdown();
 }
 
-extern "C" __declspec(dllexport) BOOL WINAPI ShroudforgeSetDinput8Provider(HMODULE module);
+extern "C" BOOL WINAPI ShroudforgeSetDinput8Provider(HMODULE module);

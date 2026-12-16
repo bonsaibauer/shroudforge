@@ -28,12 +28,13 @@ runtime only.
 `dbghelp.dll` is the single game-root ShroudForge proxy and bootstrap, alongside
 the game executable. It forwards the Windows `dbghelp.dll` exports, selects the
 configured EML or ShroudForge backend, and runs the ShroudForge startup gate
-when ShroudForge is selected. The DirectInput chain host is part of this same
-DLL and redirects the game's loaded `DirectInput8Create` imports when a chain
-provider is selected. Ordinary DLLs in `mods/` continue to load through the
-Windows loader. ShroudForge no longer installs root `dinput8.dll` or
-`winmm.dll`. The system DirectInput and WinMM libraries provide their normal
-exports. Mod packages do not contain or replace the root bootstrap.
+when ShroudForge is selected. The Rust Modloader and native KFC runtime are
+statically linked into this same DLL. The DirectInput chain host also redirects
+the game's loaded `DirectInput8Create` imports when a chain provider is
+selected. Ordinary DLLs in `mods/` continue to load through the Windows loader.
+ShroudForge no longer installs root `dinput8.dll` or `winmm.dll`. The system
+DirectInput and WinMM libraries provide their normal exports. Mod packages do
+not contain or replace the root bootstrap.
 
 EML mods register package DLLs with `loader.runtime.register_dll(path)`. The API
 collects those paths during mod execution. the EML runtime loads them into the

@@ -1,6 +1,6 @@
 ---
 name: extend-native-runtime-abi
-description: Extend or revise the C ABI between kfc-runtime.dll, the Rust runtime bridge, and the Windows bootstrap. Use when exports, native records, ABI versions, or provider symbol requirements change.
+description: Extend or revise the C ABI between the native KFC runtime linked into dbghelp.dll, the Rust runtime bridge, and the Windows bootstrap. Use when exports, native records, ABI versions, or provider symbol requirements change.
 ---
 
 # Extend the Native Runtime ABI
@@ -24,16 +24,16 @@ Use a fixed-width C representation with the existing calling convention. Specify
 
 Implement the operation once in its existing native domain. Add the C export and its matching Rust signature, record representation, and provider lookup. Change the ABI version consistently in all consumers when compatibility changes. Required exports make older providers unavailable. Optional exports require an explicit unsupported result in their Rust adapter. Choose deliberately based on the requested compatibility contract.
 
-The provider loader uses `GetModuleHandleW` and does not load the DLL. Preserve startup ownership and the distinction between a provider that is not loaded yet and a permanent ABI/export error. For JSON exports, reuse `read_native_catalog.rs` and its complete-buffer retry/NUL convention instead of parsing a truncated prefix.
+The provider loader uses `GetModuleHandleW(L"dbghelp.dll")` and does not load another module. Preserve startup ownership and the distinction between a provider that is not loaded yet and a permanent ABI/export error. For JSON exports, reuse `read_native_catalog.rs` and its complete-buffer retry/NUL convention instead of parsing a truncated prefix.
 
 Keep historical runtime profile files byte-for-byte unchanged, including during schema or ABI evolution. Preserve their interpretation through compatible readers or explicitly versioned new contracts. For a new build, use a separate copied profile and the applicable profile skill, with the baseline hash verified before and after.
 
 ## Verify
 
-Build through `pwsh -NoProfile -File dev/build/build_kfc_runtime.ps1`. It configures `build/native-runtime`, builds Release, and copies the provider to `build/x64/kfc-runtime.dll`.
+Build the production DLL through `pwsh -NoProfile -File dev/build/build_windows_proxies.ps1`, `pwsh -NoProfile -File dev/build/build_modloader.ps1`, then `pwsh -NoProfile -File dev/build/build_windows_bootstrap.ps1`. The final command compiles the native objects and links them with both Rust libraries into `build/x64/dbghelp.dll`. `build_kfc_runtime.ps1` compiles the native object target for isolated native development and does not produce a provider DLL.
 
 Run the relevant Rust package checks, for example `cargo test --release -p shroudforge-runtime-bridge`. Add or extend a meaningful private ABI fixture when the change affects layout, capacities, failure publication, or status mapping. Build the affected native test targets explicitly because they are excluded from the default build.
 
-`build/native-runtime/tools/kfc-runtime-dev.exe inspect-provider <dll>` checks only its implemented required export set. Compare the changed exports and required/optional bridge lookups independently. A successful DLL load or ABI check does not verify gameplay behavior.
+`build/native-runtime/tools/kfc-runtime-dev.exe inspect-provider <dll>` checks only its implemented required export set. Point it at `build/x64/dbghelp.dll`. Compare the changed exports and required/optional bridge lookups independently. A successful ABI check does not verify gameplay behavior.
 
 Report the ABI change, native and Rust consumers, compatibility behavior, builds/tests actually run, and any live behavior still unverified.

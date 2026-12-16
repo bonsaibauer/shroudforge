@@ -1,5 +1,6 @@
 #include "bootstrap_state.h"
 #include "directinput_chain.h"
+#include "../loader/runtime_abi.h"
 
 using namespace BootstrapImplementation;
 
@@ -65,7 +66,12 @@ bool proxy_initialized{};
 extern "C" int WINAPI ShroudforgeProxyProcessAttach(HMODULE module);
 extern "C" void WINAPI ShroudforgeProxyProcessDetach(BOOL process_terminating);
 
-extern "C" __declspec(dllexport) BOOL __cdecl ShroudforgeStop(DWORD timeout_milliseconds) {
+extern "C" void __cdecl ShroudforgeGameProfileDiscoveryLog(
+        std::uint8_t level, const wchar_t* game_root, const char* message) {
+    shroudforge_game_profile_discovery_log(level, game_root, message);
+}
+
+extern "C" BOOL __cdecl ShroudforgeStop(DWORD timeout_milliseconds) {
     if (stop_event) SetEvent(stop_event);
     if (!runtime_thread) return TRUE;
     return WaitForSingleObject(runtime_thread, timeout_milliseconds) == WAIT_OBJECT_0;
@@ -73,8 +79,8 @@ extern "C" __declspec(dllexport) BOOL __cdecl ShroudforgeStop(DWORD timeout_mill
 
 extern "C" BOOL WINAPI ShroudforgeBootstrapAttach(HMODULE module) {
     self_module = module;
-    // dbghelp.dll also contains the Rust proxy and its TLS. Do not disable
-    // thread notifications for the merged module.
+    // dbghelp.dll contains the Rust proxy, modloader, and their TLS. Keep
+    // thread notifications enabled for the merged module.
     if (!is_supported_game_process()) return TRUE;
     stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!stop_event) return FALSE;

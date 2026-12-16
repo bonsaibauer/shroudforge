@@ -20,7 +20,7 @@ pub(in crate::windows) fn provider() -> Option<&'static Provider> {
     }
     let loaded = unsafe {
         (|| -> Result<Provider, String> {
-            let module_name: Vec<u16> = "kfc-runtime.dll\0".encode_utf16().collect();
+            let module_name: Vec<u16> = "dbghelp.dll\0".encode_utf16().collect();
             let module = GetModuleHandleW(module_name.as_ptr());
             if module.is_null() {
                 Err("provider-module-not-loaded".to_string())
@@ -248,7 +248,7 @@ pub(in crate::windows) fn provider() -> Option<&'static Provider> {
 
 pub(in crate::windows) fn observed_abi() -> Option<u32> {
     unsafe {
-        let module_name: Vec<u16> = "kfc-runtime.dll\0".encode_utf16().collect();
+        let module_name: Vec<u16> = "dbghelp.dll\0".encode_utf16().collect();
         let module = GetModuleHandleW(module_name.as_ptr());
         if module.is_null() {
             return None;

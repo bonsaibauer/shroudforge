@@ -94,10 +94,10 @@ pub fn shroudforge_program_files_present(root: &Path) -> bool {
     .any(|relative| root.join(relative).is_file())
 }
 pub fn runtime_library(root: &Path) -> PathBuf {
-    data_dir(root).join("shroudforge-runtime.dll")
+    root.join("dbghelp.dll")
 }
 pub fn native_runtime_library(root: &Path) -> PathBuf {
-    data_dir(root).join("kfc-runtime.dll")
+    root.join("dbghelp.dll")
 }
 pub fn runtime_profiles_dir(root: &Path) -> PathBuf {
     runtime_dir(root).join("profiles")

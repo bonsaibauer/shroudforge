@@ -94,22 +94,37 @@ jobs:
           fi
 
   native:
-    name: Build native runtime and bootstrap
+    name: Link the single ShroudForge dbghelp DLL
     if: needs.release-check.outputs.build_release == 'true'
-    needs: release-check
+    needs: [release-check, proxies, rust]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
 
-      - name: Initialize native JSON dependency
+      - name: Initialize native and proxy source
         shell: pwsh
         run: |
+          git submodule update --init --recursive -- kfc-parser
+          if ($LASTEXITCODE -ne 0) { throw 'Proxy source checkout failed.' }
           git submodule update --init --recursive -- modules/game-runtime/native/json
-          if ($LASTEXITCODE -ne 0) { throw 'Native dependency checkout failed.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Native JSON dependency checkout failed.' }
+          .\dev\parser\prepare_parser.ps1
 
-      - name: Build native runtime
+      - name: Download proxy static library
+        uses: actions/download-artifact@v7
+        with:
+          name: shroudforge-proxies-${{ github.run_id }}
+          path: .
+
+      - name: Download Rust runtime static library
+        uses: actions/download-artifact@v7
+        with:
+          name: shroudforge-rust-${{ github.run_id }}
+          path: .
+
+      - name: Build merged dbghelp DLL
         shell: pwsh
-        run: .\dev\build\build_kfc_runtime.ps1 -ParallelJobs 2
+        run: .\dev\build\build_windows_bootstrap.ps1
 
       - name: Check Windows bootstrap startup gating
         shell: pwsh
@@ -117,17 +132,17 @@ jobs:
           & pwsh -NoProfile -File modules/entrypoints/windows-bootstrap/tests/run.ps1
           if ($LASTEXITCODE -ne 0) { throw 'Windows bootstrap tests failed.' }
 
-      - name: Save native build outputs
+      - name: Save merged game runtime
         uses: actions/upload-artifact@v7
         with:
           name: shroudforge-native-${{ github.run_id }}
           path: |
-            build/x64/kfc-runtime.dll
+            build/x64/dbghelp.dll
           if-no-files-found: error
           retention-days: 1
 
   proxies:
-    name: Build or restore verified proxy DLLs
+    name: Build or restore verified proxy static library
     if: needs.release-check.outputs.build_release == 'true'
     needs: release-check
     runs-on: windows-latest
@@ -175,7 +190,7 @@ jobs:
         with:
           name: shroudforge-proxies-${{ github.run_id }}
           path: |
-            build/x64/dbghelp.dll
+            build/x64/dbghelp-proxy.lib
           if-no-files-found: error
           retention-days: 1
 
@@ -289,7 +304,7 @@ jobs:
           name: shroudforge-rust-${{ github.run_id }}
           # Keep the repository root as the common ancestor for these paths.
           path: |
-            build/x64/shroudforge-runtime.dll
+            build/x64/shroudforge-modloader.lib
             build/x64/shroudforge.exe
             build/x64/shroudforge-updater.exe
             modules/hotkeys/SDL/LICENSE.txt
@@ -307,7 +322,7 @@ jobs:
 
   build:
     name: Package verified build outputs
-    needs: [native, proxies, rust, diagnostics]
+    needs: [native, rust, diagnostics]
     permissions:
       contents: read
     runs-on: windows-latest
@@ -338,12 +353,6 @@ jobs:
         with:
           name: shroudforge-rust-${{ github.run_id }}
           path: .
-
-      - name: Download verified proxy DLLs
-        uses: actions/download-artifact@v7
-        with:
-          name: shroudforge-proxies-${{ github.run_id }}
-          path: build/x64
 
       - name: Package verified build outputs
         shell: pwsh

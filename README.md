@@ -60,7 +60,7 @@ ShroudForge is the loader that finds, checks, and starts mods for **Enshrouded**
 3. Right-click the downloaded ZIP and choose **Extract All**.
 4. Open the Enshrouded folder that contains **enshrouded.exe**.
 5. Copy the files from the ZIP into that folder, beside **enshrouded.exe**.
-   When updating manually from an older ShroudForge ZIP, remove the old ShroudForge `winmm.dll` and `dinput8.dll` from the game folder. Keep proxy DLLs installed by other mods.
+   When updating manually from an older ShroudForge ZIP, remove its root `winmm.dll` and `dinput8.dll`, plus `shroudforge/shroudforge-runtime.dll` and `shroudforge/kfc-runtime.dll`. Keep proxy DLLs installed by other mods.
 6. Start Enshrouded and press **F9** to open the Modloader.
 
 A common Steam folder is:

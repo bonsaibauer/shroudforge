@@ -45,7 +45,7 @@ New-Item -ItemType Directory -Force -Path $dataPackage | Out-Null
 $licenses = Join-Path $dataPackage 'licenses'
 New-Item -ItemType Directory -Force -Path $licenses | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'modules/hotkeys/SDL/LICENSE.txt') -Destination (Join-Path $licenses 'SDL3.txt')
-Copy-Item -LiteralPath (Join-Path $output 'shroudforge-runtime.dll'),(Join-Path $output 'shroudforge.exe'),(Join-Path $output 'kfc-runtime.dll') -Destination $dataPackage
+Copy-Item -LiteralPath (Join-Path $output 'shroudforge.exe') -Destination $dataPackage
 if (-not $WithoutUpdater) {
     Copy-Item -LiteralPath (Join-Path $output 'shroudforge-updater.exe') -Destination $dataPackage
 }
@@ -79,7 +79,7 @@ try {
     $entryNames = @($releaseZip.Entries | ForEach-Object { $_.FullName })
     $modsEntries = @($entryNames | Where-Object { $_.StartsWith('mods/', [StringComparison]::OrdinalIgnoreCase) })
     $updaterEntryPresent = $entryNames -contains 'shroudforge/shroudforge-updater.exe'
-    if ($modsEntries.Count -ne 1 -or $modsEntries[0] -ne 'mods/README.md' -or $entryNames -notcontains 'dbghelp.dll' -or $entryNames -contains 'winmm.dll' -or $entryNames -contains 'dinput8.dll' -or $entryNames -notcontains 'shroudforge/shroudforge.exe' -or (-not $WithoutUpdater -and -not $updaterEntryPresent) -or ($WithoutUpdater -and $updaterEntryPresent) -or $entryNames -notcontains 'shroudforge/shroudforge-runtime.dll' -or $entryNames -notcontains 'shroudforge/kfc-runtime.dll' -or $entryNames -notcontains 'shroudforge/config/modloader-config.json' -or
+    if ($modsEntries.Count -ne 1 -or $modsEntries[0] -ne 'mods/README.md' -or $entryNames -notcontains 'dbghelp.dll' -or $entryNames -contains 'winmm.dll' -or $entryNames -contains 'dinput8.dll' -or $entryNames -contains 'shroudforge/shroudforge-runtime.dll' -or $entryNames -contains 'shroudforge/kfc-runtime.dll' -or $entryNames -notcontains 'shroudforge/shroudforge.exe' -or (-not $WithoutUpdater -and -not $updaterEntryPresent) -or ($WithoutUpdater -and $updaterEntryPresent) -or $entryNames -notcontains 'shroudforge/config/modloader-config.json' -or
         $entryNames -notcontains 'shroudforge/version.json' -or $entryNames -notcontains 'shroudforge/runtime/profiles/enshrouded/client/1076226.json' -or $entryNames -notcontains 'shroudforge/runtime/profiles/mod-profiles/README.md' -or $entryNames -notcontains 'shroudforge/runtime/profiles/mod-profiles/creative.json') {
         throw 'Release archive is missing the mod install guide, launcher, loader configuration, version file, or mod compatibility profiles.'
     }

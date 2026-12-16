@@ -10,7 +10,9 @@ extern "C" {
 
 #if defined(_WIN32)
 #define KFC_RUNTIME_CALL __cdecl
-#if defined(KFC_RUNTIME_BUILD)
+#if defined(KFC_RUNTIME_DEF_EXPORTS)
+#define KFC_RUNTIME_API
+#elif defined(KFC_RUNTIME_BUILD)
 #define KFC_RUNTIME_API __declspec(dllexport)
 #else
 #define KFC_RUNTIME_API __declspec(dllimport)

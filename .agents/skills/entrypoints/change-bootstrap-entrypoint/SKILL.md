@@ -9,7 +9,7 @@ Read `.agents/skills/repository/repository-working-rules.md`. Trace the specific
 
 ## Read the Actual Startup Chain
 
-For native bootstrap work, read the affected `modules/entrypoints/windows-bootstrap/` files: `startup.cpp`, `startup_gate.h`, `runtime_lifecycle.cpp`, `runtime_bridge.cpp`, `module_processes.cpp`, `logging.cpp`, `logging_config.h`, `bootstrap_state.h`, and `winmm_proxy.cpp`. Include `ShroudForge.Bootstrap.vcxproj` and the actual packaging caller for output-path changes.
+For native bootstrap work, read the affected `modules/entrypoints/windows-bootstrap/` files: `startup.cpp`, `startup_gate.h`, `runtime_lifecycle.cpp`, `runtime_bridge.cpp`, `module_processes.cpp`, `logging.cpp`, `logging_config.h`, `bootstrap_state.h`, and the active proxy-chain files. Read `modules/entrypoints/windows-bootstrap/CMakeLists.txt`, the root `CMakeLists.txt`, and the actual build/package callers for output-path or linkage changes. The CMake target owns the merged production DLL.
 
 For Rust routes, read `modules/entrypoints/loader/main.rs`, `process_modes.rs`, `command_line.rs`, `embedded.rs`, the affected command, and the module it calls. Follow embedded startup asset preparation, native DLL preparation, updater controller, UI child modes, and stop events where they participate.
 
@@ -19,7 +19,7 @@ For Rust routes, read `modules/entrypoints/loader/main.rs`, `process_modes.rs`, 
 
 Preserve the established order: gate entered, logging/update/required preparation, Rust startup preparation and native provider preparation, entrypoint release, then the runtime lifecycle. Native hooks that depend on pre-entrypoint setup must be ready at their existing boundary. Startup preparation failure must prevent entrypoint release through the existing failure result.
 
-Keep native and Rust lifecycle ABI declarations synchronized. Preserve the proxy's system DLL forwarding names and ordinals. The native bridge loads its canonical runtime path. Avoid a second provider loader or a new installation location.
+Keep native and Rust lifecycle ABI declarations synchronized. Preserve the proxy's system DLL forwarding names and ordinals. When components are statically linked into the proxy, resolve them from the containing module and do not add a second runtime DLL path or provider loader.
 
 Retain dedicated-server headless behavior and the distinct interactive client child modes. Start owned helpers hidden where the existing contract requires it. Pass root, parent PID, stop event, and mode arguments through the existing route. Preserve bounded shutdown and terminate only children owned by this lifecycle. Retain required-update exit meanings, timeout behavior, and pending installation after game exit.
 

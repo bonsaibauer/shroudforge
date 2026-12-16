@@ -1,7 +1,6 @@
 #include "runtime_bridge.h"
 #include "../../game-runtime/native/abi/runtime_api.h"
 #include <windows.h>
-#include <filesystem>
 
 namespace {
 HMODULE provider{};
@@ -13,16 +12,12 @@ VoidFunction tick{}, shutdown{};
 StatusFunction status{};
 std::string error{"provider-not-loaded"};
 }
-namespace EcsRuntime {
+namespace KfcRuntimeBridge {
 bool Initialize() {
     HMODULE self{};
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
         reinterpret_cast<LPCWSTR>(&Initialize), &self)) return false;
-    wchar_t path[32768]{};
-    if (!GetModuleFileNameW(self, path, 32768)) return false;
-    const auto dll = std::filesystem::path(path).parent_path() / L"shroudforge" / L"kfc-runtime.dll";
-    provider = LoadLibraryExW(dll.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-    if (!provider) { error = "kfc-runtime.dll-load-failed"; return false; }
+    provider = self;
     const auto abi = reinterpret_cast<AbiFunction>(GetProcAddress(provider, "KfcRuntimeAbi"));
     const auto initialize = reinterpret_cast<InitializeFunction>(GetProcAddress(provider, "KfcRuntimeInitialize"));
     tick = reinterpret_cast<VoidFunction>(GetProcAddress(provider, "KfcRuntimeTick"));
@@ -35,7 +30,7 @@ bool Initialize() {
                 ",actual=" + std::to_string(actual_abi)
             : "missing-runtime-provider-ABI-export";
         tick = nullptr; shutdown = nullptr; status = nullptr;
-        FreeLibrary(provider); provider = nullptr; return false;
+        provider = nullptr; return false;
     }
     return initialize();
 }
