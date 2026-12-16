@@ -88,5 +88,19 @@ endforeach()
 if(MSVC)
     target_compile_options(shroudforge-dbghelp PRIVATE /W4 /EHsc
         "$<$<COMPILE_LANGUAGE:CXX>:/MP${SHROUDFORGE_NATIVE_COMPILE_JOBS}>")
-    target_link_options(shroudforge-dbghelp PRIVATE "/SUBSYSTEM:WINDOWS")
+    # Rust's naked proxy functions use one named COFF section per forwarded
+    # DbgHelp export. Merge those sections so the final PE stays below the
+    # Windows loader's section-count limit.
+    file(STRINGS "${proxy_definition_file}" proxy_export_lines
+        REGEX "^[A-Za-z_][A-Za-z0-9_]*[ \t]*@[0-9]+")
+    set(proxy_section_merge_options)
+    foreach(export_line IN LISTS proxy_export_lines)
+        string(REGEX MATCH "^[A-Za-z_][A-Za-z0-9_]*" export_name "${export_line}")
+        if(export_name)
+            list(APPEND proxy_section_merge_options "/MERGE:.text.${export_name}=.text")
+        endif()
+    endforeach()
+    target_link_options(shroudforge-dbghelp PRIVATE
+        "/SUBSYSTEM:WINDOWS"
+        ${proxy_section_merge_options})
 endif()

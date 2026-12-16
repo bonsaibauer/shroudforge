@@ -120,7 +120,7 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: shroudforge-proxies-${{ github.run_id }}
-          path: .
+          path: build/x64
 
       - name: Download Rust runtime static library
         uses: actions/download-artifact@v7
