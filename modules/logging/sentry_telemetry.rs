@@ -37,11 +37,12 @@ pub fn initialize_telemetry(root: &Path) -> bool {
         let dsn = option_env!("SHROUDFORGE_SENTRY_DSN")
             .map(str::trim)
             .filter(|dsn| !dsn.is_empty())?;
+        let release = format!("shroudforge@{}", installed_version(root));
         let root = root.to_path_buf();
         Some(sentry::init(
             sentry::ClientOptions::new()
                 .dsn(dsn)
-                .release(format!("shroudforge@{}", env!("CARGO_PKG_VERSION")))
+                .release(release)
                 .environment(if cfg!(debug_assertions) {
                     "development"
                 } else {
