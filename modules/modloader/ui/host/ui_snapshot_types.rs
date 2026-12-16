@@ -106,6 +106,7 @@ pub(crate) struct Snapshot {
     pub(crate) mods: Vec<ModInfo>,
     pub(crate) modpacks: Vec<PackInfo>,
     pub(crate) schematics: Vec<shroudforge_schematics::schematic_library::SchematicInfo>,
+    pub(crate) schematics_path: String,
     pub(crate) schematics_enabled: bool,
     pub(crate) hotkey_conflicts: Vec<shroudforge_package::HotkeyConflict>,
     pub(crate) activity: Vec<Activity>,

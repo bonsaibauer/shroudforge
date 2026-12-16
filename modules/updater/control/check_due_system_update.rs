@@ -1,4 +1,3 @@
-#[cfg(windows)]
 use crate::headless_check_system_updates;
 
 #[derive(Clone, Copy)]
@@ -67,6 +66,13 @@ pub(crate) fn system_update_check_delay(root: &std::path::Path) -> std::time::Du
     update_check_delay(root, UpdateKind::System)
 }
 
+pub fn server_update_checks_due(root: &std::path::Path) -> (bool, bool) {
+    (
+        system_update_check_delay(root).is_zero(),
+        update_check_delay(root, UpdateKind::Mods).is_zero(),
+    )
+}
+
 pub(crate) fn mod_update_check_delay(root: &std::path::Path) -> std::time::Duration {
     [
         UpdateKind::Mods,
@@ -121,7 +127,14 @@ pub(crate) fn check_due_mod_updates(root: &std::path::Path) -> std::time::Instan
     std::time::Instant::now() + next
 }
 
-#[cfg(windows)]
+pub(crate) fn check_due_server_mod_updates(root: &std::path::Path) {
+    if update_check_delay(root, UpdateKind::Mods).is_zero()
+        && let Err(error) = crate::mod_installation::catalog::check_catalog_mod_updates(root, false)
+    {
+        let _ = shroudforge_logging::append(root, 'W', "updates", &error);
+    }
+}
+
 pub(crate) fn check_due_system_update(root: &std::path::Path) -> std::time::Instant {
     if !crate::update_check::updates_enabled(root) {
         return std::time::Instant::now() + std::time::Duration::from_secs(86_400);

@@ -1,3 +1,5 @@
+import { Desktop, InstallationPicker, isDesktop, type DesktopTargets } from './desktop'
+import { useDeckNavigation } from './use-deck-navigation'
 import type { Settings } from '../../loader-config/ui/loader-settings'
 import {
   isTargetUiVisible,
@@ -65,20 +67,27 @@ function runtimeProblemMessage(code: RuntimeProblemCode | undefined): Translatio
   }
 }
 
-export function App() {
+export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const { t, setLocale } = useI18n()
   const [data, setData] = useState<Snapshot>(empty)
-  const [page, setPage] = useState<PageId>('news')
+  const remoteFiles = targets?.entries[targets.index]?.profile
+  const [page, setPage] = useState<PageId>(remoteFiles ? 'server-management' : 'news')
   const [discoverHomeRequest, setDiscoverHomeRequest] = useState(0)
   const [installedTab, setInstalledTab] = useState<'mods' | 'schematics' | 'modpacks'>('mods')
   const [selectedMod, setSelectedMod] = useState<string | null>(null)
+  useDeckNavigation(data.deckMode === true, () => {
+    const modal = document.querySelector<HTMLElement>('[aria-modal="true"]')
+    if (modal) modal.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    else if (selectedMod) setSelectedMod(null)
+    else document.querySelector<HTMLElement>('.sidebar button:not(:disabled)')?.focus()
+  })
   const [selectedWikiArticle, setSelectedWikiArticle] = useState<string | null>(null)
   const [wikiCategory, setWikiCategory] = useState(DEFAULT_WIKI_CATEGORY)
   const [compatibilityTab, setCompatibilityTab] = useState<CompatibilityTab>('mod-detection')
   const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null)
   const [chirper, setChirper] = useState(false)
   const [settings, setSettings] = useState<Settings>(empty.settings)
-  const [remoteTarget, setRemoteTarget] = useState<'client' | 'server'>('client')
+  const [remoteTarget, setRemoteTarget] = useState<'client' | 'server'>(targets?.entries[targets.index]?.server ? 'server' : 'client')
   const [serverView, setServerView] = useState<ServerView | null>(null)
   const [serverAdminAuthenticated, setServerAdminAuthenticated] = useState(false)
   const [serverAdminGroupName, setServerAdminGroupName] = useState<string | null>(null)
@@ -126,6 +135,7 @@ export function App() {
     document.body.classList.toggle('reduced-motion', settings.reducedMotion)
   }, [settings.compactMode, settings.reducedMotion])
   useEffect(() => {
+    if (targets) return
     setRemoteTarget(
       settings.modulePreferences?.modloaderUi?.remoteTarget === 'server'
         ? 'server'
@@ -215,6 +225,22 @@ export function App() {
       pendingThemeEffects.current.set(requestId, selectedThemeRef.current)
   }
   const onUpdaterCommand: UpdaterCommand = (command, payload = {}) => {
+    if (remoteFiles && command === 'install-mod' && typeof payload.projectId === 'string') {
+      targets?.updateServer('plan-catalog', {
+        projectId: payload.projectId,
+        versionId: typeof payload.versionId === 'string' ? payload.versionId : undefined,
+        modId: typeof payload.modId === 'string' ? payload.modId : undefined,
+      })
+      return
+    }
+    if (remoteFiles && (command === 'check-updates' || command === 'check-all-updates' || command === 'start-update-queue')) {
+      if (command === 'start-update-queue') {
+        targets?.updateServer('plan-queue', undefined, Array.isArray(payload.ids) ? payload.ids : [])
+      } else {
+        targets?.updateServer('check-release')
+      }
+      return
+    }
     const requestId = postRequest(command, payload)
     if (
       (command === 'install-mod' && payload.contentType === 'mod') ||
@@ -340,11 +366,11 @@ export function App() {
           : data.releaseAnnouncement,
         readNoticeIds: read.server,
       }
-    : { ...data, uiVanilla: data.vanillaSession === true, mode: data.installationTarget === 'server' ? 'SERVER' : data.mode, readNoticeIds: read.client }
+    : { ...data, uiVanilla: data.vanillaSession === true, mode: data.installationTarget === 'server' ? 'SERVER' : data.mode, readNoticeIds: read[remoteTarget] }
   const displayedMods = activeData.mods
   const vanillaKey = remoteTarget === 'server' ? 'vanillaServer' : 'vanillaClient'
   const vanillaRequested = data.settings.modulePreferences?.modloaderUi?.[vanillaKey] === true
-  const gameModeDisabled = remoteTarget === 'server' && data.installationTarget !== 'server' &&
+  const gameModeDisabled = !!remoteFiles || remoteTarget === 'server' && data.installationTarget !== 'server' &&
     (!serverAdminAuthenticated || data.vanillaSession === true)
   const localTarget = data.installationTarget === 'server' ? 'server' : 'client'
   const localSentryConsentPending = data.version !== '' && data.sentryLocal.consentVersion < 1
@@ -458,7 +484,9 @@ export function App() {
     [settings.targetUi],
   )
   const pageVisible = (id: PageId, target: 'client' | 'server' = remoteTarget) =>
-    isTargetUiVisible('pages', id === 'themes' ? 'settings' : id, target, targetUi) &&
+    (remoteFiles
+      ? id === 'updates' || id === 'server-management' || (['installed', 'discover'].includes(id) && !!data.remoteModsReady)
+      : isTargetUiVisible('pages', id === 'themes' ? 'settings' : id, target, targetUi)) &&
     (id !== 'compatibility' ||
       ['modDetection', 'dllManager', 'modloaderUi', 'runtimeDiagnostics'].some((module) =>
         isTargetUiVisible('modules', module, target, targetUi),
@@ -556,8 +584,25 @@ export function App() {
     label: t('common.dismiss'),
     onClick: dismissBanner,
   }
+  useEffect(() => {
+    if (!targets) return
+    const open = () => { if (pageVisible('updates')) navigate('updates') }
+    const openEditor = () => {
+      if (pageVisible('installed') && data.mods.some(mod => mod.id === 'world-editor')) {
+        setPage('installed')
+        setSelectedMod(data.mods.find(mod => mod.id === 'world-editor')?.instanceKey ?? 'world-editor')
+      }
+    }
+    window.addEventListener('shroudforge-open-updates', open)
+    window.addEventListener('shroudforge-open-world-editor-settings', openEditor)
+    return () => {
+      window.removeEventListener('shroudforge-open-updates', open)
+      window.removeEventListener('shroudforge-open-world-editor-settings', openEditor)
+    }
+  }, [targets, remoteTarget, targetUi])
   const changeRemoteTarget = (target: 'client' | 'server') => {
     if (target === remoteTarget) return
+    if (targets) return targets.change(target === 'server')
     setRemoteTarget(target)
     setServerView(null)
     setSelectedMod(null)
@@ -677,7 +722,7 @@ export function App() {
   }
 
   return (
-    <main className={`shell ${remoteTarget === 'server' ? 'server-target-active' : ''}${selectedTheme !== 'standard' ? ` theme-active-${selectedTheme}` : ''}`}>
+    <main className={`shell${data.deckMode ? ' deck-mode' : ''} ${remoteTarget === 'server' ? 'server-target-active' : ''}${selectedTheme !== 'standard' ? ` theme-active-${selectedTheme}` : ''}`}>
       <ThemeEffects theme={selectedTheme} burst={themeBurst} reducedMotion={settings.reducedMotion} />
       {dragonFlight > 0 && (
         <img key={dragonFlight} className="modded-dragon-flight"
@@ -739,6 +784,7 @@ export function App() {
                 remoteTarget={remoteTarget}
                 onChange={changeRemoteTarget}
               />
+              {targets && <InstallationPicker targets={targets} />}
             </div>
             <NavGroup
               title={t('nav.modloader')}
@@ -1014,6 +1060,7 @@ export function App() {
                 openNews={() => navigate('news')}
                 selectMod={setSelectedMod}
                 onUpdaterCommand={onUpdaterCommand}
+                openUpdates={() => navigate('updates')}
                 themeTarget={remoteTarget}
                 selectedTheme={selectedTheme}
                 christmasEnabled={christmasEnabled}
@@ -1116,7 +1163,7 @@ window.addEventListener('unhandledrejection', (event) =>
 createRoot(document.getElementById('root')!).render(
   <I18nProvider>
     <UiErrorBoundary>
-      <App />
+      {isDesktop ? <Desktop>{targets => <App key={targets.entries[targets.index].id} targets={targets} />}</Desktop> : <App />}
     </UiErrorBoundary>
   </I18nProvider>,
 )

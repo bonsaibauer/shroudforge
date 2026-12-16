@@ -6,20 +6,23 @@ use serde_json::json;
 use std::{
     collections::HashMap,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
     },
 };
 
-use super::read_ui_locale::read_ui_locale;
 use super::read_monotonic_clock::read_monotonic_clock;
+use super::read_ui_locale::read_ui_locale;
 use super::set_mod_settings::set_settings;
 use crate::lua::LuaValue;
 
 pub fn create(lua: &mlua::Lua, r#mod: &Mod) -> mlua::Result<Table> {
     let table = lua.create_table()?;
     table.raw_set("version", env!("CARGO_PKG_VERSION"))?;
-    table.raw_set("clock", lua.create_function(|_, ()| Ok(read_monotonic_clock()))?)?;
+    table.raw_set(
+        "clock",
+        lua.create_function(|_, ()| Ok(read_monotonic_clock()))?,
+    )?;
     table.raw_set("contents", super::read_game_content::create(lua)?)?;
     let can_export = r#mod
         .info()
@@ -160,7 +163,8 @@ pub fn create(lua: &mlua::Lua, r#mod: &Mod) -> mlua::Result<Table> {
         "set_keybind_extra_modifiers",
         lua.create_function(move |_, (key, modifiers): (String, Option<String>)| {
             if !extra_settings.iter().any(|setting| {
-                setting.key == key && matches!(setting.control, Some(mod_loader::SettingControl::Keybind))
+                setting.key == key
+                    && matches!(setting.control, Some(mod_loader::SettingControl::Keybind))
             }) {
                 return Err(mlua::Error::runtime("setting is not a declared keybind"));
             }
@@ -316,7 +320,10 @@ pub fn create(lua: &mlua::Lua, r#mod: &Mod) -> mlua::Result<Table> {
         })?,
     )?;
     table.raw_set("notifications", notifications)?;
-    table.raw_set("native", super::call_mod_native_functions::create(lua, &r#mod.info().id)?)?;
+    table.raw_set(
+        "native",
+        super::call_mod_native_functions::create(lua, &r#mod.info().id)?,
+    )?;
 
     Ok(table)
 }
@@ -393,15 +400,27 @@ const LEGACY_KEY_DOWN_MIGRATION_MESSAGE: &str = concat!(
 
 #[cfg(windows)]
 fn request_modloader_toggle() -> Result<(), String> {
+    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+    if let Some(root) = executable.parent()
+        && std::fs::read(shroudforge_loader_config::paths::version_file(root))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .is_some_and(|manifest| manifest["package"] == "client")
+    {
+        return shroudforge_loader_config::config::request_window_visibility(
+            root,
+            "modloaderUi",
+            true,
+        );
+    }
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
         EVENT_MODIFY_STATE, GetCurrentProcessId, OpenEventW, SetEvent,
     };
 
-    let name = format!(
-        "Local\\ShroudForge.ModMenu.Open.{}",
-        unsafe { GetCurrentProcessId() }
-    );
+    let name = format!("Local\\ShroudForge.ModMenu.Open.{}", unsafe {
+        GetCurrentProcessId()
+    });
     let name: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
     let event = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr()) };
     if event.is_null() {

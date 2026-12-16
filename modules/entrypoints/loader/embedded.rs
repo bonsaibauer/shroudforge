@@ -1,4 +1,7 @@
 #[cfg(windows)]
+#[path = "desktop_hotkeys.rs"]
+mod desktop_hotkeys;
+#[cfg(windows)]
 mod discord_presence;
 #[path = "asset_preparation/mod.rs"]
 mod pregame;
@@ -150,6 +153,8 @@ pub struct ModLoader {
     runtime: Option<IngameRuntime>,
     is_client: bool,
     #[cfg(windows)]
+    desktop_hotkeys: Option<desktop_hotkeys::DesktopHotkeys>,
+    #[cfg(windows)]
     discord_presence: Option<discord_presence::DiscordPresence>,
 }
 
@@ -158,9 +163,11 @@ impl ModLoader {
         Self {
             api: Some(api),
             runtime: None,
+            is_client,
+            #[cfg(windows)]
+            desktop_hotkeys: None,
             #[cfg(windows)]
             discord_presence: None,
-            is_client,
         }
     }
 
@@ -187,6 +194,7 @@ impl ModLoader {
         self.runtime = Some(runtime);
         #[cfg(windows)]
         if self.is_client && self.api.is_none() && let Some(runtime) = &mut self.runtime {
+            self.desktop_hotkeys = desktop_hotkeys::DesktopHotkeys::open(game);
             self.discord_presence = discord_presence::DiscordPresence::start(
                 game.to_path_buf(),
                 runtime.track_discord_presence(),
@@ -196,6 +204,10 @@ impl ModLoader {
     }
 
     pub fn update(&mut self, delta_seconds: f64) {
+        #[cfg(windows)]
+        if let Some(hotkeys) = &mut self.desktop_hotkeys {
+            hotkeys.update();
+        }
         if let Some(runtime) = &mut self.runtime {
             runtime.update(delta_seconds);
         }
@@ -511,9 +523,11 @@ pub unsafe extern "C" fn shroudforge_create(game: *const u16) -> *mut RuntimeHan
         let mut loader = ModLoader {
             api: None,
             runtime: None,
+            is_client,
+            #[cfg(windows)]
+            desktop_hotkeys: None,
             #[cfg(windows)]
             discord_presence: None,
-            is_client,
         };
         loader
             .load_directory(&game)

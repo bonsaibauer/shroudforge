@@ -77,6 +77,7 @@ pub fn begin_system_update_check(
         return Ok(SystemUpdateCheckStart::AlreadyRunning);
     };
 
+    let config = shroudforge_loader_config::config::read_loader(root).ok();
     let interval_seconds = system_update_check_interval_seconds(config.as_ref());
     let last_check_at = last_system_update_check_at(config.as_ref());
     if let Some(checked_at) = last_check_at {
@@ -178,18 +179,13 @@ impl Drop for SystemUpdateCheckLock {
 
 #[cfg(not(windows))]
 pub struct SystemUpdateCheckLock {
-    _guard: parking_lot::MutexGuard<'static, ()>,
+    _guard: std::fs::File,
 }
 
 #[cfg(not(windows))]
 impl SystemUpdateCheckLock {
-    fn try_acquire(_: &Path) -> Result<Option<(Self, bool)>, String> {
-        use std::sync::OnceLock;
-        static LOCK: OnceLock<parking_lot::Mutex<()>> = OnceLock::new();
-        Ok(LOCK
-            .get_or_init(|| parking_lot::Mutex::new(()))
-            .try_lock()
-            .map(|guard| Self { _guard: guard })
-            .map(|lock| (lock, false)))
+    fn try_acquire(root: &Path) -> Result<Option<(Self, bool)>, String> {
+        Ok(crate::scheduled::try_lock(root, ".system-check.lock")?
+            .map(|file| (Self { _guard: file }, false)))
     }
 }

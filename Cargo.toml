@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
 members = [
+    "modules/entrypoints/desktop",
+    "modules/entrypoints/cli",
+    "modules/server-management",
     "modules/entrypoints/loader",
     "modules/game-runtime/compatibility",
     "modules/game-runtime/bridge",

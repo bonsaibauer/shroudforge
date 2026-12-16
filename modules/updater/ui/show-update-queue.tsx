@@ -37,7 +37,7 @@ function readDismissedCompletions(): Set<string> {
 }
 
 export function UpdateQueuePanel({
-  queue, available, tab, release, disabled = false, cancelDisabled = false, onCommand,
+  queue, available, tab, release, disabled = false, cancelDisabled = false, onCommand, maintenanceWindow, fileServer, serverTarget,
 }: {
   queue: UpdateQueue
   available: AvailableUpdate[]
@@ -46,6 +46,9 @@ export function UpdateQueuePanel({
   disabled?: boolean
   cancelDisabled?: boolean
   onCommand: UpdaterCommand
+  maintenanceWindow?: boolean
+  fileServer?: boolean
+  serverTarget?: boolean
 }) {
   const { t } = useI18n()
   const [dismissedCompletions, setDismissedCompletions] = useState(readDismissedCompletions)
@@ -115,6 +118,8 @@ export function UpdateQueuePanel({
     item.state !== 'complete' && !candidates.get(item.id)?.blocked &&
     (item.required || selectable.includes(item))).map((item) => item.id)
   const allSelected = selectable.length > 0 && selectable.every((item) => item.selected)
+  const approve = maintenanceWindow && !queue.items.some(item => item.kind === 'installer' && selected.includes(item.id))
+  const installLabel = fileServer ? 'connection.preview' : approve ? 'updates.queue.approve' : 'common.install'
   const select = (selection: UpdateQueueItem[], value: boolean) => {
     const existing = selection.filter((item) => queuedIds.has(item.id))
     if (existing.length) onCommand('select-update-queue-items', { ids: existing.map((item) => item.id), selected: value })
@@ -170,7 +175,8 @@ export function UpdateQueuePanel({
                     <span className={`compatibility-status ${waiting ? 'restart-required' : failed ? 'error' : completed ? 'ok' : 'waiting'}`} role="status">
                       <Icon name={waiting ? 'refresh' : failed ? 'warning' : completed ? 'check' : active ? 'download' : 'updates'} />
                       {t(failed ? 'updater.failed' : completed && ['installer', 'maintenance'].includes(item.kind) && item.operation !== 'install-latest'
-                        ? 'updates.queue.state.complete' : waiting && item.operation === 'uninstall'
+                        ? 'updates.queue.state.complete' : waiting && serverTarget
+                        ? 'updater.step.waitingForServer' : waiting && item.operation === 'uninstall'
                         ? 'updater.step.waitingForGame' : updateStateLabels[item.state] || 'updates.queue.state.queued')}
                     </span>
                   </span>
@@ -195,12 +201,12 @@ export function UpdateQueuePanel({
         <div className="update-queue-action-buttons">
           <button className="button" disabled={disabled || !selected.length}
             onClick={() => onCommand('start-update-queue', { ids: selected, waitForGame: false, showWindow: false })}>
-            <Icon name="download" />{t('common.install')}
+            <Icon name="download" />{t(installLabel)}
           </button>
           {running && <button className="button ghost" disabled={cancelDisabled || queue.run?.cancelRequested || (queue.run?.installing && !queue.run.cancelable)}
             onClick={() => onCommand('cancel-update')}>{t('updater.cancel')}</button>}
         </div>
-        <span className="hint">{t('updates.queue.selected', { count: selected.length })}</span>
+        <span className="hint">{queue.serverApproval?.length ? t('updates.queue.approved') : t('updates.queue.selected', { count: selected.length })}</span>
       </div>}
     </Card>
   )

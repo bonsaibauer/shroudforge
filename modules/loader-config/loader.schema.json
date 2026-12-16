@@ -1036,7 +1036,9 @@
                   "minimum": 5,
                   "maximum": 1440
                 },
-                "queueUpdates": { "type": "boolean" }
+                "queueUpdates": { "type": "boolean" },
+                "serverService": { "type": "string", "maxLength": 150, "pattern": "^([A-Za-z0-9][A-Za-z0-9._@-]*[.]service)?$" },
+                "serverWindow": { "type": "string", "pattern": "^(([01][0-9]|2[0-3]):[0-5][0-9]-([01][0-9]|2[0-3]):[0-5][0-9])?$" }
               },
               "additionalProperties": false
             },
@@ -1362,6 +1364,10 @@
             "checkedAt"
           ],
           "properties": {
+            "remoteServer": { "type": "boolean" },
+            "desktopOnly": { "type": "boolean" },
+            "installedVersion": { "type": ["string", "null"], "maxLength": 128 },
+            "installedBuild": { "type": ["string", "null"], "maxLength": 128 },
             "version": {
               "type": "string",
               "minLength": 1,

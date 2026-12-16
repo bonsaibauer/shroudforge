@@ -65,10 +65,43 @@ pub fn extract_zip(root: &Path, archive_path: &Path, target: &Path) -> Result<()
 }
 
 pub fn ensure_child(root: &Path, child: &Path) -> Result<(), String> {
-    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-    let candidate = child.canonicalize().unwrap_or_else(|_| child.to_path_buf());
-    if !candidate.starts_with(&root) {
+    let relative = child
+        .strip_prefix(root)
+        .map_err(|_| "Path outside extraction directory")?;
+    if relative
+        .components()
+        .any(|part| !matches!(part, Component::Normal(_)))
+    {
+        return Err("Invalid extraction path".into());
+    }
+    // A new entry cannot be canonicalized yet. Compare its nearest existing
+    // ancestor with the canonical root, including the Windows verbatim prefix.
+    let root = root.canonicalize().map_err(|e| e.to_string())?;
+    let mut existing = child;
+    loop {
+        match fs::symlink_metadata(existing) {
+            Ok(_) => break,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                existing = existing.parent().ok_or("Missing extraction root")?;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    if !existing
+        .canonicalize()
+        .map_err(|e| e.to_string())?
+        .starts_with(&root)
+    {
         return Err(format!("Path resolves outside {}", root.display()));
     }
     Ok(())
+}
+
+#[test]
+fn missing_children_are_allowed_only_below_the_extraction_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    assert!(ensure_child(root, &root.join("new/src/mod.lua")).is_ok());
+    assert!(ensure_child(root, &root.join("new/../../outside")).is_err());
+    assert!(ensure_child(root, &root.parent().unwrap().join("outside")).is_err());
 }

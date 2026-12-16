@@ -1,9 +1,6 @@
-#[cfg(windows)]
 use crate::scheduled;
-#[cfg(windows)]
 use crate::update_queue_storage::update_update_queue;
 
-#[cfg(windows)]
 pub fn start_update_queue(
     root: &std::path::Path,
     ids: &[String],
@@ -13,7 +10,6 @@ pub fn start_update_queue(
     start_update_queue_with_restart(root, ids, _wait_for_game, show_window, None)
 }
 
-#[cfg(windows)]
 pub fn start_update_queue_with_restart(
     root: &std::path::Path,
     ids: &[String],
@@ -28,10 +24,11 @@ pub fn start_update_queue_with_restart(
         show_window,
         desktop_restart_target,
         Vec::new(),
+        None,
     )
+    .map(|_| ())
 }
 
-#[cfg(windows)]
 pub(crate) fn start_update_queue_with_item(
     root: &std::path::Path,
     ids: &[String],
@@ -42,7 +39,6 @@ pub(crate) fn start_update_queue_with_item(
     start_update_queue_with_items(root, ids, wait_for_game, show_window, vec![item])
 }
 
-#[cfg(windows)]
 pub(crate) fn start_update_queue_with_items(
     root: &std::path::Path,
     ids: &[String],
@@ -50,10 +46,152 @@ pub(crate) fn start_update_queue_with_items(
     show_window: bool,
     items: Vec<serde_json::Value>,
 ) -> Result<(), String> {
-    start_update_queue_inner(root, ids, wait_for_game, show_window, None, items)
+    start_update_queue_inner(root, ids, wait_for_game, show_window, None, items, None).map(|_| ())
 }
 
-#[cfg(windows)]
+pub(crate) type Transfer<'a> = Box<dyn FnOnce() -> Result<(), String> + 'a>;
+
+/// Keep the authenticated session in memory. Persist only the reviewed plan ID.
+pub fn run_server_transfer(
+    root: &std::path::Path,
+    confirmation: &str,
+    transfer: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if confirmation.len() != 64 || !confirmation.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Invalid transfer confirmation".into());
+    }
+    let id = format!("transfer:{confirmation}");
+    let item = serde_json::json!({"id":id,"kind":"transfer","title":"ShroudForge","operation":"upload","state":"queued","selected":true});
+    start_update_queue_inner(
+        root,
+        &[id],
+        false,
+        false,
+        None,
+        vec![item],
+        Some(QueueAction::Transfer(None, Box::new(transfer))),
+    )
+    .map(|_| ())
+}
+
+pub fn run_reviewed_transfer(
+    root: &std::path::Path,
+    reviewed: &[serde_json::Value],
+    transfer: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let ids = reviewed
+        .iter()
+        .map(|item| {
+            item["id"]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or("Missing server update ID")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if ids.is_empty() {
+        return Err("Select at least one server update".into());
+    }
+    start_update_queue_inner(
+        root,
+        &ids,
+        false,
+        false,
+        None,
+        Vec::new(),
+        Some(QueueAction::Transfer(Some(reviewed), Box::new(transfer))),
+    )
+    .map(|_| ())
+}
+
+enum QueueAction<'a> {
+    Transfer(Option<&'a [serde_json::Value]>, Transfer<'a>),
+    #[cfg(target_os = "linux")]
+    Scheduled(&'a [serde_json::Value]),
+}
+
+pub(crate) fn approve_server_updates(
+    root: &std::path::Path,
+    ids: &[String],
+) -> Result<bool, String> {
+    if !cfg!(target_os = "linux") || !shroudforge_loader_config::paths::is_dedicated_server(root) {
+        return Ok(false);
+    }
+    let config = shroudforge_loader_config::config::read_loader(root)?;
+    if config
+        .pointer("/modules/updates/automatic/serverWindow")
+        .and_then(serde_json::Value::as_str)
+        .is_none_or(str::is_empty)
+    {
+        return Ok(false);
+    }
+    crate::installation::validate_server_window(&config)?;
+    update_update_queue(root, |queue| {
+        let items = queue["items"].as_array().ok_or("Missing update queue")?;
+        let mut reviewed = Vec::new();
+        for id in ids {
+            let item = items
+                .iter()
+                .find(|item| item["id"] == id.as_str())
+                .filter(|item| {
+                    item["selected"] == true
+                        && matches!(
+                            item["state"].as_str(),
+                            Some("queued" | "error" | "cancelled")
+                        )
+                })
+                .ok_or("The server update selection changed")?;
+            if !matches!(item["kind"].as_str(), Some("system" | "mod")) {
+                if ids.len() == 1 && item["kind"] == "installer" {
+                    return Ok(false);
+                }
+                return Err(
+                    "Select only ShroudForge and mod updates for the maintenance window".into(),
+                );
+            }
+            if item["kind"] == "mod" && !item["payload"]["versionId"].is_string() {
+                return Err("Select a specific mod version for the maintenance window".into());
+            }
+            if reviewed.contains(item) {
+                return Err("The update selection contains duplicate items".into());
+            }
+            reviewed.push(item.clone());
+        }
+        if reviewed.is_empty() || queue["run"]["state"] == "running" {
+            return Err("Select updates when the server queue is idle".into());
+        }
+        queue["serverApproval"] = crate::update_queue_storage::server_approval(&reviewed);
+        Ok(true)
+    })
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn start_approved_server_updates(
+    root: &std::path::Path,
+    reviewed: &[serde_json::Value],
+) -> Result<String, String> {
+    let ids = reviewed
+        .iter()
+        .map(|item| {
+            item["id"]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or("Missing approved item ID")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    if ids.is_empty() {
+        return Err("No server updates were approved".into());
+    }
+    start_update_queue_inner(
+        root,
+        &ids,
+        true,
+        false,
+        None,
+        Vec::new(),
+        Some(QueueAction::Scheduled(reviewed)),
+    )
+}
+
 fn start_update_queue_inner(
     root: &std::path::Path,
     ids: &[String],
@@ -61,21 +199,60 @@ fn start_update_queue_inner(
     show_window: bool,
     desktop_restart_target: Option<&str>,
     queued_items: Vec<serde_json::Value>,
-) -> Result<(), String> {
+    action: Option<QueueAction<'_>>,
+) -> Result<String, String> {
+    let transfer = matches!(action, Some(QueueAction::Transfer(..)));
+    #[cfg(target_os = "linux")]
+    let scheduled = matches!(action, Some(QueueAction::Scheduled(_)));
+    #[cfg(not(target_os = "linux"))]
+    let scheduled = false;
+    let reviewed = match &action {
+        Some(QueueAction::Transfer(reviewed, _)) => *reviewed,
+        #[cfg(target_os = "linux")]
+        Some(QueueAction::Scheduled(reviewed)) => Some(*reviewed),
+        None => None,
+    };
     if desktop_restart_target.is_some_and(|target| !matches!(target, "client" | "server")) {
         return Err("desktop restart target must be client or server".into());
     }
     let start_lock = crate::acquire_queue_worker_mutex(root)?;
     ensure_gamefiles_restore_idle(root)?;
+    if action.is_some() && start_lock.is_none() {
+        return Err("Server transfer already active".into());
+    }
     // A running worker already owns its before-update jobs. Enqueueing them
     // again would reject an append or reset repeatable jobs in that same run.
-    if crate::read_update_queue_value(root)["run"]["state"] != "running" {
+    if !transfer && crate::read_update_queue_value(root)["run"]["state"] != "running" {
         crate::maintenance_jobs::enqueue_before_update(root)?;
     }
     let (run_token, spawn) = update_update_queue(root, |queue| {
         let running = queue["run"]["state"] == "running";
         if !running && start_lock.is_none() {
             return Err("an update or recovery action is already running".into());
+        }
+        if running
+            && (action.is_some()
+                || queue["run"]["serverTransfer"] == true
+                || queue["run"]["serverMaintenance"] == true)
+        {
+            return Err("Another server operation owns the update queue".into());
+        }
+        if let Some(reviewed) = reviewed
+            && !queue["items"].as_array().is_some_and(|items| {
+                reviewed.iter().all(|item| {
+                    item["selected"] == true
+                        && matches!(
+                            item["state"].as_str(),
+                            Some("queued" | "error" | "cancelled")
+                        )
+                        && items.contains(item)
+                })
+            })
+        {
+            return Err("The selected server updates changed. Review them again.".into());
+        }
+        if scheduled && crate::update_queue_storage::approved_server_items(queue).as_deref() != reviewed {
+            return Err("The approved server maintenance changed".into());
         }
         if running && queue["run"]["cancelRequested"] == true {
             return Err("wait for cancellation to finish before installing more updates".into());
@@ -129,7 +306,7 @@ fn start_update_queue_inner(
         }
         let maintenance_ids = items
             .iter()
-            .filter(|item| item["kind"] == "maintenance" && item["state"] == "queued")
+            .filter(|item| !transfer && item["kind"] == "maintenance" && item["state"] == "queued")
             .filter_map(|item| item["id"].as_str().map(str::to_owned))
             .collect::<Vec<_>>();
         for id in maintenance_ids.into_iter().rev() {
@@ -218,15 +395,19 @@ fn start_update_queue_inner(
             item["selected"] = serde_json::Value::Bool(true);
             item["waitForGame"] = serde_json::Value::Bool(run_wait_for_game);
         }
-        let wait_pid = selected_ids
-            .iter()
-            .find_map(|id| {
-                items
-                    .iter()
-                    .find(|item| item["id"].as_str() == Some(id.as_str()))
-                    .and_then(|item| item["payload"]["waitPid"].as_u64())
-            })
-            .unwrap_or_else(default_queue_wait_pid);
+        let wait_pid = if action.is_some() {
+            0
+        } else {
+            selected_ids
+                .iter()
+                .find_map(|id| {
+                    items
+                        .iter()
+                        .find(|item| item["id"].as_str() == Some(id.as_str()))
+                        .and_then(|item| item["payload"]["waitPid"].as_u64())
+                })
+                .unwrap_or_else(default_queue_wait_pid)
+        };
         if running {
             queue["run"]["itemIds"]
                 .as_array_mut()
@@ -252,6 +433,8 @@ fn start_update_queue_inner(
             "state": "running",
             "runId": run_id,
             "waitForGame": run_wait_for_game,
+            "serverTransfer": transfer,
+            "serverMaintenance": scheduled,
             "waitPid": wait_pid,
             "showWindow": show_window,
             "restartDesktopTarget": restart_target,
@@ -264,11 +447,35 @@ fn start_update_queue_inner(
                 .unwrap_or_default()
                 .as_secs()
         });
+        if scheduled {
+            queue["serverApproval"] = serde_json::Value::Null;
+        }
         scheduled::write_status(root, "queued", "Selected updates are queued");
         Ok((run_id, true))
     })?;
     if !spawn {
-        return Ok(());
+        return Ok(run_token);
+    }
+    if let Some(action) = action {
+        let result = match action {
+            QueueAction::Transfer(_, transfer) => {
+                crate::run_update_queue::run_with_transfer(root, Some((ids, transfer)))
+            }
+            #[cfg(target_os = "linux")]
+            QueueAction::Scheduled(_) => crate::run_update_queue::run_update_queue(root),
+        };
+        if let Err(error) = &result {
+            crate::record_queue_worker_failure(root, &run_token, error)?;
+        }
+        result?;
+        if scheduled {
+            if crate::read_update_queue(root)["run"]["state"] != "complete" {
+                return Err("Server maintenance did not complete".into());
+            }
+            drop(start_lock);
+            crate::maintenance_jobs::run_after_install(root)?;
+        }
+        return Ok(run_token);
     }
     // Keep the existing worker lease until process creation succeeds. The tagged
     // child waits for this lease, so an overlapping Start only appends work.
@@ -277,10 +484,9 @@ fn start_update_queue_inner(
         return Err(error);
     }
     drop(start_lock);
-    Ok(())
+    Ok(run_token)
 }
 
-#[cfg(windows)]
 fn default_queue_wait_pid() -> u64 {
     let args = std::env::args_os().collect::<Vec<_>>();
     let persistent_window = args.len() == 1 || args.iter().any(|arg| arg == "--open-window");
@@ -291,7 +497,6 @@ fn default_queue_wait_pid() -> u64 {
     }
 }
 
-#[cfg(windows)]
 pub(crate) fn ensure_gamefiles_restore_idle(root: &std::path::Path) -> Result<(), String> {
     use std::io::ErrorKind;
 
@@ -338,49 +543,6 @@ pub(crate) fn ensure_gamefiles_restore_idle(root: &std::path::Path) -> Result<()
         );
     }
     Ok(())
-}
-
-#[cfg(not(windows))]
-pub fn start_update_queue(
-    _: &std::path::Path,
-    _: &[String],
-    _: bool,
-    _: bool,
-) -> Result<(), String> {
-    Err("update queue is available on Windows only".into())
-}
-
-#[cfg(not(windows))]
-pub fn start_update_queue_with_restart(
-    _: &std::path::Path,
-    _: &[String],
-    _: bool,
-    _: bool,
-    _: Option<&str>,
-) -> Result<(), String> {
-    Err("update queue is available on Windows only".into())
-}
-
-#[cfg(not(windows))]
-pub(crate) fn start_update_queue_with_item(
-    _: &std::path::Path,
-    _: &[String],
-    _: bool,
-    _: bool,
-    _: serde_json::Value,
-) -> Result<(), String> {
-    Err("update queue is available on Windows only".into())
-}
-
-#[cfg(not(windows))]
-pub(crate) fn start_update_queue_with_items(
-    _: &std::path::Path,
-    _: &[String],
-    _: bool,
-    _: bool,
-    _: Vec<serde_json::Value>,
-) -> Result<(), String> {
-    Err("update queue is available on Windows only".into())
 }
 
 #[cfg(all(test, windows))]
@@ -498,4 +660,85 @@ mod append_tests {
         );
         assert_eq!(crate::read_update_queue_value(root.path()), before);
     }
+}
+
+#[test]
+fn transfer_runs_once_and_records_failure_without_credentials() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let mut count = 0;
+    run_server_transfer(root, &"a".repeat(64), || {
+        count += 1;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(count, 1);
+    assert_eq!(crate::read_update_queue(root)["run"]["state"], "complete");
+    assert!(
+        run_server_transfer(root, &"b".repeat(64), || Err("transfer interrupted".into())).is_err()
+    );
+    assert_eq!(crate::read_update_queue(root)["run"]["state"], "error");
+    run_server_transfer(root, &"b".repeat(64), || Ok(())).unwrap();
+    assert_eq!(crate::read_update_queue(root)["run"]["state"], "complete");
+}
+
+#[test]
+fn reviewed_server_transfer_requires_the_same_selected_items() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path();
+    let mut system = serde_json::json!({
+        "id":"system:1.9.0-build.123", "kind":"system", "selected":true, "state":"queued",
+        "payload":{"remoteServer":true,"checksum":"a".repeat(64)}
+    });
+    let package = serde_json::json!({
+        "id":"mod-update:test:test", "kind":"mod", "selected":true, "state":"queued",
+        "payload":{"projectId":"test","modId":"test","versionId":"123"}
+    });
+    let reviewed = vec![system.clone(), package.clone()];
+    let queue = |system: &serde_json::Value| {
+        crate::update_queue_storage::update_update_queue(root, |queue| {
+            queue["items"] = serde_json::json!([system, package]);
+            Ok(())
+        })
+        .unwrap();
+    };
+    system["selected"] = false.into();
+    queue(&system);
+    assert!(run_reviewed_transfer(root, &reviewed, || panic!("unselected")).is_err());
+    system["selected"] = true.into();
+    system["payload"]["checksum"] = "b".repeat(64).into();
+    queue(&system);
+    assert!(run_reviewed_transfer(root, &reviewed, || panic!("stale")).is_err());
+    queue(&reviewed[0]);
+    run_reviewed_transfer(root, &reviewed, || Ok(())).unwrap();
+    for item in crate::read_update_queue(root)["items"].as_array().unwrap() {
+        assert_eq!(item["state"], "complete");
+    }
+    assert!(run_reviewed_transfer(root, &reviewed, || panic!("already installed")).is_err());
+}
+
+#[test]
+fn competing_transfers_have_one_worker_per_server() {
+    use std::sync::mpsc::sync_channel;
+    use std::time::Duration;
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path();
+    let (begin, begun) = sync_channel(0);
+    let (done, finish) = sync_channel(1);
+    std::thread::scope(|scope| {
+        let first = scope.spawn(move || {
+            run_server_transfer(root, &"a".repeat(64), || {
+                begin.send(()).map_err(|error| error.to_string())?;
+                finish
+                    .recv_timeout(Duration::from_secs(10))
+                    .map_err(|error| error.to_string())
+            })
+        });
+        begun.recv_timeout(Duration::from_secs(10)).unwrap();
+        let second = run_server_transfer(root, &"b".repeat(64), || panic!("duplicate transfer"));
+        done.send(()).unwrap();
+        assert!(second.unwrap_err().contains("already active"));
+        first.join().unwrap().unwrap();
+    });
+    assert_eq!(crate::read_update_queue(root)["run"]["state"], "complete");
 }

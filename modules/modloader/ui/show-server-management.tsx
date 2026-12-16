@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { DesktopContext, launchGame } from './desktop'
 import { useI18n } from '../../ui-resources/i18n'
 import type { TranslationKey } from '../../ui-resources/i18n'
 import { Segmented } from '../../ui-resources/choose-segment'
@@ -56,13 +57,25 @@ export function ServerManagement({
   onCommand,
   serverRights,
   authenticated,
+  gameRunning,
+  installationDetected,
+  currentVersion,
+  serviceSettings,
+  openUpdates,
 }: {
   onCommand: UpdaterCommand
   serverRights?: ServerRights
   authenticated: boolean
+  gameRunning?: boolean
+  installationDetected?: boolean
+  currentVersion?: string
+  serviceSettings?: Record<string, unknown>
+  openUpdates: () => void
 }) {
   const { t } = useI18n()
-  const [tab, setTab] = useState('rights')
+  const targets = useContext(DesktopContext)
+  const selected = targets?.entries[targets.index]
+  const [tab, setTab] = useState(targets ? 'server' : 'rights')
   const [draft, setDraft] = useState<EditableServerPermissionGroup[]>([])
   const [saving, setSaving] = useState(false)
   const pendingSave = useRef<string | null>(null)
@@ -162,7 +175,7 @@ export function ServerManagement({
         title={t('nav.serverManagement')}
         subtitle={t('serverManagement.subtitle')}
       />
-      <FeatureBanner
+      {!targets && <FeatureBanner
         variant="promo"
         brand="SHROUDEDIT"
         title={t('serverManagement.bannerTitle')}
@@ -183,14 +196,65 @@ export function ServerManagement({
             {t('serverManagement.openRepository')}
           </button>
         </div>
-      </FeatureBanner>
+      </FeatureBanner>}
 
       <Segmented
         value={tab}
         onChange={setTab}
-        items={[['rights', t('serverRights.tab')]]}
+        items={targets ? [
+          ['server', t('mod.environment.server')],
+          ['connection', t('connection.title')],
+          ['rights', t('serverRights.tab')],
+          ['backups', t('connection.backups')],
+        ] : [['rights', t('serverRights.tab')]]}
       />
 
+      {targets && selected && tab === 'server' && <Card title={selected.profile?.name ?? selected.name ?? 'EnshroudedServer'}>
+        <p className="hint">{selected.profile ? selected.profile.protocol.toUpperCase() + ' · ' + selected.profile.host : selected.root}</p>
+        {targets.status && <p>ShroudForge {targets.status.version ?? '—'} · {targets.status.build} · {targets.status.mods.length} {t('updates.mods')}</p>}
+        {!selected.profile && installationDetected && <p>ShroudForge {currentVersion}</p>}
+        <div className="inline-actions">
+          {selected.profile ? <button className="button ghost" onClick={() => targets.connect(selected.profile)}>{t('connection.test')}</button>
+            : <button className="button" disabled={gameRunning} onClick={() => launchGame(selected.id)}>
+                {t(gameRunning ? 'desktop.serverRunning' : 'desktop.startServer')}
+              </button>}
+          {(selected.profile ? !targets.status?.version && !targets.status?.recoveryRequired : !installationDetected)
+            && <button className="button" onClick={() => {
+              if (selected.profile) targets.updateServer('plan-install')
+              else {
+                onCommand('queue-latest-installation')
+                openUpdates()
+              }
+            }}>{t('connection.installShroudForge')}</button>}
+        </div>
+        {selected.profile && <p className="hint">{t('connection.hostControlsServer')}</p>}
+        {serviceSettings && <details>
+          <summary>{t('connection.maintenance')}</summary>
+          <div className="connection-fields">
+            {(['serverService', 'serverWindow'] as const).map(key => {
+              const value = typeof serviceSettings[key] === 'string' ? serviceSettings[key] : ''
+              return <label key={selected.id + key + value}>{t(key === 'serverService' ? 'connection.serverService' : 'connection.serverWindow')}
+                <input defaultValue={value} placeholder={key === 'serverWindow' ? 'HH:MM-HH:MM' : undefined}
+                  onBlur={event => {
+                    const next = event.target.value.trim()
+                    if (next !== value) onCommand('save-setting', { scope: 'module', module: 'updates.automatic', key, value: next })
+                  }} />
+              </label>
+            })}
+          </div>
+        </details>}
+      </Card>}
+      {targets && selected && tab === 'connection' && <Card title={t('connection.title')}>
+        <div className="inline-actions">
+          {selected.profile && <button className="button" onClick={() => targets.connect(selected.profile)}>{selected.profile.name}</button>}
+          <button className="button" onClick={targets.addLocal}>{t('updater.root.choose')}</button>
+          <button className="button" onClick={() => targets.connect()}>+ SFTP / FTPS / FTP</button>
+        </div>
+      </Card>}
+      {targets && tab === 'backups' && <Card title={t('connection.backups')}>
+        {selected?.profile ? <p className="hint">{targets.status?.backups?.join(', ') || '—'}</p>
+          : <button className="button" onClick={() => onCommand('open-path', { key: 'backups' })}>{t('settings.paths.open')}</button>}
+      </Card>}
       {tab === 'rights' && (
         !authenticated || !serverRights ? (
           <Card

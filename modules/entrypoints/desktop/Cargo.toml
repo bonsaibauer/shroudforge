@@ -1,0 +1,45 @@
+[package]
+name = "shroudforge-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "shroudforge-desktop"
+path = "main.rs"
+required-features = ["desktop"]
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+desktop = ["custom-protocol", "dep:keyring", "dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:shroudforge-modloader-ui", "dep:shroudforge-updater", "dep:shroudforge-server-management", "dep:shroudforge-debug-console", "dep:shroudforge-world-editor-ui"]
+
+[dependencies]
+fs2 = "0.4"
+shroudforge-debug-console = { path = "../../debug-console", optional = true }
+shroudforge-world-editor-ui = { path = "../../world-editor", optional = true }
+dirs = "7"
+sha2 = "0.10"
+tempfile = "3"
+open = "5"
+shroudforge-server-management = { path = "../../server-management", optional = true }
+tauri = { version = "2", optional = true , features = [] }
+tauri-plugin-dialog = { version = "2", optional = true }
+shroudforge-modloader-ui = { path = "../../modloader/ui", optional = true }
+shroudforge-updater = { workspace = true, optional = true }
+shroudforge-loader-config.workspace = true
+shroudforge-logging.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", optional = true , features = [] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6.3", optional = true, features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", optional = true, features = ["apple-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", optional = true, features = ["sync-secret-service", "crypto-rust"] }

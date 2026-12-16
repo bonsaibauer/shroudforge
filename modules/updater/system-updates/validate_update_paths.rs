@@ -13,7 +13,9 @@ pub(crate) fn validate_roots(root: &Path, staged: &Path) -> Result<(), String> {
     let staged = staged
         .canonicalize()
         .map_err(|error| format!("invalid staged root: {error}"))?;
-    let updates = shroudforge_loader_config::paths::updates_dir(&root);
+    let updates = shroudforge_loader_config::paths::updates_dir(&root)
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
     if !staged.starts_with(&updates) {
         return Err("staged update is outside the configured updates folder".into());
     }

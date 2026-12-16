@@ -322,7 +322,6 @@ fn enqueue_for_trigger(root: &Path, trigger: Trigger) -> Result<(), String> {
     })
 }
 
-#[cfg(windows)]
 pub(crate) fn run_after_install(root: &Path) -> Result<(), String> {
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -434,7 +433,6 @@ pub(crate) fn run_after_install(root: &Path) -> Result<(), String> {
     })
 }
 
-#[cfg(windows)]
 fn read_install_receipt(root: &Path) -> Result<Option<serde_json::Value>, String> {
     let Some(updates) = shroudforge_loader_config::config::read_state_section(root, "updates")?
     else {

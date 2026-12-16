@@ -1,11 +1,15 @@
 use crate::apply_release_files::apply_with_progress_and_cancel;
+#[cfg(windows)]
 use crate::read_install_arguments::Arguments;
 use crate::read_managed_release_files::{managed_paths, obsolete_managed_paths};
 use crate::remove_release_files::{remove_empty_mod_directories, remove_entry};
 use crate::restore_release_files::restore_with_progress;
+#[cfg(not(windows))]
+use crate::scheduled::append_log;
 use crate::validate_update_paths::{
     installed_path, mod_relative_path, validate_file_path, validate_roots,
 };
+#[cfg(windows)]
 use crate::windows::append_log;
 use std::{fs, path::Path, time::SystemTime};
 
@@ -67,6 +71,7 @@ impl Drop for QueueInstallationGuard<'_> {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn run_install() -> Result<(), String> {
     let arguments = Arguments::read()?;
     install_staged(&arguments.root, &arguments.staged)
@@ -117,6 +122,7 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
         &format!("Starting update from {}", staged.display()),
     );
 
+    crate::read_managed_release_files::validate_package(root, source)?;
     let paths = managed_paths(source)?;
     let obsolete_paths = match obsolete_managed_paths(root, &paths) {
         Ok(paths) => paths,
@@ -149,6 +155,7 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
             return Err(format!("missing release file: {relative}"));
         }
     }
+    #[cfg(windows)]
     super::scheduled::prepare_release_file_locks(root, &transaction_paths)?;
     // A single recycle-bin entry is both the rollback snapshot and the
     // recoverable copy of replaced or removed files.

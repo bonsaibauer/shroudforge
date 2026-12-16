@@ -1,6 +1,10 @@
+#[cfg(windows)]
 use super::mark_control_action::mark_control_action;
+#[cfg(windows)]
 use super::notify_command_result::notify_command_result_with_revision;
+#[cfg(windows)]
 use shroudforge_logging::{activity_log_level, write_activity_at_level};
+#[cfg(windows)]
 use shroudforge_package::package_lookup::mod_ecosystem;
 use std::path::Path;
 
@@ -17,6 +21,7 @@ pub(crate) fn missing_updater_message(root: &Path) -> String {
     )
 }
 
+#[cfg(windows)]
 pub(crate) fn report_command_result(
     root: &Path,
     webview: &wry::WebView,
@@ -42,6 +47,7 @@ pub(crate) fn report_command_result(
     );
 }
 
+#[cfg(windows)]
 pub(crate) fn report_command_result_with_group_name(
     root: &Path,
     webview: &wry::WebView,
@@ -71,6 +77,7 @@ pub(crate) fn report_command_result_with_group_name(
 
 /// Same, with the new revision of the saved mod state, so the page can save
 /// again at once instead of waiting for its next refresh.
+#[cfg(windows)]
 pub(crate) fn report_command_result_with_revision(
     root: &Path,
     webview: &wry::WebView,
@@ -98,6 +105,7 @@ pub(crate) fn report_command_result_with_revision(
     );
 }
 
+#[cfg(windows)]
 fn report_command_result_internal(
     root: &Path,
     webview: &wry::WebView,

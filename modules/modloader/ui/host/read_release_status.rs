@@ -24,6 +24,16 @@ pub(crate) fn read_release_status(
             && latest["checksum"].is_string()
         {
             let update_available = latest["updateAvailable"].as_bool().unwrap_or(false);
+            if latest["remoteServer"] == true {
+                snapshot["currentVersion"] = match (
+                    latest["installedVersion"].as_str(),
+                    latest["installedBuild"].as_str(),
+                ) {
+                    (Some(version), Some(build)) => format!("{version} ? {build}").into(),
+                    (Some(version), None) => version.into(),
+                    _ => "?".into(),
+                };
+            }
             snapshot["latestVersion"] = latest["version"].clone();
             snapshot["updateAvailable"] = update_available.into();
             snapshot["mandatory"] = latest["mandatory"].as_bool().unwrap_or(false).into();
@@ -80,7 +90,8 @@ pub(crate) fn read_release_status(
                     snapshot["totalBytes"] = status["totalBytes"].clone();
                     snapshot["bytesPerSecond"] = status["bytesPerSecond"].clone();
                     if state == "installed" {
-                        snapshot["currentVersion"] = shroudforge_package::installed_version(root).into();
+                        snapshot["currentVersion"] =
+                            shroudforge_package::installed_version(root).into();
                     }
                 }
             }

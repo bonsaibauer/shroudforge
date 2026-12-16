@@ -37,6 +37,59 @@ pub struct GithubAsset {
     pub browser_download_url: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Package {
+    Legacy,
+    Client,
+    Server,
+    Desktop(Platform),
+    Cli(Platform),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Platform {
+    WindowsX64,
+    WindowsArm64,
+    LinuxX64,
+    LinuxArm64,
+    MacUniversal,
+}
+
+impl Package {
+    pub fn file_name(self, version: &str, build: u64) -> String {
+        let base = format!("shroudforge-{version}-{build}");
+        match self {
+            Self::Legacy => format!("{base}.zip"),
+            Self::Client => format!("client-{base}.zip"),
+            Self::Server => format!("server-{base}.zip"),
+            Self::Desktop(platform) | Self::Cli(platform) => {
+                let (name, installer, cli) = match platform {
+                    Platform::WindowsX64 => ("windows-x64", ".exe", ".exe"),
+                    Platform::WindowsArm64 => ("windows-arm64", ".exe", ".exe"),
+                    Platform::LinuxX64 => ("linux-x64", ".appimage", ""),
+                    Platform::LinuxArm64 => ("linux-arm64", ".appimage", ""),
+                    Platform::MacUniversal => ("macos-universal", ".dmg", ""),
+                };
+                if matches!(self, Self::Cli(_)) {
+                    format!("cli-{base}-{name}{cli}")
+                } else {
+                    format!("desktop-{base}-{name}{installer}")
+                }
+            }
+        }
+    }
+
+    fn assets(self, assets: &[GithubAsset], version: &str, build: u64) -> Option<(String, String)> {
+        let name = self.file_name(version, build);
+        let find = |file: &str| {
+            let mut matching = assets.iter().filter(|asset| asset.name == file);
+            let url = &matching.next()?.browser_download_url;
+            (matching.next().is_none() && !url.is_empty()).then(|| url.clone())
+        };
+        Some((find(&name)?, find(&format!("{name}.sha256"))?))
+    }
+}
+
 /// Find the newest compatible ShroudForge GitHub release.
 ///
 /// When `include_checksum` is false this performs only the release metadata
@@ -64,6 +117,30 @@ pub fn fetch_latest(
 /// Find the newest compatible release and reuse its previously verified
 /// checksum when the selected release tag has not changed.
 pub fn fetch_latest_with_cached_checksum(
+    base_url: &str,
+    project_id: &str,
+    current_version: &str,
+    include_prereleases: bool,
+    include_checksum: bool,
+    cached_version: Option<&str>,
+    cached_checksum: Option<&str>,
+    cached_download_url: Option<&str>,
+) -> Result<Option<ReleaseMetadata>, String> {
+    fetch_package(
+        Package::Legacy,
+        base_url,
+        project_id,
+        current_version,
+        include_prereleases,
+        include_checksum,
+        cached_version,
+        cached_checksum,
+        cached_download_url,
+    )
+}
+
+pub fn fetch_package(
+    package: Package,
     base_url: &str,
     project_id: &str,
     current_version: &str,
@@ -105,16 +182,8 @@ pub fn fetch_latest_with_cached_checksum(
             let version = release.tag_name.trim_start_matches('v').to_owned();
             let (base_version, build) = parse_release_tag(&version).ok()?;
             let parsed_version = Version::parse(&base_version).ok()?;
-            let archive = release.assets.iter().find(|asset| {
-                asset.name.starts_with("shroudforge-") && asset.name.ends_with(".zip")
-            })?;
-            let checksum_name = format!("{}.sha256", archive.name);
-            let checksum_asset = release
-                .assets
-                .iter()
-                .find(|asset| asset.name == checksum_name)?;
-            let archive_url = archive.browser_download_url.clone();
-            let checksum_url = checksum_asset.browser_download_url.clone();
+            let (archive_url, checksum_url) =
+                package.assets(&release.assets, &base_version, build)?;
             Some((
                 parsed_version,
                 build,
@@ -215,4 +284,61 @@ pub fn is_update_available(
         return false;
     };
     latest > current || (latest == current && latest_build > current_build)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_package_and_checksum_are_independent_of_asset_order() {
+        let kinds = [
+            Package::Server,
+            Package::Client,
+            Package::Desktop(Platform::WindowsX64),
+            Package::Desktop(Platform::WindowsArm64),
+            Package::Desktop(Platform::LinuxX64),
+            Package::Desktop(Platform::LinuxArm64),
+            Package::Desktop(Platform::MacUniversal),
+            Package::Cli(Platform::WindowsX64),
+            Package::Cli(Platform::WindowsArm64),
+            Package::Cli(Platform::LinuxX64),
+            Package::Cli(Platform::LinuxArm64),
+            Package::Cli(Platform::MacUniversal),
+            Package::Legacy,
+        ];
+        let mut assets = Vec::new();
+        for kind in kinds {
+            let name = kind.file_name("1.8.5", 123);
+            for file in [name.clone(), format!("{name}.sha256")] {
+                assets.push(GithubAsset {
+                    name: file.clone(),
+                    browser_download_url: file,
+                });
+            }
+        }
+        let legacy: Vec<_> = assets
+            .iter()
+            .filter(|a| a.name.starts_with("shroudforge-") && a.name.ends_with(".zip"))
+            .collect();
+        assert_eq!(legacy.len(), 1);
+        assert_eq!(legacy[0].name, "shroudforge-1.8.5-123.zip");
+        for kind in kinds {
+            let (file, checksum) = kind.assets(&assets, "1.8.5", 123).unwrap();
+            assert_eq!(file, kind.file_name("1.8.5", 123));
+            assert_eq!(checksum, format!("{file}.sha256"));
+            assert!(kind.assets(&assets, "1.8.5", 124).is_none());
+        }
+        assets.push(GithubAsset {
+            name: assets[0].name.clone(),
+            browser_download_url: "ambiguous".into(),
+        });
+        assert!(Package::Server.assets(&assets, "1.8.5", 123).is_none());
+        assets.pop();
+        assets.pop();
+        assert!(Package::Legacy.assets(&assets, "1.8.5", 123).is_none());
+        assert_eq!(
+            parse_release_tag("v1.8.5-dev.123").unwrap(),
+            parse_release_tag("v1.8.5-build.123").unwrap()
+        );
+    }
 }

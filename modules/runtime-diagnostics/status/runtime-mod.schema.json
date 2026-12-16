@@ -3,6 +3,7 @@
   "type":"object","required":["schemaVersion","pid","updatedAt","running","active","loaded","errors"],
   "properties":{
     "schemaVersion":{"const":1},"pid":{"type":"integer","minimum":1},"updatedAt":{"type":"integer","minimum":0},"apiVersion":{"type":"string"},
+    "executable":{"type":"string","minLength":1},
     "running":{"type":"boolean"},"active":{"type":"array","items":{"type":"string"}},
     "loaded":{"type":"object","additionalProperties":{"type":"string"}},
     "errors":{"type":"object","additionalProperties":{"type":"string"}},

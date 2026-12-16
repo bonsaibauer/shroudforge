@@ -1,3 +1,4 @@
+#[cfg(windows)]
 use super::notify_command_result::notify_command_result;
 use serde::{Deserialize, Serialize};
 use shroudforge_logging::{LogLevel, write_activity_at_level};
@@ -35,7 +36,14 @@ enum UiLogSource {
     Modloader,
 }
 
+#[cfg(windows)]
 pub(crate) fn record_ui_log(root: &Path, webview: &wry::WebView, event: UiLogEvent) {
+    if let Some((notification, level)) = write_ui_log(root, event) {
+        notify_command_result(webview, "", Err(notification), "", level, None, false, None);
+    }
+}
+
+pub(crate) fn write_ui_log(root: &Path, event: UiLogEvent) -> Option<(String, LogLevel)> {
     if !valid_text(&event.operation, 120)
         || !valid_text(&event.subject, 120)
         || !valid_text(&event.message, 2000)
@@ -46,7 +54,7 @@ pub(crate) fn record_ui_log(root: &Path, webview: &wry::WebView, event: UiLogEve
             "modloader-ui",
             "UI log event was ignored because its text was empty, too long or contained control characters.",
         );
-        return;
+        return None;
     }
     let level = match event.level {
         UiLogLevel::Info => LogLevel::Info,
@@ -74,17 +82,9 @@ pub(crate) fn record_ui_log(root: &Path, webview: &wry::WebView, event: UiLogEve
             .as_deref()
             .filter(|message| valid_text(message, 2000))
             .unwrap_or(&event.message);
-        notify_command_result(
-            webview,
-            "",
-            Err(notification.to_owned()),
-            "",
-            level,
-            None,
-            false,
-            None,
-        );
+        return Some((notification.to_owned(), level));
     }
+    None
 }
 
 fn valid_text(value: &str, limit: usize) -> bool {

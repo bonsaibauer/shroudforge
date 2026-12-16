@@ -159,6 +159,10 @@ pub fn is_dedicated_server(root: &Path) -> bool {
     }) || (has_server_binary(root) && !root.join("enshrouded.exe").is_file())
 }
 
+pub fn is_game_root(root: &Path) -> bool {
+    root.join("enshrouded.exe").is_file() || has_server_binary(root)
+}
+
 fn has_server_binary(root: &Path) -> bool {
     [
         "enshrouded_server.exe",

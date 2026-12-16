@@ -602,6 +602,14 @@ pub fn ensure_catalog_project_for_installed_mod(
 }
 
 pub fn check_catalog_mod_updates(root: &Path, manual: bool) -> Result<serde_json::Value, String> {
+    check_server_catalog_mod_updates(root, manual, current_game_version(root).as_deref())
+}
+
+pub fn check_server_catalog_mod_updates(
+    root: &Path,
+    manual: bool,
+    game_version: Option<&str>,
+) -> Result<serde_json::Value, String> {
     let _check_lock = ModUpdateCheckLock::try_acquire(root)?
         .ok_or("A mod update check is already running for this installation")?;
     let config = shroudforge_loader_config::config::read_loader(root)?;
@@ -659,7 +667,6 @@ pub fn check_catalog_mod_updates(root: &Path, manual: bool) -> Result<serde_json
     let mut failures = Vec::new();
     let mut checked = 0usize;
     let protected = 0usize;
-    let game_version = current_game_version(root);
     for installed in installed_mod_packages(root) {
         let result = if let Some((project_id, installed_version_id)) =
             registered_projects.get(&installed.id)
@@ -670,7 +677,7 @@ pub fn check_catalog_mod_updates(root: &Path, manual: bool) -> Result<serde_json
                     &client,
                     &provider,
                     &installed.id,
-                    game_version.as_deref(),
+                    game_version,
                     &installed.version,
                     installed.release_channel,
                 )
@@ -699,7 +706,7 @@ pub fn check_catalog_mod_updates(root: &Path, manual: bool) -> Result<serde_json
                     project_id,
                     installed_version_id,
                     &installed.version,
-                    game_version.as_deref(),
+                    game_version,
                 )
                 .map(|candidate| {
                     candidate.map(|candidate| {
@@ -718,7 +725,7 @@ pub fn check_catalog_mod_updates(root: &Path, manual: bool) -> Result<serde_json
                 &client,
                 &provider,
                 &installed.id,
-                game_version.as_deref(),
+                game_version,
                 &installed.version,
                 installed.release_channel,
             ) {
@@ -1494,9 +1501,8 @@ pub fn fetch_catalog_project(
             .is_some_and(serde_json::Value::is_object)
         {
             if let Ok(client) = catalog_project_client() {
-                cached["serverAccessPasswords"] = serde_json::Value::Array(
-                    fetch_public_server_passwords(&client, base, &id),
-                );
+                cached["serverAccessPasswords"] =
+                    serde_json::Value::Array(fetch_public_server_passwords(&client, base, &id));
             }
         }
         return Ok(cached);
@@ -1663,9 +1669,8 @@ pub fn fetch_catalog_project(
         .get("enshroudedServer")
         .is_some_and(serde_json::Value::is_object)
     {
-        detail["serverAccessPasswords"] = serde_json::Value::Array(
-            fetch_public_server_passwords(&client, base, &project_id),
-        );
+        detail["serverAccessPasswords"] =
+            serde_json::Value::Array(fetch_public_server_passwords(&client, base, &project_id));
     }
     Ok(detail)
 }

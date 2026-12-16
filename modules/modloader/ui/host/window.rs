@@ -1338,65 +1338,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             &mut next_refresh,
                         ),
                         Command::ManageSchematic(action, id, value, request_id) => {
-                            use base64::Engine as _;
-                            let result = (|| -> Result<(), String> {
-                                match action.as_str() {
-                                    "import" => {
-                                        let encoded = value.as_str().ok_or("Schematic data is missing")?;
-                                        let encoded = encoded.rsplit_once(',').map_or(encoded, |(_, data)| data);
-                                        let bytes = base64::engine::general_purpose::STANDARD
-                                            .decode(encoded)
-                                            .map_err(|error| format!("Schematic data is invalid: {error}"))?;
-                                        shroudforge_schematics::schematic_library::import_schematic(
-                                            &arguments.root,
-                                            &id,
-                                            &bytes,
-                                        )
-                                    }
-                                    "rename" => {
-                                        shroudforge_schematics::schematic_library::rename(
-                                            &arguments.root,
-                                            &id,
-                                            value
-                                                .as_str()
-                                                .ok_or("New schematic name is missing")?,
-                                        )
-                                    }
-                                    "duplicate" => {
-                                        shroudforge_schematics::schematic_library::duplicate(
-                                            &arguments.root,
-                                            &id,
-                                            value
-                                                .as_str()
-                                                .ok_or("New schematic name is missing")?,
-                                        )
-                                    }
-                                    "delete" => shroudforge_schematics::schematic_library::delete(
-                                        &arguments.root,
-                                        &id,
-                                    ),
-                                    "set-cover" => {
-                                        let encoded =
-                                            value.as_str().ok_or("Cover image data is missing")?;
-                                        let encoded = encoded.rsplit_once(',').map_or(encoded, |(_, data)| data);
-                                        let bytes = base64::engine::general_purpose::STANDARD
-                                            .decode(encoded)
-                                            .map_err(|error| format!("Cover image data is invalid: {error}"))?;
-                                        shroudforge_schematics::schematic_library::set_cover(
-                                            &arguments.root,
-                                            &id,
-                                            &bytes,
-                                        )
-                                    }
-                                    "undo-cover" => {
-                                        shroudforge_schematics::schematic_library::undo_cover(
-                                            &arguments.root,
-                                            &id,
-                                        )
-                                    }
-                                    _ => Err("Unsupported Schematics action".into()),
-                                }
-                            })();
+                            let result = super::manage_schematic::manage_schematic(&arguments.root, &action, &id, &value);
                             report_command_result(
                                 &arguments.root,
                                 &webview,

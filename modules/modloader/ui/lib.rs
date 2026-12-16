@@ -1,5 +1,5 @@
-#[cfg(windows)]
 mod host;
+pub use host::desktop::{DesktopAction, DesktopSession};
 
 #[cfg(windows)]
 pub fn run_module() -> Result<(), Box<dyn std::error::Error>> {

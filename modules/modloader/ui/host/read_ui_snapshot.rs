@@ -7,9 +7,9 @@ use super::read_runtime_profiles::runtime_profile_ids;
 use super::read_storage_paths::storage_paths;
 use super::save_language::is_valid_locale;
 use super::ui_snapshot_types::ModInfo;
-use super::ui_snapshot_types::{PackInfo, PackMemberInfo};
 use super::ui_snapshot_types::Snapshot;
 use super::ui_snapshot_types::SnapshotSettings;
+use super::ui_snapshot_types::{PackInfo, PackMemberInfo};
 use super::validate_message_name::default_message_name_fallback;
 use super::validate_message_name::normalize_message_name;
 use shroudforge_loader_config::runtime_status::runtime_pid;
@@ -18,11 +18,18 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum SnapshotTarget {
+    Client,
+    Server,
+    FollowGame,
+}
+
 pub(crate) fn read_ui_snapshot(
     root: &Path,
     game_pid: u32,
     desktop: bool,
-    server: bool,
+    target: SnapshotTarget,
     vanilla_session: bool,
     provider: &serde_json::Value,
     release: &Arc<Mutex<serde_json::Value>>,
@@ -82,13 +89,14 @@ pub(crate) fn read_ui_snapshot(
             .and_then(|defaults| defaults.pointer("/modules/sentry").cloned())
             .unwrap_or_else(|| serde_json::json!({}))
     });
-    let remote_target = if server {
-        "server"
-    } else {
-        central
+    let server = target == SnapshotTarget::Server;
+    let remote_target = match target {
+        SnapshotTarget::Server => "server",
+        SnapshotTarget::Client => "client",
+        SnapshotTarget::FollowGame => central
             .pointer("/modules/modloaderUi/remoteTarget")
             .and_then(serde_json::Value::as_str)
-            .unwrap_or("client")
+            .unwrap_or("client"),
     };
     let discord_presence_available = cfg!(windows) && !server;
     let discord_presence_enabled = discord_presence_available
@@ -146,8 +154,7 @@ pub(crate) fn read_ui_snapshot(
         central["modules"].clone()
     };
     module_preferences["modloaderUi"]["remoteTarget"] = remote_target.into();
-    module_preferences["themes"]["christmas"] =
-        central["modules"]["themes"]["christmas"].clone();
+    module_preferences["themes"]["christmas"] = central["modules"]["themes"]["christmas"].clone();
     let notification_mods: Vec<_> = mods
         .iter()
         .map(|item| shroudforge_news::ModNotification {
@@ -192,12 +199,15 @@ pub(crate) fn read_ui_snapshot(
         mods,
         modpacks: read_installed_packs(root),
         schematics,
+        schematics_path: shroudforge_schematics::schematic_library::directory(root)
+            .display()
+            .to_string(),
         schematics_enabled: central
             .pointer("/modules/schematics/enabled")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(true),
         hotkey_conflicts,
-        activity: read_activity(root, remote_target == "server").unwrap_or_default(),
+        activity: read_activity(root, !server && remote_target == "server").unwrap_or_default(),
         news_templates: shroudforge_news::read(root)
             .ok()
             .and_then(|value| value.get("templates").cloned())
@@ -280,30 +290,48 @@ pub(crate) fn read_ui_snapshot(
 
 fn read_installed_packs(root: &Path) -> Vec<PackInfo> {
     let mods_dir = shroudforge_loader_config::paths::mods_dir(root);
-    let receipts = std::fs::read(shroudforge_loader_config::paths::state_file(root)).ok()
+    let receipts = std::fs::read(shroudforge_loader_config::paths::state_file(root))
+        .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .and_then(|state| state.pointer("/catalog/packs").cloned())
         .unwrap_or_default();
     shroudforge_package::modpack::installed_packs(&mods_dir)
         .into_iter()
         .map(|pack| {
-            let selected_optionals = receipts.as_object().and_then(|packs| packs.values().find(|receipt| receipt["packId"] == pack.manifest.id))
+            let selected_optionals = receipts
+                .as_object()
+                .and_then(|packs| {
+                    packs
+                        .values()
+                        .find(|receipt| receipt["packId"] == pack.manifest.id)
+                })
                 .and_then(|receipt| receipt["selectedOptionalIds"].as_array());
             PackInfo {
-            id: pack.manifest.id,
-            name: pack.manifest.name,
-            version: pack.manifest.version,
-            mods: pack.manifest.mods.iter().map(|item| PackMemberInfo {
-                id: item.id().into(),
-                source: item.source(),
-                optional: item.optional(),
-                selected: !item.optional() || selected_optionals.map_or_else(
-                    || pack.path.join("mods").join(item.id()).is_dir(),
-                    |items| items.iter().any(|selected| selected.as_str() == Some(item.id())),
-                ),
-                installed: pack.path.join("mods").join(item.id()).is_dir(),
-            }).collect(),
-        }})
+                id: pack.manifest.id,
+                name: pack.manifest.name,
+                version: pack.manifest.version,
+                mods: pack
+                    .manifest
+                    .mods
+                    .iter()
+                    .map(|item| PackMemberInfo {
+                        id: item.id().into(),
+                        source: item.source(),
+                        optional: item.optional(),
+                        selected: !item.optional()
+                            || selected_optionals.map_or_else(
+                                || pack.path.join("mods").join(item.id()).is_dir(),
+                                |items| {
+                                    items
+                                        .iter()
+                                        .any(|selected| selected.as_str() == Some(item.id()))
+                                },
+                            ),
+                        installed: pack.path.join("mods").join(item.id()).is_dir(),
+                    })
+                    .collect(),
+            }
+        })
         .collect()
 }
 

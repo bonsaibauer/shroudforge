@@ -1,7 +1,5 @@
-#[cfg(windows)]
 use crate::update_queue_storage::update_update_queue;
 
-#[cfg(windows)]
 pub fn clear_update_queue(root: &std::path::Path) -> Result<(), String> {
     update_update_queue(root, |queue| {
         if queue["run"]["state"] == "running" {
@@ -16,9 +14,4 @@ pub fn clear_update_queue(root: &std::path::Path) -> Result<(), String> {
         queue["run"] = serde_json::Value::Null;
         Ok(())
     })
-}
-
-#[cfg(not(windows))]
-pub fn clear_update_queue(_: &std::path::Path) -> Result<(), String> {
-    Err("update queue is available on Windows only".into())
 }

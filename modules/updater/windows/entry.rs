@@ -338,6 +338,9 @@ fn run_installed_post_install_maintenance(root: &std::path::Path) -> Result<(), 
     use std::{io::Write, process::Stdio};
 
     let executable = shroudforge_loader_config::paths::updater_executable(root);
+    if !executable.is_file() && crate::scheduled::desktop_worker_active() {
+        return crate::maintenance_jobs::run_after_install(root);
+    }
     if !executable.is_file() {
         return Err(format!(
             "installed updater executable is missing: {}",
@@ -403,7 +406,6 @@ fn run_queue_with_failure_handling(root: &std::path::Path) -> Result<(), String>
     }
 }
 
-#[cfg(windows)]
 pub(crate) fn record_queue_worker_failure(
     root: &std::path::Path,
     expected_token: &str,
@@ -591,7 +593,7 @@ pub fn run_module() -> Result<(), String> {
             .parent()
             .and_then(std::path::Path::parent)
             .map(std::path::Path::to_path_buf)
-            .filter(|root| crate::ui::host::window::is_game_root(root));
+            .filter(|root| crate::installation::is_game_root(root));
         return match root {
             Some(root) => run_updater_window(root),
             None => crate::ui::host::window::run(None),
@@ -602,7 +604,7 @@ pub fn run_module() -> Result<(), String> {
 
 #[cfg(windows)]
 fn run_updater_window(root: std::path::PathBuf) -> Result<(), String> {
-    if crate::ui::host::window::is_game_root(&root) {
+    if crate::installation::is_game_root(&root) {
         let _ = crate::run_request(
             &root,
             &serde_json::json!({"command":"run-post-install-maintenance"}),

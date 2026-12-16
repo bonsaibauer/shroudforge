@@ -64,7 +64,9 @@ pub(crate) fn obsolete_managed_paths(
             && !obsolete_updater
             && !obsolete_bootstrap_alias
             && !obsolete_runtime_component)
-            || current.iter().any(|path| path.eq_ignore_ascii_case(relative))
+            || current
+                .iter()
+                .any(|path| path.eq_ignore_ascii_case(relative))
         {
             continue;
         }
@@ -86,4 +88,86 @@ pub(crate) fn obsolete_managed_paths(
     obsolete.sort();
     obsolete.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
     Ok(obsolete)
+}
+
+/// Recheck the target and file digests at commit, including resumed installations.
+pub(crate) fn validate_package(root: &Path, source: &Path) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    use shroudforge_release_feed::Package;
+    let manifest: serde_json::Value = serde_json::from_slice(
+        &fs::read(source.join("shroudforge/version.json")).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    let role = match crate::fetch_system_release::installation_package(root)? {
+        Package::Legacy if manifest.get("package").is_none() => return Ok(()),
+        Package::Client => "client",
+        Package::Server => "server",
+        _ => return Err("Wrong release package for this installation".into()),
+    };
+    if manifest["package"] != role || manifest["updaterIncluded"] != false {
+        return Err("Wrong managed release target".into());
+    }
+    let paths = managed_paths(source)?;
+    let profiles = format!("shroudforge/runtime/profiles/enshrouded/{role}/");
+    if !paths.iter().any(|p| p == "dbghelp.dll")
+        || !paths
+            .iter()
+            .any(|p| p.starts_with(&profiles) && p.ends_with(".json"))
+    {
+        return Err("Missing managed loader or game profile".into());
+    }
+    for path in paths {
+        if path == "shroudforge/version.json" {
+            continue;
+        }
+        if path != "dbghelp.dll"
+            && !(role == "client" && path == "shroudforge/shroudforge.exe")
+            && path != "shroudforge/licenses/SDL3.txt"
+            && !((path.starts_with(&profiles)
+                || path.starts_with("shroudforge/runtime/profiles/mod-profiles/"))
+                && (path.ends_with(".json") || path.ends_with(".md")))
+        {
+            return Err(format!("Unexpected managed file: {path}"));
+        }
+        crate::check_update_cancelled::check_update_cancelled(root)?;
+        let mut file = fs::File::open(source.join(&path)).map_err(|e| e.to_string())?;
+        let mut digest = Sha256::new();
+        std::io::copy(&mut file, &mut digest).map_err(|e| e.to_string())?;
+        if manifest["files"][&path] != format!("{:x}", digest.finalize()) {
+            return Err(format!("Modified release file: {path}"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn server_files_are_verified_before_the_existing_installation_transaction() {
+    use serde_json::json;
+    use sha2::{Digest, Sha256};
+
+    let root = tempfile::tempdir().unwrap();
+    let stage = tempfile::tempdir().unwrap();
+    let role = "shroudforge/runtime/profiles/enshrouded/server/profile.json";
+    let paths = ["shroudforge/version.json", "dbghelp.dll", role];
+    fs::create_dir(root.path().join("shroudforge")).unwrap();
+    fs::write(root.path().join("enshrouded_server.exe"), []).unwrap();
+    fs::write(root.path().join(paths[0]), br#"{"package":"server"}"#).unwrap();
+    fs::create_dir_all(stage.path().join(role).parent().unwrap()).unwrap();
+    fs::write(stage.path().join(paths[1]), b"DLL fixture").unwrap();
+    fs::write(stage.path().join(paths[2]), b"{}").unwrap();
+    let manifest = json!({
+        "package": "server", "updaterIncluded": false, "managedPaths": paths,
+        "files": {
+            (paths[1]): format!("{:x}", Sha256::digest(b"DLL fixture")),
+            (paths[2]): format!("{:x}", Sha256::digest(b"{}"))
+        }
+    });
+    fs::write(stage.path().join(paths[0]), manifest.to_string()).unwrap();
+    assert!(validate_package(root.path(), stage.path()).is_ok());
+    fs::write(stage.path().join(paths[1]), b"another DLL").unwrap();
+    assert!(
+        validate_package(root.path(), stage.path())
+            .unwrap_err()
+            .contains("Modified release file")
+    );
 }

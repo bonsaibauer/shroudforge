@@ -26,32 +26,7 @@ pub(crate) fn assess_hotkey_change(
     } else {
         shroudforge_package::assess_hotkey_change(&arguments.root, &target)
     };
-    let (payload, error) = match result {
-        Ok(shroudforge_package::HotkeyAssessment::Allowed) => (
-            serde_json::json!({ "requestId": request_id, "allowed": true }),
-            None,
-        ),
-        Ok(shroudforge_package::HotkeyAssessment::Confirm(key)) => (
-            serde_json::json!({
-                "requestId": request_id,
-                "allowed": true,
-                "confirmation": key,
-            }),
-            None,
-        ),
-        Ok(shroudforge_package::HotkeyAssessment::Cancel) => (
-            serde_json::json!({
-                "requestId": request_id,
-                "allowed": false,
-                "cancelled": true,
-            }),
-            None,
-        ),
-        Err(error) => (
-            serde_json::json!({ "requestId": request_id, "allowed": false }),
-            Some(error),
-        ),
-    };
+    let (payload, error) = super::hotkey_result::hotkey_result(result, &request_id);
     if let Ok(payload) = serde_json::to_string(&payload) {
         if let Err(error) = webview.evaluate_script(&format!(
             "window.dispatchEvent(new CustomEvent('shroudforge-hotkey-assessed',{{detail:{payload}}}));"

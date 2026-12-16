@@ -167,6 +167,7 @@ function compactNumber(value: number, locale: string) {
 
 export function Discover({
   homeRequest,
+  fileServer,
   catalog: currentCatalog,
   updaterAvailable,
   enabled,
@@ -178,6 +179,7 @@ export function Discover({
   onCommand,
 }: {
   homeRequest: number
+  fileServer?: boolean
   catalog?: Catalog
   updaterAvailable: boolean
   enabled: boolean
@@ -192,7 +194,10 @@ export function Discover({
   const catalog = currentCatalog || emptyCatalog
   const pendingItem = (projectId: string) => queue?.items.find((item) =>
     item.payload?.projectId === projectId && !['complete', 'error', 'cancelled'].includes(item.state))
-  const [filters, setFilters] = useState(() => filtersFromUrl(currentCatalog))
+  const [filters, setFilters] = useState(() => ({
+    ...filtersFromUrl(currentCatalog),
+    ...(fileServer ? { projectType: 'mod' as const, environment: ['server'] } : {}),
+  }))
   const [page, setPage] = useState(() =>
     Math.max(1, Number(new URLSearchParams(window.location.search).get('page')) || catalog.page || 1),
   )
@@ -581,7 +586,7 @@ export function Discover({
         onCommand={onCommand}
       />
       <div className="discover-type-tabs" role="tablist" aria-label={t('discover.title')}>
-        {discoverProjectTypes.map((tab) => (
+        {discoverProjectTypes.filter(tab => !fileServer || tab.value === 'mod').map((tab) => (
           <button
             role="tab"
             type="button"

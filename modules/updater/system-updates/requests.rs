@@ -1,5 +1,4 @@
 use crate::*;
-#[cfg(windows)]
 pub fn request_staged_install(root: &std::path::Path, pid: u32) -> Result<(), String> {
     if !crate::update_check::updates_enabled(root) {
         return Err(crate::UPDATE_MODULE_DISABLED_MESSAGE.into());
@@ -31,17 +30,10 @@ pub fn request_staged_install(root: &std::path::Path, pid: u32) -> Result<(), St
     start_update_queue(root, &[id], true, false)
 }
 
-#[cfg(windows)]
 pub fn check_update_cancelled(root: &std::path::Path) -> Result<(), String> {
     scheduled::check_update_cancelled(root)
 }
 
-#[cfg(not(windows))]
-pub fn check_update_cancelled(_: &std::path::Path) -> Result<(), String> {
-    Ok(())
-}
-
-#[cfg(windows)]
 pub fn enqueue_system_update(
     root: &std::path::Path,
     release: serde_json::Value,
@@ -68,12 +60,6 @@ pub fn enqueue_system_update(
     .map(|_| ())
 }
 
-#[cfg(not(windows))]
-pub fn enqueue_system_update(_: &std::path::Path, _: serde_json::Value) -> Result<(), String> {
-    Err("update queue is available on Windows only".into())
-}
-
-#[cfg(windows)]
 pub fn request_system_update(
     root: &std::path::Path,
     release: serde_json::Value,
@@ -93,27 +79,6 @@ pub fn request_system_update(
     )
 }
 
-#[cfg(windows)]
 pub fn cancel_system_update(root: &std::path::Path) -> Result<(), String> {
     crate::cancel_update_queue(root)
-}
-
-#[cfg(not(windows))]
-pub fn cancel_system_update(_: &std::path::Path) -> Result<(), String> {
-    Err("system update cancellation is available on Windows only".into())
-}
-
-#[cfg(not(windows))]
-pub fn request_system_update(
-    _: &std::path::Path,
-    _: serde_json::Value,
-    _: bool,
-    _: bool,
-) -> Result<(), String> {
-    Err("scheduled updater is available on Windows only".into())
-}
-
-#[cfg(not(windows))]
-pub fn request_staged_install(_: &std::path::Path, _: u32) -> Result<(), String> {
-    Err("scheduled updater is available on Windows only".into())
 }

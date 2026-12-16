@@ -671,6 +671,16 @@ pub(crate) fn process_is_running(pid: u32) -> Result<bool, String> {
     }
 }
 
+pub(crate) type GameProcess = u32;
+
+pub(crate) fn runtime_matches_process(
+    _root: &Path,
+    pid: &GameProcess,
+    runtime: &serde_json::Value,
+) -> bool {
+    runtime["pid"].as_u64() == Some(u64::from(*pid))
+}
+
 pub(crate) fn running_game_processes(root: &Path) -> Result<Vec<u32>, String> {
     use std::mem::size_of;
     let root = root
@@ -858,9 +868,26 @@ pub fn open_update_window(root: &Path) -> Result<(), String> {
     }
 }
 
+// Only the desktop entrypoint opts in. The worker executable is never
+// supplied by a webview, a game folder setting or an update request.
+static DESKTOP_WORKER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+pub(crate) fn desktop_worker_active() -> bool {
+    DESKTOP_WORKER.get().is_some()
+}
+
+pub fn use_desktop_worker() -> Result<(), String> {
+    let path = std::env::current_exe().map_err(|error| error.to_string())?;
+    let _ = DESKTOP_WORKER.set(path);
+    Ok(())
+}
+
 pub fn start_system_waiter(root: &Path, run_token: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
-    let executable = shroudforge_loader_config::paths::updater_executable(root);
+    let executable = DESKTOP_WORKER
+        .get()
+        .cloned()
+        .unwrap_or_else(|| shroudforge_loader_config::paths::updater_executable(root));
     if !executable.is_file() {
         return Err(format!(
             "updater executable missing: {}",

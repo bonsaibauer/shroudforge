@@ -18,6 +18,17 @@ HANDLE world_editor_ui_stop_event{};
 
 HANDLE world_editor_ui_process{};
 
+static bool desktop_manages_client_windows(const std::filesystem::path& root) {
+    try {
+        std::ifstream input(shroudforge_directory(root) / L"version.json", std::ios::binary);
+        if (!input) return false;
+        const auto manifest = nlohmann::json::parse(input, nullptr, false);
+        return manifest.is_object() && manifest.value("package", std::string{}) == "client";
+    } catch (...) {
+        return false;
+    }
+}
+
 bool run_startup_update_check(const std::filesystem::path& root) {
     const auto executable = shroudforge_directory(root) / L"shroudforge-updater.exe";
     if (!std::filesystem::is_regular_file(executable)) {
@@ -77,6 +88,7 @@ bool run_startup_update_check(const std::filesystem::path& root) {
 }
 
 void start_debug_console(const std::filesystem::path& root) {
+    if (desktop_manages_client_windows(root)) return;
     if (is_dedicated_server_process()) {
         log('D', "Dedicated server uses file logging. Interactive Debug Console is skipped");
         return;
@@ -163,6 +175,7 @@ void stop_debug_console() {
 }
 
 void start_modloader_ui(const std::filesystem::path& root, bool vanilla) {
+    if (desktop_manages_client_windows(root)) return;
     if (is_dedicated_server_process()) {
         log('D', "Modloader UI window is skipped in the Dedicated Server process");
         return;
@@ -218,6 +231,7 @@ void stop_modloader_ui() {
 }
 
 void start_world_editor_ui(const std::filesystem::path& root) {
+    if (desktop_manages_client_windows(root)) return;
     if (is_dedicated_server_process()) {
         log('D', "World Editor window is skipped in the Dedicated Server process");
         return;

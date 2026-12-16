@@ -1,0 +1,16 @@
+[package]
+name = "shroudforge-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "shroudforgectl"
+path = "main.rs"
+
+[dependencies]
+serde_json.workspace = true
+shroudforge-server-management = { path = "../../server-management" }
+shroudforge-updater.workspace = true
+shroudforge-loader-config.workspace = true

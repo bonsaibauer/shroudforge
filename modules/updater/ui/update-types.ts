@@ -1,6 +1,7 @@
 export type Release = {
   currentVersion: string
   installationDetected?: boolean
+  fileServer?: boolean
   updaterAvailable?: boolean
   latestVersion?: string
   updateAvailable: boolean
@@ -63,6 +64,7 @@ export type BackupManagement = {
 export type UpdateQueue = {
   items: UpdateQueueItem[]
   history?: UpdateQueueItem[]
+  serverApproval?: { id: string }[] | null
   error?: string
   run?: {
     state: string

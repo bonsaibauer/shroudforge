@@ -1,5 +1,6 @@
 #![cfg(windows)]
 
+use crate::installation::{default_game_root, is_game_root, same_path};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc},
@@ -15,6 +16,7 @@ use tao::{
 use wry::{WebContext, WebViewBuilder};
 
 pub fn run(root: Option<PathBuf>) -> Result<(), String> {
+    let suggested = default_game_root();
     let selected = root
         .filter(|path| is_game_root(path))
         .or_else(installed_root);
@@ -171,7 +173,7 @@ pub fn run(root: Option<PathBuf>) -> Result<(), String> {
                 } else {
                     let snapshot = serde_json::json!({
                         "root": "",
-                        "suggestedRoot": default_game_root().to_string_lossy(),
+                        "suggestedRoot": suggested.to_string_lossy(),
                         "installationRootSelected": false,
                         "version": env!("CARGO_PKG_VERSION"),
                         "release": {"currentVersion": env!("CARGO_PKG_VERSION"), "installationDetected": false, "state":"idle", "message":"Select the Enshrouded installation folder to continue."},
@@ -234,11 +236,7 @@ fn handle_command(
 ) -> bool {
     let action = command["command"].as_str().unwrap_or_default();
     if action == "choose-root" {
-        let initial_folder = suggested_game_picker_folder();
-        match shroudforge_window_management::choose_folder_from(
-            "Choose the Enshrouded installation folder",
-            Some(&initial_folder),
-        ) {
+        match crate::installation::choose_root() {
             Ok(Some(path)) if is_game_root(&path) => {
                 let same_root = root
                     .lock()
@@ -547,7 +545,7 @@ fn read_snapshot(
     }
     serde_json::json!({
         "root": root.to_string_lossy(),
-        "suggestedRoot": default_game_root().to_string_lossy(),
+        "suggestedRoot": root.to_string_lossy(),
         "installationRootSelected": true,
         "version": release.current_version,
         "release": release,
@@ -580,36 +578,4 @@ fn installed_root() -> Option<PathBuf> {
     let module = executable.parent()?;
     let root = module.parent()?;
     is_game_root(root).then(|| root.to_path_buf())
-}
-
-pub(crate) fn is_game_root(root: &Path) -> bool {
-    root.join("enshrouded.exe").is_file()
-        || root.join("enshrouded_server.exe").is_file()
-        || root.join("enshrouded_server").is_file()
-        || root.join("enshrouded_server.x86_64").is_file()
-}
-
-fn default_game_root() -> PathBuf {
-    let program_files = std::env::var_os("ProgramFiles(x86)")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files (x86)"));
-    program_files.join("Steam/steamapps/common/Enshrouded")
-}
-
-fn suggested_game_picker_folder() -> PathBuf {
-    let mut candidate = default_game_root();
-    while !candidate.is_dir() {
-        if !candidate.pop() {
-            return PathBuf::from(r"C:\");
-        }
-    }
-    candidate
-}
-
-fn same_path(left: &Path, right: &Path) -> bool {
-    let left = left.canonicalize().unwrap_or_else(|_| left.to_path_buf());
-    let right = right.canonicalize().unwrap_or_else(|_| right.to_path_buf());
-    left.to_string_lossy()
-        .replace('/', "\\")
-        .eq_ignore_ascii_case(&right.to_string_lossy().replace('/', "\\"))
 }

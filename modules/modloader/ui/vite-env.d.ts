@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 interface Window {
+  __shroudforgeDesktopPost?: (input: Record<string, unknown>) => Promise<void>
   ipc?: { postMessage(message: string): void }
   __shroudforgeUpdate(snapshot: unknown, opening?: number): void
   __shroudforgeStartup?: { visible: boolean; reducedMotion: boolean }

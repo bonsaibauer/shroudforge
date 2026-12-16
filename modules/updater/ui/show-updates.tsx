@@ -1,5 +1,5 @@
 import { useI18n } from '../../ui-resources/i18n'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Icon } from '../../ui-resources/show-icon'
 import { PageHeader } from '../../ui-resources/show-page-header'
 import { Segmented } from '../../ui-resources/choose-segment'
@@ -15,19 +15,26 @@ import { useSystemInstallationActions } from './show-system-installation-actions
 export function Updates({
   data,
   onCommand,
+  preferences,
+  maintenanceWindow,
+  serverTarget,
 }: {
   data: UpdaterViewData
   onCommand: UpdaterCommand
+  preferences?: ReactNode
+  maintenanceWindow?: boolean
+  serverTarget?: boolean
 }) {
   const { t } = useI18n()
   const [tab, setTab] = useState('all')
   const queue = data.updateQueue || { items: [] }
+  const fileServer = data.release.fileServer === true
   const modUpdates = data.modUpdates || []
   const checking =
     ['all', 'mods', 'schematics', 'modpacks'].includes(tab)
       ? data.modCheckRunning === true
       : data.release.state === 'checking'
-  const checkCommand = {
+  const checkCommand = fileServer ? 'check-updates' : {
     all: 'check-all-updates',
     mods: 'check-mod-updates',
     schematics: 'check-schematic-updates',
@@ -84,7 +91,7 @@ export function Updates({
         subtitle={t('updates.subtitle')}
         actions={
           <>
-            {installationActions.repairAction}
+            {!fileServer && installationActions.repairAction}
             <button
               className="button"
               onClick={() => onCommand(checkCommand)}
@@ -93,11 +100,15 @@ export function Updates({
               <Icon name="refresh" />
               {checking ? t('updates.checking') : t('updates.check')}
             </button>
-            {installationActions.uninstallAction}
+            {!fileServer && installationActions.uninstallAction}
           </>
         }
       />
-      {installationActions.options}
+      {!fileServer && installationActions.options}
+      {preferences && <details>
+        <summary>{t('settings.title')}</summary>
+        {preferences}
+      </details>}
       <UpdaterAvailability
         updaterAvailable={updaterAvailable}
         enabled={enabled}
@@ -110,14 +121,17 @@ export function Updates({
           ['all', t('common.all')],
           ['system', t('updates.system')],
           ['mods', t('updates.mods')],
-          ['schematics', t('updates.schematics')],
-          ['modpacks', t('updates.modpacks')],
+          ...(!fileServer ? [
+            ['schematics', t('updates.schematics')],
+            ['modpacks', t('updates.modpacks')],
+          ] as [string, string][] : []),
           ['history', t('updates.history')],
         ]}
       />
       <UpdateQueuePanel
         queue={queue} available={available} tab={tab} release={data.release}
         disabled={!queueActionsEnabled} cancelDisabled={!updaterAvailable} onCommand={onCommand}
+        maintenanceWindow={maintenanceWindow} fileServer={fileServer} serverTarget={serverTarget ?? data.mode === 'SERVER'}
       />
       {tab !== 'history' && <>
         <UpdateCheckStatus checks={[

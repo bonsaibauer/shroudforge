@@ -567,3 +567,18 @@ body.reduced-motion .modded-dragon-flight{display:none}
 .mod-channel-chip.release{color:var(--sf-green);background:var(--sf-green-soft);border-color:rgba(98,214,154,.32)}
 .mod-channel-chip.beta{color:var(--sf-orange);background:var(--sf-orange-soft);border-color:rgba(233,173,91,.32)}
 .mod-channel-chip.alpha{color:var(--sf-red);background:var(--sf-red-soft);border-color:rgba(255,112,120,.32)}
+
+.installation-picker,.connection-fields select,.server-admin-modal label>input:not([type=checkbox]){width:100%;min-width:0;height:32px;padding:0 9px;border:1px solid var(--sf-line-strong);border-radius:8px;color:var(--sf-text);background:var(--sf-glass);font:12px var(--sf-font)}
+.installation-picker{margin-top:7px;text-overflow:ellipsis}
+.connection-fields{display:grid;gap:10px;padding:0;margin:0;min-width:0;border:0}
+.server-admin-modal label{color:var(--sf-muted);font-size:12px}
+.server-admin-modal [role=alert],.server-admin-modal details{overflow-wrap:anywhere;user-select:text}
+
+/* The Steam Deck uses the existing controls in a horizontal navigation area. */
+.deck-mode .topbar .brand { flex: 0 1 auto; }
+.deck-mode .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.deck-mode .sidebar { display: flex; flex-direction: row; align-items: flex-start; gap: 12px; overflow-x: auto; }
+.deck-mode .sidebar .nav-group { min-width: max-content; }
+.deck-mode .sidebar .nav-group-mods { display: none; }
+.deck-mode .sidebar button { min-height: 36px; }
+.deck-mode :focus-visible { outline: 2px solid var(--sf-gold-bright); outline-offset: -2px; }

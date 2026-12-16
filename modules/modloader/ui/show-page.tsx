@@ -7,6 +7,7 @@ import type {
 import type { CommandResult } from '../../notifications/ui/notification-types'
 import { NewsPage } from '../../notifications/ui/show-news'
 import { Updates } from '../../updater/ui/show-updates'
+import { UpdatePreferences } from '../../updater/ui/edit-update-preferences'
 import { Discover } from '../../updater/ui/show-mod-catalog'
 import { Installed } from './show-installed-mods'
 import { SettingsPage } from '../../loader-config/ui/show-loader-settings'
@@ -41,6 +42,7 @@ export function Page({
   openNews,
   selectMod,
   onUpdaterCommand,
+  openUpdates,
   compatibilityTab,
   setCompatibilityTab,
   installedTab,
@@ -73,6 +75,7 @@ export function Page({
   openNews(): void
   selectMod(id: string): void
   onUpdaterCommand: UpdaterCommand
+  openUpdates(): void
   compatibilityTab: CompatibilityTab
   setCompatibilityTab(tab: CompatibilityTab): void
   installedTab: 'mods' | 'schematics' | 'modpacks'
@@ -103,6 +106,7 @@ export function Page({
   if (id === 'discover')
     return (
       <Discover
+        fileServer={data.release.fileServer}
         homeRequest={discoverHomeRequest}
         catalog={data.catalog}
         updaterAvailable={data.release.updaterAvailable === true}
@@ -149,6 +153,19 @@ export function Page({
           modpackCheckResult: data.settings.modulePreferences?.updates?.modpacks?.lastCheckResult,
         }}
         onCommand={onUpdaterCommand}
+        serverTarget={data.installationTarget === 'server' || data.mode === 'SERVER'}
+        maintenanceWindow={data.serverServiceSupported === true && Boolean(settings.modulePreferences?.updates?.automatic?.serverWindow)}
+        preferences={data.release.fileServer && <UpdatePreferences
+          fileServer
+          system={settings.modulePreferences?.updates?.system || {}}
+          automatic={settings.modulePreferences?.updates?.automatic || {}}
+          enabled={settings.modulePreferences?.updates?.enabled === true}
+          updaterAvailable={data.release.updaterAvailable === true}
+          onCommand={onUpdaterCommand}
+          changeEnabled={value => onUpdaterCommand('save-setting', { scope: 'module', module: 'updates', key: 'enabled', value })}
+          changeSystem={(key, value) => onUpdaterCommand('save-setting', { scope: 'module', module: 'updates.system', key, value })}
+          changeAutomatic={(key, value) => onUpdaterCommand('save-setting', { scope: 'module', module: 'updates.automatic', key, value })}
+        />}
       />
     )
   if (id === 'recycle-bin') {
@@ -196,6 +213,11 @@ export function Page({
   if (id === 'server-management')
     return (
       <ServerManagement
+        gameRunning={data.gameRunning}
+        installationDetected={data.release.installationDetected}
+        currentVersion={data.release.currentVersion}
+        serviceSettings={data.serverServiceSupported ? settings.modulePreferences?.updates?.automatic || {} : undefined}
+        openUpdates={openUpdates}
         onCommand={onUpdaterCommand}
         serverRights={data.serverRights}
         authenticated={serverAdminAuthenticated}

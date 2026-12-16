@@ -24,6 +24,12 @@ export type RuntimeProblemCode =
 export type Snapshot = {
   vanillaSession?: boolean | null
   uiVanilla?: boolean
+  remoteModsReady?: boolean
+  gameRunning?: boolean
+  serverServiceSupported?: boolean
+  steamLaunchOptions?: string
+  deckMode?: boolean
+  installationId?: string
   installationTarget?: 'client' | 'server'
   discordPresenceAvailable?: boolean
   discordPresenceStatus?: 'waitingForGame' | 'connecting' | 'discordNotRunning' | 'published' | 'unavailable' | null
@@ -86,6 +92,7 @@ export type Snapshot = {
     mods: Array<{ id: string; source: string; optional: boolean; selected: boolean; installed: boolean }>
   }>
   schematics: SchematicInfo[]
+  schematicsPath: string
   schematicsEnabled: boolean
   hotkeyConflicts: Array<{
     firstId: string
@@ -241,6 +248,7 @@ export const empty: Snapshot = {
   mods: [],
   modpacks: [],
   schematics: [],
+  schematicsPath: '',
   schematicsEnabled: true,
   hotkeyConflicts: [],
   activity: [],

@@ -70,6 +70,84 @@ pub fn install_modpack_from_catalog(
         optional_mods,
     )
 }
+pub struct ServerModPackage {
+    pub manifest: shroudforge_package::ModManifest,
+    pub project: String,
+    pub version: String,
+    pub id: String,
+    pub folder: PathBuf,
+    pub replacing: Option<PathBuf>,
+}
+
+/// Uses the existing dependency resolver and verified archive staging. The
+/// transfer caller chooses when to commit the reviewed files to the server.
+pub fn with_server_catalog_packages<T>(
+    root: &Path,
+    provider: &CatalogProviderConfig,
+    project: &str,
+    version: Option<&str>,
+    updating: Option<&str>,
+    game_version: Option<&str>,
+    read: impl FnOnce(Vec<ServerModPackage>) -> Result<T, String>,
+) -> Result<T, String> {
+    crate::prepare_mod_install_queue_item(
+        root,
+        project,
+        project,
+        serde_json::to_value(provider).map_err(|error| error.to_string())?,
+        version,
+        "mod",
+        None,
+    )?;
+    let prepared = prepare_mod_from_catalog(root, provider, project, version, updating, "")?;
+    let mut packages = Vec::new();
+    for (project, version, id) in &prepared.packages {
+        let folder = prepared.stage.0.join(id);
+        let manifest = shroudforge_package::config::read_manifest_path(root, &folder)?;
+        if !manifest.target.supports_process(true)
+            || manifest
+                .environment
+                .is_some_and(|env| !env.process_target().supports_process(true))
+        {
+            return Err(format!(
+                "Mod '{}' does not support dedicated servers",
+                manifest.name
+            ));
+        }
+        if let Some(game_version) = game_version
+            && !manifest.game_versions.is_empty()
+            && !manifest
+                .game_versions
+                .iter()
+                .any(|version| version == game_version)
+        {
+            return Err(format!(
+                "Mod '{}' does not support game version {game_version}",
+                manifest.name
+            ));
+        }
+        let replacing = if updating == Some(id.as_str()) {
+            find_mod_package(root, id)
+        } else {
+            None
+        };
+        crate::replace_installed_mod::preserve_package_configuration(
+            root,
+            replacing.as_deref(),
+            &folder,
+        )?;
+        packages.push(ServerModPackage {
+            manifest,
+            project: project.clone(),
+            version: version.clone(),
+            id: id.clone(),
+            folder,
+            replacing,
+        });
+    }
+    read(packages)
+}
+
 pub(crate) struct PreparedModInstall {
     stage: crate::install_modpack::TemporaryPath,
     packages: Vec<(String, String, String)>,
@@ -174,7 +252,6 @@ pub fn install_mod_from_catalog(
         update_mod_id,
         queue_item_id,
     )?;
-    #[cfg(windows)]
     while prepared.needs_game_exit(root)? {
         crate::set_active_queue_item_state(root, queue_item_id, "waitingForGame", None)?;
         crate::check_update_cancelled(root)?;
@@ -305,34 +382,24 @@ pub(crate) fn prepare_mod_from_catalog(
     Ok(prepared)
 }
 
-// Read the existing runtime publication. A disabled checkbox alone is not proof that
-// startup patches, DLLs or cleanup from the previous activation have been unloaded.
-#[cfg(windows)]
+// Read the existing runtime publication. A disabled checkbox alone is not proof
+// that startup patches, DLLs or cleanup from the previous activation are gone.
 pub(crate) fn packages_need_game_exit(root: &Path, packages: &[PathBuf]) -> Result<bool, String> {
-    if packages.is_empty() {
+    if !packages.iter().any(|package| package.exists()) {
         return Ok(false);
     }
     let processes = crate::scheduled::running_game_processes(root)?;
     if processes.is_empty() {
         return Ok(false);
     }
-    let Some(runtime) = shroudforge_loader_config::config::read_state_section(root, "runtime")?
+    let Some(runtime) = crate::request_runtime_mod_action::current_mod_runtime(root, &processes)?
     else {
         return Ok(true);
     };
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    if processes.len() != 1
-        || runtime["running"] != true
-        || runtime["pid"].as_u64() != Some(processes[0] as u64)
-        || !runtime["updatedAt"]
-            .as_u64()
-            .is_some_and(|time| time <= now && now - time <= 5)
-    {
-        return Ok(true);
-    }
+    #[cfg(not(windows))]
+    let prefix = processes[0].prefix.as_deref();
+    #[cfg(windows)]
+    let prefix = None;
     for package in packages {
         if !package.exists() {
             continue;
@@ -341,19 +408,19 @@ pub(crate) fn packages_need_game_exit(root: &Path, packages: &[PathBuf]) -> Resu
             return Ok(true);
         }
         let manifest = shroudforge_package::config::read_manifest_path(root, package)?;
-        if package_still_loaded(root, package, &manifest, &runtime)? {
+        if package_still_loaded(root, package, &manifest, &runtime, prefix)? {
             return Ok(true);
         }
     }
     Ok(false)
 }
 
-#[cfg(windows)]
 fn package_still_loaded(
     root: &Path,
     package: &Path,
     manifest: &shroudforge_package::ModManifest,
     runtime: &serde_json::Value,
+    #[cfg_attr(windows, allow(unused_variables))] prefix: Option<&Path>,
 ) -> Result<bool, String> {
     let id = &manifest.id;
     if !runtime["loaded"].is_object()
@@ -381,29 +448,31 @@ fn package_still_loaded(
     {
         return Ok(true);
     }
-    let prefix = package
-        .canonicalize()
-        .map_err(|error| error.to_string())?
-        .to_string_lossy()
-        .to_lowercase();
+    let package = package.canonicalize().map_err(|error| error.to_string())?;
     if runtime["dllPlan"].as_array().is_none_or(|dlls| {
         dlls.iter().any(|dll| {
-            dll["path"].as_str().is_none_or(|path| {
-                let Ok(path) = root.join(path).canonicalize() else {
-                    return true;
-                };
-                let path = path.to_string_lossy().to_lowercase();
-                path.starts_with(&format!("{prefix}\\")) || path.starts_with(&format!("{prefix}/"))
+            let path = dll["path"].as_str().and_then(|path| {
+                #[cfg(windows)]
+                return root.join(path).canonicalize().ok();
+                #[cfg(not(windows))]
+                crate::scheduled::host_game_path(root, prefix, path)?
+                    .canonicalize()
+                    .ok()
+            });
+            path.is_none_or(|path| {
+                #[cfg(windows)]
+                {
+                    let package = package.to_string_lossy().to_lowercase().replace('/', "\\");
+                    let path = path.to_string_lossy().to_lowercase().replace('/', "\\");
+                    path.starts_with(&format!("{package}\\"))
+                }
+                #[cfg(not(windows))]
+                path.starts_with(&package)
             })
         })
     }) {
         return Ok(true);
     }
-    Ok(false)
-}
-
-#[cfg(not(windows))]
-pub(crate) fn packages_need_game_exit(_: &Path, _: &[PathBuf]) -> Result<bool, String> {
     Ok(false)
 }
 
@@ -483,22 +552,42 @@ fn local_dependency_satisfies_plan(
 }
 
 fn verify_installed_mod_dependencies(root: &Path, packages: &[PathBuf]) -> Result<(), String> {
-    for package in packages {
-        let manifest = shroudforge_package::config::read_manifest_path(root, package)
-            .map_err(|error| format!("Could not read installed mod dependencies: {error}"))?;
+    let manifests = packages
+        .iter()
+        .map(|package| {
+            shroudforge_package::config::read_manifest_path(root, package)
+                .map_err(|error| format!("Could not read installed mod dependencies: {error}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    verify_catalog_dependencies(root, manifests.iter())
+}
+
+pub fn verify_catalog_dependencies<'a>(
+    root: &Path,
+    manifests: impl IntoIterator<Item = &'a shroudforge_package::ModManifest>,
+) -> Result<(), String> {
+    let manifests = manifests.into_iter().collect::<Vec<_>>();
+    for manifest in &manifests {
         for dependency in &manifest.dependencies {
             if dependency.id == "shroudforge-api" {
                 continue;
             }
-            let candidate = packages
-                .iter()
-                .find(|path| {
-                    path.file_name()
-                        .is_some_and(|name| name == dependency.id.as_str())
-                })
-                .cloned()
-                .or_else(|| find_mod_package(root, &dependency.id));
-            let Some(candidate) = candidate else {
+            let version = if let Some(selected) =
+                manifests.iter().find(|mod_| mod_.id == dependency.id)
+            {
+                Some(selected.version.clone())
+            } else {
+                find_mod_package(root, &dependency.id)
+                    .map(|path| {
+                        shroudforge_package::config::read_manifest_path(root, &path)
+                            .map(|installed| installed.version)
+                            .map_err(|error| {
+                                format!("Could not read dependency '{}': {error}", dependency.id)
+                            })
+                    })
+                    .transpose()?
+            };
+            let Some(version) = version else {
                 if dependency.optional.unwrap_or(false) {
                     continue;
                 }
@@ -507,14 +596,10 @@ fn verify_installed_mod_dependencies(root: &Path, packages: &[PathBuf]) -> Resul
                     manifest.id, dependency.id, dependency.version
                 ));
             };
-            let installed = shroudforge_package::config::read_manifest_path(root, &candidate)
-                .map_err(|error| {
-                    format!("Could not read dependency '{}': {error}", dependency.id)
-                })?;
-            if !dependency.version.matches(&installed.version) {
+            if !dependency.version.matches(&version) {
                 return Err(format!(
-                    "Mod '{}' requires '{}' ({}), but version {} is installed",
-                    manifest.id, dependency.id, dependency.version, installed.version
+                    "Mod '{}' requires '{}' ({}), but version {} is selected or installed",
+                    manifest.id, dependency.id, dependency.version, version
                 ));
             }
         }
@@ -553,7 +638,7 @@ fn move_directory_to_recycle_bin(root: &Path, source: &Path, reason: &str) -> Re
     })
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod installation_availability_tests {
     use super::*;
     use serde_json::json;
@@ -571,9 +656,9 @@ mod installation_availability_tests {
         let revision =
             shroudforge_loader_config::config::revision(&serde_json::to_vec(&manifest).unwrap());
         let runtime = json!({"active":[],"loaded":{"example":revision},"effects":{},"errors":{},"dllPlan":[]});
-        assert!(!package_still_loaded(root.path(), &package, &manifest, &runtime).unwrap());
+        assert!(!package_still_loaded(root.path(), &package, &manifest, &runtime, None).unwrap());
         manifest.enabled = true;
-        assert!(package_still_loaded(root.path(), &package, &manifest, &runtime).unwrap());
+        assert!(package_still_loaded(root.path(), &package, &manifest, &runtime, None).unwrap());
         manifest.enabled = false;
         for (field, value) in [
             ("active", json!(["example"])),
@@ -585,7 +670,7 @@ mod installation_availability_tests {
             let mut changed = runtime.clone();
             changed[field] = value;
             assert!(
-                package_still_loaded(root.path(), &package, &manifest, &changed).unwrap(),
+                package_still_loaded(root.path(), &package, &manifest, &changed, None).unwrap(),
                 "{field}"
             );
         }
