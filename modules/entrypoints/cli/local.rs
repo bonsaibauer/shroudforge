@@ -64,7 +64,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
             )?;
             let config = shroudforge_loader_config::config::read_loader(&root)?;
             let release = &config["modules"]["updates"]["system"]["latestRelease"];
-            if release["updateAvailable"] == true {
+            if release["repairRequired"] == true {
+                updater::start_latest_server_installation(&root)?
+            } else if release["updateAvailable"] == true {
                 let version = release["version"]
                     .as_str()
                     .ok_or("Missing release version")?;

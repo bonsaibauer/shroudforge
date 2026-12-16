@@ -218,14 +218,15 @@ export function ServerManagement({
             : <button className="button" disabled={gameRunning} onClick={() => launchGame(selected.id)}>
                 {t(gameRunning ? 'desktop.serverRunning' : 'desktop.startServer')}
               </button>}
-          {(selected.profile ? !targets.status?.version && !targets.status?.recoveryRequired : !installationDetected)
+          {(selected.profile ? !targets.status?.recoveryRequired : !installationDetected)
             && <button className="button" onClick={() => {
               if (selected.profile) targets.updateServer('plan-install')
               else {
                 onCommand('queue-latest-installation')
                 openUpdates()
               }
-            }}>{t('connection.installShroudForge')}</button>}
+            }}>{t(selected.profile && targets.status?.installed
+              ? 'updater.installation.repair' : 'connection.installShroudForge')}</button>}
         </div>
         {selected.profile && <p className="hint">{t('connection.hostControlsServer')}</p>}
         {serviceSettings && <details>

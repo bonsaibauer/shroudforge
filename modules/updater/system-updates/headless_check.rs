@@ -32,9 +32,7 @@ fn check_target(
     if !crate::update_check::updates_enabled(root) {
         return Err(crate::UPDATE_MODULE_DISABLED_MESSAGE.into());
     }
-    if remote.is_none() {
-        super::refresh_cached_repair_status(root)?;
-    }
+    let local_repair_required = remote.is_none() && super::refresh_cached_repair_status(root)?;
     let config = shroudforge_loader_config::config::read_loader(root)?;
     let _check_lock = match crate::update_check::begin_system_update_check(root, mode)? {
         crate::update_check::SystemUpdateCheckStart::Started(lock) => lock,
@@ -112,7 +110,7 @@ fn check_target(
     let repair_required = if remote.is_some() {
         current.as_ref().is_none_or(|v| !v["version"].is_string())
     } else {
-        !super::missing_required_files(root).is_empty()
+        local_repair_required
     };
     let game_update = repair_required
         || crate::is_update_available(
@@ -163,7 +161,7 @@ fn check_target(
         Ok(())
     })?;
     if update_available
-        && (remote.is_none() || !repair_required)
+        && !repair_required
         && config
             .pointer("/modules/updates/automatic/queueUpdates")
             .and_then(serde_json::Value::as_bool)

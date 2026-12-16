@@ -9,8 +9,12 @@ const blank = {
 export type Profile = typeof blank
 export type ServerOperation = 'check-release' | 'plan-queue' | 'plan-install' | 'plan-catalog'
 export type CatalogSelection = { projectId: string; versionId?: string; modId?: string }
-export type Status = { version: string | null; build: string | null; mods: string[]; backups: string[]; recoveryRequired: boolean }
-type Preview = { plan: { version: string; build: string; changes: string[]; removed: string[]; added: string[]; bytes: number }; confirmation: string; items: { title: string; version: string }[] }
+export type Status = { installed: boolean; version: string | null; build: string | null; mods: string[]; backups: string[]; recoveryRequired: boolean }
+type Preview = {
+  plan: { version: string; build: string; changes: string[]; removed: string[]; added: string[]; bytes: number }
+  confirmation: string
+  items: { title: string; version: string; repair?: boolean; previousVersion?: string; previousBuild?: number }[]
+}
 type Invoke = <T>(name: string, args?: Record<string, unknown>) => Promise<T>
 
 export function ServerConnection({ invoke, close, initial, saved, onStatus, operation, catalog, ids }: {
@@ -142,7 +146,12 @@ export function ServerConnection({ invoke, close, initial, saved, onStatus, oper
               {preview.plan.removed.includes(path) ? '? ' : preview.plan.added.includes(path) ? '+ ' : '~ '}
               {path}
             </p>)}</details>
-          {preview.items.map((item, index) => <p key={index}>{item.title} {item.version}</p>)}
+          {preview.items.map((item, index) => <p key={index}>
+            {item.repair ? t('updater.installation.repair') : item.title}{' '}
+            {item.previousVersion && item.previousBuild != null &&
+              (item.previousVersion !== preview.plan.version || String(item.previousBuild) !== preview.plan.build)
+              && `${item.previousVersion} · ${item.previousBuild} → `}{item.version}
+          </p>)}
           <div className="inline-actions">
             {server.panelUrl && <button className="button ghost" disabled={pending} onClick={() => run('panel')}>{t('connection.panel')}</button>}
             <label><input type="checkbox" checked={stopped} disabled={pending}
@@ -154,7 +163,9 @@ export function ServerConnection({ invoke, close, initial, saved, onStatus, oper
       <footer>
         <button className="button ghost" disabled={pending} onClick={() => preview ? setPreview(undefined) : close()}>{t('common.cancel')}</button>
         {pending ? <span className="spinner" /> : preview ?
-          <button className="button" disabled={!stopped} onClick={() => run('upload')}>{t('common.install')}</button> :
+          <button className="button" disabled={!stopped} onClick={() => run('upload')}>
+            {t(preview.items.some(item => item.repair) ? 'updater.installation.repair' : 'common.install')}
+          </button> :
           operation ? <button className="button" onClick={() => run(operation)}>
             {t(operation === 'check-release' ? 'updates.check' : 'connection.preview')}
           </button> : status && !status.recoveryRequired && <button className="button" disabled={!/^[a-f0-9]{64}$/i.test(sha256.trim())}

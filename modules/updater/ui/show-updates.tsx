@@ -50,7 +50,7 @@ export function Updates({
   )
   const queueActionsEnabled = updaterAvailable && (enabled || installerQueuePending)
   const available: AvailableUpdate[] = []
-  if (data.release.updateAvailable && data.release.latestVersion) available.push({
+  if (data.release.updateAvailable && !data.release.repairRequired && data.release.latestVersion) available.push({
     item: { id: `system:${data.release.latestVersion}`, kind: 'system', title: 'ShroudForge',
       version: `${data.release.currentVersion} → ${data.release.latestVersion}`,
       prerelease: data.release.prerelease, selected: false, state: 'available' },

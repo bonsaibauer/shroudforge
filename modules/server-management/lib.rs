@@ -28,6 +28,7 @@ pub(crate) fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    pub installed: bool,
     pub version: Option<String>,
     pub build: Option<String>,
     pub game_version: Option<String>,
@@ -38,6 +39,10 @@ pub struct Status {
 
 impl Connection {
     pub fn status(&mut self) -> Result<Status> {
+        self.status_with_manifest().map(|(status, _)| status)
+    }
+
+    pub(crate) fn status_with_manifest(&mut self) -> Result<(Status, serde_json::Value)> {
         let root = self.list("")?;
         if !root
             .iter()
@@ -55,9 +60,10 @@ impl Connection {
             .filter(|name| name.starts_with("backup-"))
             .cloned()
             .collect();
-        let manifest = if data.iter().any(|f| f == "version.json") {
+        let has_manifest = data.iter().any(|f| f == "version.json");
+        let manifest = if has_manifest {
             serde_json::from_slice(&self.read("shroudforge/version.json", 1024 * 1024)?)
-                .map_err(message)?
+                .unwrap_or(serde_json::Value::Null)
         } else {
             serde_json::Value::Null
         };
@@ -68,7 +74,12 @@ impl Connection {
         };
         mods.retain(|name| !name.starts_with('.') && name != "README.md");
         mods.sort();
-        Ok(Status {
+        let status = Status {
+            installed: has_manifest
+                || (root.iter().any(|name| name == "dbghelp.dll")
+                    && data
+                        .iter()
+                        .any(|name| matches!(name.as_str(), "config" | "runtime" | "licenses"))),
             version: manifest["version"].as_str().map(String::from),
             game_version: manifest["gameVersion"]
                 .as_str()
@@ -82,6 +93,7 @@ impl Connection {
             mods,
             backups,
             recovery_required: data.iter().any(|name| name == ".upload"),
-        })
+        };
+        Ok((status, manifest))
     }
 }

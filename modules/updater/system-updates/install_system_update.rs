@@ -106,6 +106,10 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
     if !source.join("shroudforge/version.json").is_file() {
         return Err("staged release does not contain shroudforge/version.json".into());
     }
+    let release: serde_json::Value = serde_json::from_slice(
+        &fs::read(source.join("shroudforge/version.json")).map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| error.to_string())?;
 
     let stamp = SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -242,21 +246,22 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
                 remove_empty_mod_directories(root, &current)?;
             }
         }
+        let invalid = super::missing_required_files(root);
+        if !invalid.is_empty() {
+            return Err(format!(
+                "Installed release failed verification: {}",
+                invalid.join(", ")
+            ));
+        }
         crate::check_update_cancelled::check_update_cancelled(root)?;
         Ok(())
     });
     match result {
         Ok(()) => {
-            let release: serde_json::Value = serde_json::from_slice(
-                &fs::read(source.join("shroudforge/version.json"))
-                    .map_err(|error| error.to_string())?,
-            )
-            .map_err(|error| error.to_string())?;
             let state = serde_json::json!({
                 "schemaVersion": 1, "status": "installed", "version": release["version"],
                 "build": release["build"], "installedAt": stamp, "backup": backup_entry
             });
-            let repair_required = !super::missing_required_files(root).is_empty();
             let installed_version = release["version"]
                 .as_str()
                 .map(|version| version.trim_start_matches('v').to_owned());
@@ -265,21 +270,21 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
                     .as_str()
                     .and_then(|build| build.parse::<u64>().ok())
             });
-            if !repair_required
-                && let Err(error) =
-                    shroudforge_loader_config::config::update_loader(root, |config| {
-                        let latest = &mut config["modules"]["updates"]["system"]["latestRelease"];
-                        let same_release = latest["baseVersion"].as_str()
-                            == installed_version.as_deref()
-                            && latest["build"].as_u64() == installed_build;
-                        if same_release {
-                            latest["updateAvailable"] = serde_json::Value::Bool(false);
-                            latest["mandatory"] = serde_json::Value::Bool(false);
-                            latest["repairRequired"] = serde_json::Value::Bool(false);
-                        }
-                        Ok(())
-                    })
-            {
+            if let Err(error) = shroudforge_loader_config::config::update_loader(root, |config| {
+                let latest = &mut config["modules"]["updates"]["system"]["latestRelease"];
+                let same_release = latest["baseVersion"].as_str() == installed_version.as_deref()
+                    && latest["build"].as_u64() == installed_build;
+                if same_release {
+                    latest["updateAvailable"] = serde_json::Value::Bool(false);
+                    latest["mandatory"] = serde_json::Value::Bool(false);
+                    latest["repairRequired"] = serde_json::Value::Bool(false);
+                } else if latest["repairRequired"] == true {
+                    // Repair can reinstall the current build while the cache
+                    // describes a newer release. Refresh that update normally.
+                    *latest = serde_json::Value::Null;
+                }
+                Ok(())
+            }) {
                 append_log(
                     root,
                     'W',

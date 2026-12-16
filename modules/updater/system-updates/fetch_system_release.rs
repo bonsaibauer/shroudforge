@@ -15,30 +15,28 @@ pub(crate) fn installation_package(root: &Path) -> Result<Package, String> {
 fn package_for(root: &Path, desktop: bool) -> Result<Package, String> {
     let file = shroudforge_loader_config::paths::version_file(root);
     let server = shroudforge_loader_config::paths::is_dedicated_server(root);
-    match std::fs::read(file) {
-        Ok(data) => {
-            let value: serde_json::Value =
-                serde_json::from_slice(&data).map_err(|e| e.to_string())?;
-            match value.get("package").and_then(|v| v.as_str()) {
-                Some("server") if server => Ok(Package::Server),
-                Some("client") if !server => Ok(Package::Client),
-                None => Ok(Package::Legacy),
-                _ => Err("Installed package does not match this installation".into()),
+    let manifest = match std::fs::read(file) {
+        Ok(data) => serde_json::from_slice::<serde_json::Value>(&data).ok(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.to_string()),
+    };
+    if let Some(manifest) = manifest {
+        match manifest.get("package") {
+            Some(package) if package == "server" && server => return Ok(Package::Server),
+            Some(package) if package == "client" && !server => return Ok(Package::Client),
+            Some(package) if package == "server" || package == "client" => {
+                return Err("Installed package does not match this installation".into());
             }
+            None if manifest["version"].is_string() => return Ok(Package::Legacy),
+            _ => {}
         }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            if !desktop
-                || root.join("shroudforge/shroudforge.exe").is_file()
-                || root.join("shroudforge/shroudforge-updater.exe").is_file()
-            {
-                Ok(Package::Legacy)
-            } else if server {
-                Ok(Package::Server)
-            } else {
-                Ok(Package::Client)
-            }
-        }
-        Err(e) => Err(e.to_string()),
+    }
+    if !desktop || root.join("shroudforge/shroudforge-updater.exe").is_file() {
+        Ok(Package::Legacy)
+    } else if server {
+        Ok(Package::Server)
+    } else {
+        Ok(Package::Client)
     }
 }
 
@@ -57,8 +55,27 @@ fn desktop_uses_the_matching_package_and_preserves_standalone_installs() {
     assert_eq!(package_for(root, true).unwrap(), Package::Server);
     std::fs::create_dir(root.join("shroudforge")).unwrap();
     let file = root.join("shroudforge/version.json");
-    std::fs::write(&file, b"{}").unwrap();
+    std::fs::write(&file, br#"{"version":"1.8.5"}"#).unwrap();
     assert_eq!(package_for(root, true).unwrap(), Package::Legacy);
+    std::fs::write(&file, b"{").unwrap();
+    assert_eq!(package_for(root, true).unwrap(), Package::Server);
+    std::fs::write(&file, br#"{"version":"1.9.0","package":null}"#).unwrap();
+    assert_eq!(package_for(root, true).unwrap(), Package::Server);
+    std::fs::write(root.join("shroudforge/shroudforge-updater.exe"), []).unwrap();
+    assert_eq!(package_for(root, true).unwrap(), Package::Legacy);
+    std::fs::remove_file(root.join("shroudforge/shroudforge-updater.exe")).unwrap();
+    std::fs::rename(
+        root.join("enshrouded_server.exe"),
+        root.join("enshrouded.exe"),
+    )
+    .unwrap();
+    std::fs::write(root.join("shroudforge/shroudforge.exe"), []).unwrap();
+    assert_eq!(package_for(root, true).unwrap(), Package::Client);
+    std::fs::rename(
+        root.join("enshrouded.exe"),
+        root.join("enshrouded_server.exe"),
+    )
+    .unwrap();
     std::fs::write(&file, br#"{"package":"server"}"#).unwrap();
     assert_eq!(package_for(root, false).unwrap(), Package::Server);
     std::fs::write(file, br#"{"package":"client"}"#).unwrap();
@@ -120,10 +137,30 @@ pub(crate) fn fetch_for_package(
     cached_checksum: Option<&str>,
     cached_download_url: Option<&str>,
 ) -> Result<Option<Release>, String> {
+    fetch_for_installation(
+        package,
+        provider,
+        current,
+        cached_version,
+        cached_checksum,
+        cached_download_url,
+        None,
+    )
+}
+
+pub(crate) fn fetch_for_installation(
+    package: Package,
+    provider: &ProviderConfig,
+    current: &str,
+    cached_version: Option<&str>,
+    cached_checksum: Option<&str>,
+    cached_download_url: Option<&str>,
+    installed_build: Option<u64>,
+) -> Result<Option<Release>, String> {
     if provider.kind != "github-releases" {
         return Err(format!("unsupported update provider: {}", provider.kind));
     }
-    let Some(release) = shroudforge_release_feed::fetch_package(
+    let Some(release) = shroudforge_release_feed::fetch_package_preferring_build(
         package,
         &provider.base_url,
         &provider.project_id,
@@ -133,6 +170,7 @@ pub(crate) fn fetch_for_package(
         cached_version,
         cached_checksum,
         cached_download_url,
+        installed_build,
     )?
     else {
         return Ok(None);

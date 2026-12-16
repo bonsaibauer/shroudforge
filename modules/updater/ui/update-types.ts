@@ -5,6 +5,7 @@ export type Release = {
   updaterAvailable?: boolean
   latestVersion?: string
   updateAvailable: boolean
+  repairRequired?: boolean
   mandatory?: boolean
   prerelease?: boolean
   state: string
@@ -37,6 +38,12 @@ export type UpdateQueueItem = {
   runId?: string
   progress?: Pick<Release, 'downloadedBytes' | 'totalBytes' | 'bytesPerSecond' | 'completedFiles' | 'totalFiles' | 'currentFile' | 'currentFileBytes' | 'currentFileTotalBytes'>
   payload?: {
+    repairRequired?: boolean
+    desktopOnly?: boolean
+    installedVersion?: string
+    installedBuild?: number
+    baseVersion?: string
+    build?: number
     projectId?: string
     versionId?: string
     removeMods?: boolean

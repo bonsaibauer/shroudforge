@@ -92,7 +92,6 @@ pub(crate) fn obsolete_managed_paths(
 
 /// Recheck the target and file digests at commit, including resumed installations.
 pub(crate) fn validate_package(root: &Path, source: &Path) -> Result<(), String> {
-    use sha2::{Digest, Sha256};
     use shroudforge_release_feed::Package;
     let manifest: serde_json::Value = serde_json::from_slice(
         &fs::read(source.join("shroudforge/version.json")).map_err(|e| e.to_string())?,
@@ -130,14 +129,23 @@ pub(crate) fn validate_package(root: &Path, source: &Path) -> Result<(), String>
             return Err(format!("Unexpected managed file: {path}"));
         }
         crate::check_update_cancelled::check_update_cancelled(root)?;
-        let mut file = fs::File::open(source.join(&path)).map_err(|e| e.to_string())?;
-        let mut digest = Sha256::new();
-        std::io::copy(&mut file, &mut digest).map_err(|e| e.to_string())?;
-        if manifest["files"][&path] != format!("{:x}", digest.finalize()) {
+        let expected = manifest["files"][&path]
+            .as_str()
+            .ok_or_else(|| format!("Release file has no checksum: {path}"))?;
+        if !file_matches_digest(&source.join(&path), expected).map_err(|e| e.to_string())? {
             return Err(format!("Modified release file: {path}"));
         }
     }
     Ok(())
+}
+
+pub(crate) fn file_matches_digest(path: &Path, expected: &str) -> std::io::Result<bool> {
+    use sha2::{Digest, Sha256};
+
+    let mut file = fs::File::open(path)?;
+    let mut digest = Sha256::new();
+    std::io::copy(&mut file, &mut digest)?;
+    Ok(expected.eq_ignore_ascii_case(&format!("{:x}", digest.finalize())))
 }
 
 #[test]

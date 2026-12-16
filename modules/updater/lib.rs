@@ -749,11 +749,15 @@ fn checked_system_release(root: &std::path::Path) -> Result<serde_json::Value, S
     if !update_check::updates_enabled(root) {
         return Err(UPDATE_MODULE_DISABLED_MESSAGE.into());
     }
-    shroudforge_loader_config::config::read_loader(root)?
+    let release = shroudforge_loader_config::config::read_loader(root)?
         .pointer("/modules/updates/system/latestRelease")
         .cloned()
         .filter(|release| release.is_object() && release["updateAvailable"].as_bool() == Some(true))
-        .ok_or_else(|| "Check for system updates before adding one to the queue.".into())
+        .ok_or("Check for system updates before adding one to the queue.")?;
+    if release["repairRequired"] == true {
+        return Err("Use the install or repair action for this installation.".into());
+    }
+    Ok(release)
 }
 
 mod maintenance_jobs;

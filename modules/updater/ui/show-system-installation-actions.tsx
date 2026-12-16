@@ -62,7 +62,7 @@ export function useSystemInstallationActions({
     (item) =>
       activeItem(item.state) &&
       (item.kind === 'installer' ||
-        (item.kind === 'system' &&
+        (item.kind === 'system' && !item.payload?.desktopOnly &&
           (!latestVersion || item.version === latestVersion))),
   )
   const uninstallPending = (queue.items || []).some(

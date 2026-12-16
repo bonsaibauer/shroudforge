@@ -150,16 +150,86 @@ pub fn fetch_package(
     cached_checksum: Option<&str>,
     cached_download_url: Option<&str>,
 ) -> Result<Option<ReleaseMetadata>, String> {
+    fetch_package_preferring_build(
+        package,
+        base_url,
+        project_id,
+        current_version,
+        include_prereleases,
+        include_checksum,
+        cached_version,
+        cached_checksum,
+        cached_download_url,
+        None,
+    )
+}
+
+pub fn fetch_package_preferring_build(
+    package: Package,
+    base_url: &str,
+    project_id: &str,
+    current_version: &str,
+    include_prereleases: bool,
+    include_checksum: bool,
+    cached_version: Option<&str>,
+    cached_checksum: Option<&str>,
+    cached_download_url: Option<&str>,
+    installed_build: Option<u64>,
+) -> Result<Option<ReleaseMetadata>, String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(15))
         .user_agent(format!("ShroudForge/{current_version} (modloader-ui)"))
         .build()
         .map_err(|error| error.to_string())?;
     let url = format!(
-        "{}/repos/{}/releases?per_page=100",
+        "{}/repos/{}/releases",
         base_url.trim_end_matches('/'),
         project_id.trim_matches('/')
     );
+    let installed = installed_build
+        .map(|build| (current_version.trim_start_matches('v'), build))
+        .filter(|(version, _)| Version::parse(version).is_ok());
+    let mut selected = None;
+    if let Some((version, build)) = installed {
+        for kind in ["build", "dev"] {
+            let tag_url = format!("{url}/tags/v{version}-{kind}.{build}");
+            let release = github_release_json::<GithubRelease>(&client, &tag_url)?;
+            selected = select_release(release.into_iter().collect(), package, true, installed)
+                .filter(|(release, _)| release.base_version == version && release.build == build);
+            if selected.is_some() {
+                break;
+            }
+        }
+    }
+    if selected.is_none() {
+        let releases =
+            github_release_json(&client, &format!("{url}?per_page=100"))?.unwrap_or_default();
+        selected = select_release(releases, package, include_prereleases, installed);
+    }
+    let Some((mut release, checksum_url)) = selected else {
+        return Ok(None);
+    };
+    if include_checksum {
+        let cached_checksum = cached_version
+            .zip(cached_checksum)
+            .filter(|(cached_version, checksum)| {
+                *cached_version == release.version
+                    && cached_download_url == Some(release.download_url.as_str())
+                    && is_sha256(checksum)
+            })
+            .map(|(_, checksum)| checksum.to_ascii_lowercase());
+        release.checksum = Some(match cached_checksum {
+            Some(checksum) => checksum,
+            None => fetch_checksum(&client, &checksum_url)?,
+        });
+    }
+    Ok(Some(release))
+}
+
+fn github_release_json<T: serde::de::DeserializeOwned>(
+    client: &reqwest::blocking::Client,
+    url: &str,
+) -> Result<Option<T>, String> {
     let response = client
         .get(url)
         .header("Accept", "application/vnd.github+json")
@@ -172,61 +242,45 @@ pub fn fetch_package(
     if !response.status().is_success() {
         return Err(format!("GitHub returned HTTP {}", response.status()));
     }
-    let releases: Vec<GithubRelease> = response
+    response
         .json()
-        .map_err(|error| format!("Invalid GitHub response: {error}"))?;
-    let mut eligible = releases
+        .map(Some)
+        .map_err(|error| format!("Invalid GitHub response: {error}"))
+}
+
+fn select_release(
+    releases: Vec<GithubRelease>,
+    package: Package,
+    include_prereleases: bool,
+    installed: Option<(&str, u64)>,
+) -> Option<(ReleaseMetadata, String)> {
+    releases
         .into_iter()
-        .filter(|release| !release.draft && (include_prereleases || !release.prerelease))
+        .filter(|release| !release.draft)
         .filter_map(|release| {
             let version = release.tag_name.trim_start_matches('v').to_owned();
             let (base_version, build) = parse_release_tag(&version).ok()?;
-            let parsed_version = Version::parse(&base_version).ok()?;
-            let (archive_url, checksum_url) =
+            let exact = installed == Some((base_version.as_str(), build));
+            if !exact && !include_prereleases && release.prerelease {
+                return None;
+            }
+            let parsed = Version::parse(&base_version).ok()?;
+            let (download_url, checksum_url) =
                 package.assets(&release.assets, &base_version, build)?;
-            Some((
-                parsed_version,
-                build,
-                release,
-                archive_url,
-                checksum_url,
-                base_version,
+            let metadata = ReleaseMetadata {
                 version,
-            ))
+                base_version,
+                build,
+                download_url,
+                checksum: None,
+                release_url: release.html_url,
+                body: release.body,
+                prerelease: release.prerelease,
+            };
+            Some(((exact, parsed, build), (metadata, checksum_url)))
         })
-        .collect::<Vec<_>>();
-    eligible.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.cmp(&right.1)));
-    let Some((_, build, release, download_url, checksum_url, base_version, version)) =
-        eligible.pop()
-    else {
-        return Ok(None);
-    };
-    let checksum = if include_checksum {
-        let cached_checksum = cached_version
-            .zip(cached_checksum)
-            .filter(|(cached_version, checksum)| {
-                *cached_version == version.as_str()
-                    && cached_download_url == Some(download_url.as_str())
-                    && is_sha256(checksum)
-            })
-            .map(|(_, checksum)| checksum.to_ascii_lowercase());
-        Some(match cached_checksum {
-            Some(checksum) => checksum,
-            None => fetch_checksum(&client, &checksum_url)?,
-        })
-    } else {
-        None
-    };
-    Ok(Some(ReleaseMetadata {
-        version,
-        base_version,
-        build,
-        download_url,
-        checksum,
-        release_url: release.html_url,
-        body: release.body,
-        prerelease: release.prerelease,
-    }))
+        .max_by(|left, right| left.0.cmp(&right.0))
+        .map(|(_, selected)| selected)
 }
 
 fn fetch_checksum(client: &reqwest::blocking::Client, url: &str) -> Result<String, String> {
@@ -289,6 +343,47 @@ pub fn is_update_available(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repair_prefers_the_installed_package_even_when_a_newer_release_exists() {
+        let fixtures = || {
+            [
+                ("1.9.0-dev.10", Package::Server, true),
+                ("1.9.0-build.11", Package::Client, false),
+                ("1.9.1-build.12", Package::Server, false),
+                ("1.9.2-dev.13", Package::Server, true),
+            ]
+            .into_iter()
+            .map(|(tag, package, prerelease)| {
+                let (version, build) = parse_release_tag(tag).unwrap();
+                let name = package.file_name(&version, build);
+                GithubRelease {
+                    tag_name: tag.into(),
+                    draft: false,
+                    prerelease,
+                    body: String::new(),
+                    html_url: String::new(),
+                    assets: [name.clone(), format!("{name}.sha256")]
+                        .into_iter()
+                        .map(|name| GithubAsset {
+                            browser_download_url: name.clone(),
+                            name,
+                        })
+                        .collect(),
+                }
+            })
+            .collect()
+        };
+        let (exact, _) =
+            select_release(fixtures(), Package::Server, false, Some(("1.9.0", 10))).unwrap();
+        assert_eq!(exact.build, 10);
+        let (fallback, _) =
+            select_release(fixtures(), Package::Server, false, Some(("1.9.0", 11))).unwrap();
+        assert_eq!(fallback.build, 12);
+        let (update, _) = select_release(fixtures(), Package::Server, true, None).unwrap();
+        assert_eq!(update.build, 13);
+    }
+
     #[test]
     fn exact_package_and_checksum_are_independent_of_asset_order() {
         let kinds = [

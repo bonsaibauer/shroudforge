@@ -141,7 +141,11 @@ fn release_package(root: &std::path::Path, release: &Value) -> Result<Package, S
     {
         return Err("Downloaded server package does not match the selected release".into());
     }
-    Ok(package)
+    if release["installerAction"] == true && release["repairRequired"] == true {
+        Ok(package.for_repair())
+    } else {
+        Ok(package)
+    }
 }
 
 fn review_queue(root: &std::path::Path, ids: &[String]) -> Result<Vec<Value>, String> {
@@ -382,10 +386,12 @@ pub async fn server_files(
                 } else if action == "plan-install" || action == "plan-queue" {
                     std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
                     if action == "plan-install" {
-                        if connection.status()?.version.is_some() {
-                            return Err("ShroudForge is installed. Check for updates first.".into());
-                        }
-                        let id = shroudforge_updater::queue_remote_server_installation(&root)?;
+                        let id = shroudforge_updater::queue_remote_server_installation(
+                            &root,
+                            status.installed,
+                            status.version.as_deref(),
+                            status.build.as_deref(),
+                        )?;
                         receipt.queue = review_queue(&root, &[id])?;
                     } else {
                         receipt.queue = review_queue(&root, ids.as_deref().unwrap_or_default())?;
@@ -438,7 +444,12 @@ pub async fn server_files(
                 let token = package.confirmation(&server, &plan)?;
                 Ok((
                     json!({"plan":plan,"confirmation":token,"items":receipt.queue.iter().map(|item| {
-                        json!({"title":item["title"],"version":item["version"]})
+                        json!({
+                            "title":item["title"], "version":item["version"],
+                            "repair":item["payload"]["repairRequired"] == true,
+                            "previousVersion":item["payload"]["installedVersion"],
+                            "previousBuild":item["payload"]["installedBuild"]
+                        })
                     }).collect::<Vec<_>>()}),
                     Some((package, plan, token, receipt)),
                 ))
@@ -455,8 +466,12 @@ pub async fn server_files(
                                 let latest = &mut config["modules"]["updates"]["system"]["latestRelease"];
                                 if latest["checksum"] == item["payload"]["checksum"] {
                                     latest["updateAvailable"] = false.into();
+                                    latest["mandatory"] = false.into();
+                                    latest["repairRequired"] = false.into();
                                     latest["installedVersion"] = plan.version.clone().into();
                                     latest["installedBuild"] = plan.build.clone().into();
+                                } else if latest["repairRequired"] == true {
+                                    *latest = Value::Null;
                                 }
                                 Ok(())
                             })?;

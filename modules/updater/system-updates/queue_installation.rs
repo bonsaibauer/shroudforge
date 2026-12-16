@@ -4,6 +4,8 @@ fn latest_installation_item(
     root: &Path,
     package: crate::ReleasePackage,
     current: &str,
+    build: Option<u64>,
+    repair: bool,
 ) -> Result<serde_json::Value, String> {
     let config = shroudforge_loader_config::config::read_loader(root)?;
     let mut provider = crate::provider_config::default_system_provider();
@@ -12,25 +14,33 @@ fn latest_installation_item(
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
     let cached = config.pointer("/modules/updates/system/latestRelease");
-    let release = crate::fetch_system_release::fetch_for_package(
+    let release = crate::fetch_system_release::fetch_for_installation(
         package,
         &provider,
         current,
         cached.and_then(|release| release["version"].as_str()),
         cached.and_then(|release| release["checksum"].as_str()),
         cached.and_then(|release| release["downloadUrl"].as_str()),
+        build,
     )?
     .ok_or("No compatible ShroudForge release is available for installation.")?;
+    if build.is_some_and(|build| {
+        crate::is_update_available(&release.base_version, release.build, current, build)
+    }) {
+        return Err("The installed build is unavailable for repair and the selected channel only offers an older release.".into());
+    }
     Ok(serde_json::json!({
         "id":format!("installer:install-latest:{}",release.version),
         "kind":"installer",
         "operation":"install-latest",
-        "title":"Install or repair ShroudForge",
+        "title":"ShroudForge",
         "version":release.version,
         "state":"queued",
         "selected":true,
         "payload":{
             "version":release.version, "installerAction":true,
+            "repairRequired":repair,
+            "installedVersion":build.map(|_| current), "installedBuild":build,
             "baseVersion":release.base_version, "build":release.build,
             "downloadUrl":release.download_url, "checksum":release.checksum,
             "releaseUrl":release.release_url, "prerelease":release.prerelease,
@@ -39,8 +49,20 @@ fn latest_installation_item(
     }))
 }
 
-pub fn queue_remote_server_installation(root: &Path) -> Result<String, String> {
-    let mut item = latest_installation_item(root, crate::ReleasePackage::Server, "0.0.0")?;
+pub fn queue_remote_server_installation(
+    root: &Path,
+    repair: bool,
+    version: Option<&str>,
+    build: Option<&str>,
+) -> Result<String, String> {
+    let installed = version.zip(build.and_then(|build| build.parse::<u64>().ok()));
+    let mut item = latest_installation_item(
+        root,
+        crate::ReleasePackage::Server,
+        installed.map_or("0.0.0", |(version, _)| version),
+        installed.map(|(_, build)| build),
+        repair,
+    )?;
     item["payload"]["remoteServer"] = true.into();
     let id = item["id"]
         .as_str()
@@ -56,22 +78,13 @@ pub fn queue_latest_installation(root: &Path) -> Result<serde_json::Value, Strin
         root,
         crate::fetch_system_release::installation_package(root)?,
         &installed.version,
+        (installed.build > 0).then_some(installed.build),
+        shroudforge_loader_config::paths::shroudforge_program_files_present(root),
     )?;
-    let queue = crate::read_update_queue(root);
-    if queue["items"].as_array().is_some_and(|items| {
-        items.iter().any(|existing| {
-            matches!(existing["kind"].as_str(), Some("system" | "installer"))
-                && existing["version"] == item["version"]
-                && !matches!(
-                    existing["state"].as_str(),
-                    Some("complete" | "cancelled" | "error")
-                )
-        })
-    }) {
+    let id = item["id"].clone();
+    if !crate::enqueue_update_item(root, item)? {
         return Err("A ShroudForge installation task for this release is already queued.".into());
     }
-    let id = item["id"].clone();
-    crate::enqueue_update_item(root, item)?;
     Ok(serde_json::json!({
         "queued":true,
         "id":id,
@@ -86,7 +99,13 @@ pub fn start_latest_server_installation(root: &Path) -> Result<serde_json::Value
         return Err("A managed dedicated server installation is required".into());
     }
     let installed = crate::installed_release(root);
-    let item = latest_installation_item(root, crate::ReleasePackage::Server, &installed.version)?;
+    let item = latest_installation_item(
+        root,
+        crate::ReleasePackage::Server,
+        &installed.version,
+        (installed.build > 0).then_some(installed.build),
+        shroudforge_loader_config::paths::shroudforge_program_files_present(root),
+    )?;
     let id = item["id"]
         .as_str()
         .ok_or("Missing installer ID")?
@@ -112,6 +131,7 @@ pub fn start_local_server_installation(
     crate::parse_release_tag(&tag)?;
     let id = format!("installer:install-latest:{tag}");
     let archive = std::fs::canonicalize(archive).map_err(|e| e.to_string())?;
+    let repair = shroudforge_loader_config::paths::shroudforge_program_files_present(root);
     crate::start_update_queue_with_item(
         root,
         &[id.clone()],
@@ -121,7 +141,7 @@ pub fn start_local_server_installation(
             "id": id, "kind": "installer", "operation": "install-latest", "title": "ShroudForge",
             "version": tag, "state": "queued", "selected": true,
             "payload": {"localArchive": archive, "version": tag, "baseVersion": version,
-                "build": build, "checksum": checksum, "installerAction": true}
+                "build": build, "checksum": checksum, "installerAction": true, "repairRequired": repair}
         }),
     )
 }

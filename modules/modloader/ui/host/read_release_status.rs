@@ -36,6 +36,7 @@ pub(crate) fn read_release_status(
             }
             snapshot["latestVersion"] = latest["version"].clone();
             snapshot["updateAvailable"] = update_available.into();
+            snapshot["repairRequired"] = latest["repairRequired"].as_bool().unwrap_or(false).into();
             snapshot["mandatory"] = latest["mandatory"].as_bool().unwrap_or(false).into();
             snapshot["prerelease"] = latest["prerelease"].as_bool().unwrap_or(false).into();
             snapshot["releaseUrl"] = latest["releaseUrl"].clone();

@@ -157,9 +157,13 @@ export function UpdateQueuePanel({
               : item.payload?.removeMods ? item.payload?.resetUserSettings ? 'updater.uninstall.queueAllTitle' : 'updater.uninstall.queueModsTitle'
               : item.payload?.resetUserSettings ? 'updater.uninstall.queueSettingsTitle' : 'updater.uninstall.queueTitle'
             const title = item.kind === 'system' ? 'ShroudForge' : item.kind === 'installer'
-              ? t(item.operation === 'uninstall' ? uninstallTitle : 'updater.installation.queueTitle') : item.title
+              ? t(item.operation === 'uninstall' ? uninstallTitle : item.payload?.repairRequired
+                ? 'updater.installation.repair' : 'connection.installShroudForge') : item.title
             const version = candidate && (!item.payload?.versionId || candidate.item.payload?.versionId === item.payload.versionId)
               ? candidate.item.version || item.version : item.version
+            const previousVersion = item.payload?.installedVersion && item.payload.installedBuild != null
+              && (item.payload.installedVersion !== item.payload.baseVersion || item.payload.installedBuild !== item.payload.build)
+              ? `${item.payload.installedVersion} · ${item.payload.installedBuild} → ` : ''
             return <div className="update-queue-row" key={`${item.id}:${item.runId || index}:${item.finishedAt || 0}`}>
               <div className="update-queue-item">
                 {!history && <input type="checkbox" aria-label={title} checked={item.selected || active}
@@ -168,7 +172,7 @@ export function UpdateQueuePanel({
                 <span>
                   <span className="update-queue-heading">
                     <strong title={title}>{title}{item.prerelease && <em className="release-channel-chip">{t('updates.prerelease.badge')}</em>}</strong>
-                    {version && <small className="update-queue-version">{version}</small>}
+                    {version && <small className="update-queue-version">{previousVersion}{version}</small>}
                     {(['mod', 'modpack', 'schematic'].includes(item.kind) || (item.kind === 'maintenance' && item.required)) && <span className="compatibility-status">
                       {t(item.kind === 'maintenance' ? 'updates.queue.migration' : item.kind === 'mod' ? 'discover.type.mod' : item.kind === 'modpack' ? 'discover.type.modpack' : 'discover.type.schematic')}
                     </span>}

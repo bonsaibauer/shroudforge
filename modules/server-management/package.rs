@@ -59,6 +59,7 @@ pub struct Package {
     files: BTreeMap<String, Vec<u8>>,
     manifest: Value,
     index: Option<std::path::PathBuf>,
+    repair: bool,
 }
 
 impl Package {
@@ -117,6 +118,7 @@ impl Package {
                 },
             )]),
             index: None,
+            repair: false,
         })
     }
 
@@ -244,6 +246,7 @@ impl Package {
             manifest,
             mods: BTreeMap::new(),
             index: None,
+            repair: false,
         })
     }
 
@@ -257,7 +260,14 @@ impl Package {
             manifest: serde_json::json!({"version":"Mods","build":"","files":base}),
             mods: BTreeMap::new(),
             index: Some(index),
+            repair: false,
         }
+    }
+
+    /// An explicitly reviewed repair may replace damaged managed program files.
+    pub fn for_repair(mut self) -> Self {
+        self.repair = true;
+        self
     }
     pub fn version(&self) -> Option<(&str, u64)> {
         let version = self.manifest["version"].as_str()?;
@@ -327,7 +337,7 @@ impl Package {
     }
 
     fn plan_with_lease(&self, server: &mut Connection, owns_staging: bool) -> Result<Plan> {
-        let status = server.status()?;
+        let (status, installed) = server.status_with_manifest()?;
         if status.recovery_required && !owns_staging {
             return Err("Previous upload incomplete. Inspect shroudforge/.upload/plan.json before continuing.".into());
         }
@@ -355,15 +365,17 @@ impl Package {
                 return Err(format!("Mod folder already exists: {folder}"));
             }
         }
+        let server_release = self.manifest["package"] == "server";
+        let repairing_files = self.repair && status.installed && server_release;
         let old = if self.index.is_some() {
             self.manifest.clone()
-        } else if self.manifest["package"] == "server" && status.version.is_some() {
-            let value: Value =
-                serde_json::from_slice(&server.read(MANIFEST, 1024 * 1024)?).map_err(message)?;
-            if value["package"] != "server" {
+        } else if server_release {
+            if installed["package"] == "client"
+                || (installed.get("package").is_none() && installed["version"].is_string())
+            {
                 return Err("Cannot replace a standalone installation".into());
             }
-            value
+            installed
         } else {
             Value::Null
         };
@@ -421,7 +433,11 @@ impl Package {
                     .and_then(|path| path.split_once('/'))
                     .and_then(|(folder, _)| self.mods.get(folder))
                     .is_some_and(|target| target.previous.is_some());
-                if path != MANIFEST && !replaces_selected_mod && old["files"][path] != digest {
+                if path != MANIFEST
+                    && !replaces_selected_mod
+                    && old["files"][path] != digest
+                    && !(repairing_files && allowed(path))
+                {
                     return Err(format!("Unmanaged or locally modified file: {path}"));
                 }
                 plan.previous.insert(path.clone(), digest);
@@ -452,6 +468,9 @@ impl Package {
                 }
                 let digest = hash(&server.read(path, MAX)?);
                 if old["files"][path] != digest {
+                    if repairing_files {
+                        continue;
+                    }
                     return Err(format!("Locally modified obsolete file: {path}"));
                 }
                 plan.previous.insert(path.to_owned(), digest);

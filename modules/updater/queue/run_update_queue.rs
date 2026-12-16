@@ -57,7 +57,8 @@ fn prepare_item(
             Ok(PreparedItem::Complete)
         }
         Some("system") | Some("installer") if item["operation"] != "uninstall" => {
-            let handoff = if let Some(prepare) = crate::DESKTOP_UPDATE.get()
+            let handoff = if item["payload"]["repairRequired"] != true
+                && let Some(prepare) = crate::DESKTOP_UPDATE.get()
                 && crate::fetch_system_release::installation_package(root)?
                     == crate::ReleasePackage::Client
             {
