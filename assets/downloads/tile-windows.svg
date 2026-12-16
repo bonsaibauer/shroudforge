@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-labelledby="title" width="200" height="148" viewBox="0 0 200 148">
+  <title id="title">Windows</title>
+  <desc>x64 / ARM64. Windows symbol by Microsoft. Source: https://commons.wikimedia.org/wiki/File:Windows_logo_-_2021.svg</desc>
+  <defs>
+    <linearGradient id="surface" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop stop-color="#142938"/>
+      <stop offset="100%" stop-color="#161b20"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="198" height="146" rx="16" fill="url(#surface)" stroke="#8acaff" stroke-opacity=".55" stroke-width="2"/>
+  <rect x="74" y="15" width="52" height="52" rx="12" fill="#f3f6f7"/>
+  <svg x="83" y="24" width="34" height="34" viewBox="0 0 4875 4875"><path fill="#0078d4" d="M0 0h2311v2310H0zm2564 0h2311v2310H2564zM0 2564h2311v2311H0zm2564 0h2311v2311H2564" xmlns="http://www.w3.org/2000/svg" /></svg>
+  <g font-family="Inter, Segoe UI, sans-serif" text-anchor="middle">
+    <text x="100" y="97" fill="#f3f6f7" font-size="29" font-weight="700">Windows</text>
+    <text x="100" y="122" fill="#c6d2d7" font-size="17">x64 / ARM64</text>
+  </g>
+  <path d="M92 137h16" stroke="#8acaff" stroke-width="2" stroke-linecap="round"/>
+</svg>

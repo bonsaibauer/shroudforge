@@ -35,7 +35,34 @@ function badge(prerelease) {
 	return `<span class="badge ${prerelease ? 'badge-development' : 'badge-stable'}"><span class="status-dot"></span>${prerelease ? 'Development' : 'Stable'}</span>`
 }
 
-function downloadCard(release, { title, description, kind }, securityReport) {
+const downloadGroups = [
+	['windows', 'Windows'], ['linux', 'Linux'], ['macos', 'macOS'], ['tools', 'Server, CLI & ZIPs'],
+]
+
+function downloadPicker(release, buttonClass, anchorGroups = []) {
+	const standalone = { ...release.asset, group: 'tools', label: 'Standalone ZIP', checksum: release.checksum }
+	const files = [...release.downloads, standalone]
+	const groups = downloadGroups.map(([key, title]) => {
+		const entries = files.filter((file) => file.group === key)
+		if (!entries.length) return ''
+		const anchor = anchorGroups.includes(key) ? ` id="downloads-${key}"` : ''
+		const rows = entries.map(({ label, name, url, size, checksum }) => `<li class="platform-file">
+			<a href="${escapeHtml(url)}" download title="${escapeHtml(name)}">${icon('download')} ${label}</a>
+			<span>${formatSize(size)}</span>
+			${checksum ? `<a class="platform-checksum" href="${escapeHtml(checksum.url)}" aria-label="SHA-256 for ${escapeHtml(name)}">SHA-256</a>` : ''}
+		</li>`).join('')
+		return `<section class="platform-group platform-${key}"${anchor}>
+			<h3><img src="/assets/downloads/icon-${key}.svg" alt="" width="34" height="34"> ${escapeHtml(title)}</h3>
+			<ul>${rows}</ul>
+		</section>`
+	}).join('')
+	return `<details class="download-picker">
+		<summary class="button ${buttonClass}">${icon('download')} Choose download ${icon('chevron', 'download-chevron')}</summary>
+		<div class="platform-files">${groups}</div>
+	</details>`
+}
+
+function downloadCard(release, { title, description, kind, anchorGroups }, securityReport) {
 	const symbol = kind === 'stable' ? 'shield' : 'branch'
 	if (!release) {
 		return `<section class="download-card download-card-empty panel" aria-label="${title}">
@@ -44,23 +71,26 @@ function downloadCard(release, { title, description, kind }, securityReport) {
 			<p>${kind === 'stable' ? 'A recommended download will appear here when a stable release is published.' : 'Development builds will appear here when a prerelease is published on GitHub.'}</p>
 		</section>`
 	}
+	const buttonClass = kind === 'stable' ? 'button-primary' : 'button-secondary'
 	return `<section class="download-card panel ${kind === 'stable' ? 'recommended-card' : ''}" aria-label="${title}">
 		<div class="card-label">${icon(symbol)} ${title}${kind === 'stable' ? '<span class="recommended-label">Recommended</span>' : ''}</div>
 		<div class="card-version"><h2>${escapeHtml(release.version)}</h2>${badge(release.prerelease)}</div>
 		<p class="card-description">${description}</p>
-		<div class="card-metadata"><span>Build ${escapeHtml(release.build)}</span><span aria-hidden="true">·</span><time datetime="${escapeHtml(release.publishedAt)}">${formatDate(release.publishedAt)}</time><span aria-hidden="true">·</span><span>${formatSize(release.asset.size)}</span></div>
-		<a class="button ${kind === 'stable' ? 'button-primary' : 'button-secondary'} download" href="${escapeHtml(release.asset.url)}" aria-label="Download ${escapeHtml(release.asset.name)}">${icon('download')} Download ZIP</a>
+		<div class="card-metadata"><span>Build ${escapeHtml(release.build)}</span><span aria-hidden="true">·</span><time datetime="${escapeHtml(release.publishedAt)}">${formatDate(release.publishedAt)}</time>${release.downloads.length ? '' : `<span aria-hidden="true">·</span><span>${formatSize(release.asset.size)}</span>`}</div>
+		${release.downloads.length ? downloadPicker(release, buttonClass, anchorGroups) : `<a class="button ${buttonClass} download" href="${escapeHtml(release.asset.url)}" aria-label="Download ${escapeHtml(release.asset.name)}">${icon('download')} Download ZIP</a>`}
 		<a class="card-changelog" href="${escapeHtml(release.releaseUrl)}">View release notes ${icon('external')}</a>
-		${renderVirusTotalLink(securityReport, { card: true })}
+		${renderVirusTotalLink(securityReport, { card: true, standaloneZip: release.downloads.length > 0 })}
 	</section>`
 }
 
 function releaseRow(release, securityReport) {
 	const escapedVersion = escapeHtml(release.version)
-	return `<tr id="${releaseId(release)}" data-release data-version="${escapedVersion}" data-channel="${release.prerelease ? 'development' : 'stable'}" data-search="${escapeHtml(`${release.tag} ${release.version} ${release.build} ${release.asset.name}`.toLowerCase())}">
+	const search = [release.tag, release.version, release.build, release.asset.name, ...release.downloads.map((file) => file.name)].join(' ')
+	return `<tr id="${releaseId(release)}" data-release data-version="${escapedVersion}" data-channel="${release.prerelease ? 'development' : 'stable'}" data-search="${escapeHtml(search.toLowerCase())}">
 		<td class="release-version-cell"><div class="release-version"><a class="version-link" href="${escapeHtml(release.releaseUrl)}">${escapedVersion}</a>${badge(release.prerelease)}</div><span class="release-build">Build ${escapeHtml(release.build)}</span></td>
 		<td class="release-date"><time datetime="${escapeHtml(release.publishedAt)}">${formatDate(release.publishedAt)}</time></td>
-		<td class="release-downloads"><div class="release-actions"><a class="button button-small" download href="${escapeHtml(release.asset.url)}" aria-label="Download ${escapeHtml(release.asset.name)}">${icon('download')} Download</a><a class="notes-link" href="${escapeHtml(release.releaseUrl)}">Release notes ${icon('external')}</a></div>
+		<td class="release-downloads"><div class="release-actions">${release.downloads.length ? '' : `<a class="button button-small" download href="${escapeHtml(release.asset.url)}" aria-label="Download ${escapeHtml(release.asset.name)}">${icon('download')} Download</a>`}<a class="notes-link" href="${escapeHtml(release.releaseUrl)}">Release notes ${icon('external')}</a></div>
+			${release.downloads.length ? downloadPicker(release, 'button-small') : ''}
 			<details class="file-details"><summary>Files &amp; verification ${icon('chevron')}</summary><div class="file-details-content"><span class="asset-name">${escapeHtml(release.asset.name)}</span><span>${formatSize(release.asset.size)}${Number.isFinite(release.asset.downloadCount) ? ` · ${new Intl.NumberFormat('en').format(release.asset.downloadCount)} downloads` : ''}</span><div class="verification-links">${release.checksum ? `<a href="${escapeHtml(release.checksum.url)}">${icon('check')} SHA-256 checksums</a>` : ''}${release.securityReport ? `<a href="${escapeHtml(release.securityReport.url)}">${icon('shield')} Security report</a>` : ''}</div></div></details>
 		</td>
 	</tr>${renderSecurityRow(release, securityReport, releaseId(release))}`
@@ -85,6 +115,8 @@ export function renderPage({ releases, generatedAt, siteUrl, config, securityRep
 	const repositoryUrl = `https://github.com/${config.repository}`
 	const stable = releases.find((release) => !release.prerelease)
 	const development = releases.find((release) => release.prerelease)
+	const stableAnchors = stable?.downloads.length ? ['tools', ...stable.downloads.map(({ group }) => group)] : []
+	const developmentAnchors = downloadGroups.map(([key]) => key).filter((key) => !stableAnchors.includes(key))
 	const title = `${config.name} Downloads | Enshrouded Modloader`
 	const indexable = new URL(siteUrl).origin === new URL(config.siteUrl).origin
 	const structuredData = {
@@ -152,9 +184,9 @@ export function renderPage({ releases, generatedAt, siteUrl, config, securityRep
 		${renderSidebar(releases, repositoryUrl)}
 		<main id="main-content" class="main-content">
 			<section class="page-intro" aria-labelledby="page-title"><div class="eyebrow">FOR ENSHROUDED</div><h1 id="page-title">ShroudForge downloads</h1><p>The free, open-source modloader for Enshrouded. Download the latest release and start making the game your own.</p></section>
-			<div class="download-cards">${downloadCard(stable, { title: 'Latest stable', description: 'The recommended release for your next adventure.', kind: 'stable' }, securityReports[stable?.tag])}${downloadCard(development, { title: 'Latest development', description: 'Try the newest changes. Development builds may be less stable.', kind: 'development' }, securityReports[development?.tag])}</div>
+			<div class="download-cards">${downloadCard(stable, { title: 'Latest stable', description: 'The recommended release for your next adventure.', kind: 'stable', anchorGroups: stableAnchors }, securityReports[stable?.tag])}${downloadCard(development, { title: 'Latest development', description: 'Try the newest changes. Development builds may be less stable.', kind: 'development', anchorGroups: developmentAnchors }, securityReports[development?.tag])}</div>
 			<section class="installation-guide panel" aria-labelledby="installation-title">
-				<h2 id="installation-title">Copy the files into the game folder</h2>
+				<h2 id="installation-title">Install the standalone ZIP manually</h2>
 				<p>Right-click the ZIP file and choose <strong>“Extract All”</strong>. Open the extracted folder and copy all files and folders into the folder that contains <code>enshrouded.exe</code>.</p>
 				<figure class="installation-tree">
 					<figcaption class="visually-hidden">ShroudForge folder structure inside the Enshrouded game folder</figcaption>

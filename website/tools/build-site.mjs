@@ -308,6 +308,12 @@ async function build() {
   }
   await prepareOutputDirectory();
   await fs.cp(publicDirectory, outputDirectory, { recursive: true, force: false, errorOnExist: true });
+  const downloadIcons = path.join(outputDirectory, "assets", "downloads");
+  await fs.mkdir(downloadIcons);
+  for (const platform of ["windows", "linux", "macos", "tools"]) {
+    const name = `icon-${platform}.svg`;
+    await fs.copyFile(path.join(repositoryDirectory, "assets", "downloads", name), path.join(downloadIcons, name));
+  }
   await fs.mkdir(path.join(outputDirectory, "assets"), { recursive: true });
   for (const name of browserAssets) {
     await fs.copyFile(path.join(websiteDirectory, "src", name), path.join(outputDirectory, "assets", name));

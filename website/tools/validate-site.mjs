@@ -148,6 +148,10 @@ async function validate() {
     assets: [
       { name: release.asset.name, state: "uploaded", browser_download_url: release.asset.url, size: release.asset.size, download_count: release.asset.downloadCount },
       { name: release.checksum.name, state: "uploaded", browser_download_url: release.checksum.url },
+      ...release.downloads.flatMap((file) => [
+        { name: file.name, state: "uploaded", browser_download_url: file.url, size: file.size },
+        ...(file.checksum ? [{ name: file.checksum.name, state: "uploaded", browser_download_url: file.checksum.url }] : []),
+      ]),
       ...(release.securityReport ? [{ name: release.securityReport.name, state: "uploaded", browser_download_url: release.securityReport.url }] : []),
     ],
   }));
@@ -161,12 +165,19 @@ async function validate() {
     assert(links.has(release.asset.url), `Release download is not rendered: ${release.tag}`);
     assert(links.has(release.checksum.url), `Release checksum is not rendered: ${release.tag}`);
     assert(links.has(release.releaseUrl), `Release notes are not rendered: ${release.tag}`);
+    for (const file of release.downloads) {
+      assert(links.has(file.url), `Platform download is not rendered: ${file.name}`);
+      if (file.checksum) assert(links.has(file.checksum.url), `Platform checksum is not rendered: ${file.name}`);
+    }
   }
   const recommended = feed.releases.find(release => !release.prerelease);
   if (recommended) assert(software.softwareVersion === recommended.version, "Software metadata must describe the latest stable version.");
 
   for (const relative of ["assets/styles.css", "assets/filters.js", "assets/installation-guide.js", "assets/mod-settings.css", "assets/mod-settings.js", "assets/schemas.css", "assets/schemas.js", "assets/api-tools.css", "assets/api-tools.js", "assets/theme.js", "assets/hammer.png", "assets/favicon.ico", "assets/inter-latin.woff2", "licenses/Inter-OFL.txt"]) {
     await readRequired(relative);
+  }
+  for (const platform of ["windows", "linux", "macos", "tools"]) {
+    await readRequired(`assets/downloads/icon-${platform}.svg`);
   }
   const previewServer = await fs.readFile(path.resolve(import.meta.dirname, "preview-site.mjs"), "utf8");
   assert(previewServer.includes('".svg": "image/svg+xml"'), "The local website preview must serve SVG badge and Modloader icons with the correct image MIME type.");

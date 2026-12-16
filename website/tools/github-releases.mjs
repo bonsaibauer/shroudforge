@@ -30,6 +30,42 @@ function findAsset(assets, name, repository, tag) {
   return asset.state === "uploaded" && isGithubUrl(asset.browser_download_url, `/${repository}/releases/download/${tag}/${name}`) ? asset : null;
 }
 
+function platformDownloads(assets, repository, tag, version, build) {
+  const suffix = `${version}-${build}`;
+  const platforms = [
+    { key: "windows", label: "Windows", arch: "x64", formats: [["exe", "Installer"]] },
+    { key: "windows", label: "Windows", arch: "ARM64", formats: [["exe", "Installer"]] },
+    { key: "linux", label: "Linux", arch: "x64", formats: [["appimage", "AppImage"], ["deb", "DEB"]] },
+    { key: "linux", label: "Linux", arch: "ARM64", formats: [["appimage", "AppImage"], ["deb", "DEB"]] },
+    { key: "macos", label: "macOS", arch: "Universal", formats: [["dmg", "DMG"]] },
+  ];
+  const definitions = platforms.flatMap(({ key, label, arch, formats }) => [
+    ...formats.map(([extension, format]) => ({
+      group: key,
+      label: `${arch} ${format}`,
+      name: `desktop-shroudforge-${suffix}-${key}-${arch.toLowerCase()}.${extension}`,
+    })),
+    {
+      group: "tools",
+      label: `CLI · ${label} ${arch}`,
+      name: `cli-shroudforge-${suffix}-${key}-${arch.toLowerCase()}${key === "windows" ? ".exe" : ""}`,
+    },
+  ]);
+  definitions.push(
+    { group: "tools", label: "Managed client ZIP", name: `client-shroudforge-${suffix}.zip` },
+    { group: "tools", label: "Dedicated server ZIP", name: `server-shroudforge-${suffix}.zip` },
+  );
+  return definitions.flatMap(({ group, label, name }) => {
+    const file = findAsset(assets, name, repository, tag);
+    if (!file || !Number.isSafeInteger(file.size) || file.size <= 0) return [];
+    const checksum = findAsset(assets, `${name}.sha256`, repository, tag);
+    return [{
+      group, label, name, url: file.browser_download_url, size: file.size,
+      checksum: checksum ? { name: checksum.name, url: checksum.browser_download_url } : null,
+    }];
+  });
+}
+
 function normalizeRelease(release, repository) {
   if (!release || typeof release !== "object" || release.draft || typeof release.prerelease !== "boolean") return null;
   const match = typeof release.tag_name === "string" && release.tag_name.match(tagPattern);
@@ -66,6 +102,7 @@ function normalizeRelease(release, repository) {
       downloadCount: asset.download_count,
     },
     checksum: { name: checksum.name, url: checksum.browser_download_url },
+    downloads: platformDownloads(release.assets, repository, tag, version, build),
     securityReport: securityReport ? { name: securityReport.name, url: securityReport.browser_download_url } : null,
   };
 }

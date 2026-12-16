@@ -52,11 +52,11 @@ function virusTotalVerdict(stats) {
 	return `${malicious === null ? 'Malicious count not reported' : `${malicious} malicious`} · ${suspicious === null ? 'suspicious count not reported' : `${suspicious} suspicious`}`
 }
 
-export function renderVirusTotalLink(report, { card = false } = {}) {
+export function renderVirusTotalLink(report, { card = false, standaloneZip = false } = {}) {
 	const result = virusTotal(report)
 	const url = result ? externalUrl(result.url) : externalUrl(report?.lookupUrl)
 	if (!url) return ''
-	return `<a class="${card ? 'card-virus-total' : 'security-summary-link'}" href="${escapeHtml(url)}">${icon(result ? 'shield' : 'search')}<span>VirusTotal ${result ? 'report' : 'lookup'}${card && result ? `<span class="card-vt-counts">${escapeHtml(virusTotalVerdict(result.stats))}</span>` : ''}</span>${icon('external')}</a>`
+	return `<a class="${card ? 'card-virus-total' : 'security-summary-link'}" href="${escapeHtml(url)}">${icon(result ? 'shield' : 'search')}<span>VirusTotal ${result ? 'report' : 'lookup'}${standaloneZip ? ' · Standalone ZIP' : ''}${card && result ? `<span class="card-vt-counts">${escapeHtml(virusTotalVerdict(result.stats))}</span>` : ''}</span>${icon('external')}</a>`
 }
 
 function renderScanner(scanner) {

@@ -41,7 +41,7 @@ ShroudForge is the loader that finds, checks, and starts mods for **Enshrouded**
 </p>
 
 <p align="center">
-  <a href="https://github.com/bonsaibauer/shroudforge?tab=security-ov-file"><img src="assets\shroudforge-banner-8-scanned-with.svg" width="100%" alt="Security Scan Banner"></a>
+  <a href="https://github.com/bonsaibauer/shroudforge?tab=security-ov-file"><img src="assets/shroudforge-banner-8-scanned-with.svg" width="100%" alt="Security Scan Banner"></a>
 </p>
 
 <p align="center">
@@ -49,6 +49,17 @@ ShroudForge is the loader that finds, checks, and starts mods for **Enshrouded**
 </p>
 
 ![ShroudForge Modloader in Enshrouded](assets/modloader-ui-2.png)
+
+## Downloads by platform
+
+Platform packages start with ShroudForge 1.9.0. Open the download page for the files published with each release.
+
+<p align="center">
+  <a href="https://shroudforge.net/#downloads-windows"><img src="assets/downloads/tile-windows.svg" width="22%" alt="Windows downloads for x64 and ARM64"></a>
+  <a href="https://shroudforge.net/#downloads-linux"><img src="assets/downloads/tile-linux.svg" width="22%" alt="Linux AppImage and DEB downloads"></a>
+  <a href="https://shroudforge.net/#downloads-macos"><img src="assets/downloads/tile-macos.svg" width="22%" alt="macOS Universal DMG download"></a>
+  <a href="https://shroudforge.net/#downloads-tools"><img src="assets/downloads/tile-tools.svg" width="22%" alt="CLI, dedicated server and manual ZIP downloads"></a>
+</p>
 
 ## Quickstart: use ShroudForge
 

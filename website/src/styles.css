@@ -126,6 +126,34 @@ h1, h2, h3 { color: var(--text-contrast); line-height: 1.25; }
 .button-primary { color: var(--surface-1); border-color: var(--brand); background: var(--brand); box-shadow: inset 0 1px rgb(255 255 255 / 25%), 0 4px 12px rgb(99 201 245 / 8%); }
 .button-primary:hover { color: var(--surface-1); filter: brightness(1.08); }
 .button-secondary { background: var(--surface-4); }
+.download-picker > summary { cursor: pointer; list-style: none; }
+.download-picker > summary::-webkit-details-marker { display: none; }
+.download-card .download-picker > summary { display: flex; }
+.release-downloads .download-picker { margin-top: 9px; }
+.download-cards:has(.download-picker[open]) { align-items: start; }
+.download-chevron { width: 14px; height: 14px; }
+.download-picker[open] > summary .download-chevron { transform: rotate(90deg); }
+.platform-files { display: grid; gap: 8px; margin-top: 10px; }
+.platform-group {
+	--platform-accent: #91e4cd;
+	padding: 10px;
+	border: 1px solid var(--border-subtle);
+	border-inline-start: 2px solid var(--platform-accent);
+	border-radius: 10px;
+	background: linear-gradient(135deg, color-mix(in srgb, var(--platform-accent) 9%, transparent), transparent 70%), var(--surface-1-5);
+}
+.platform-windows { --platform-accent: #8acaff; }
+.platform-linux { --platform-accent: #f5c780; }
+.platform-macos { --platform-accent: #ccc2ff; }
+.platform-group h3 { display: flex; align-items: center; gap: 9px; margin-bottom: 5px; font-size: 13px; }
+.platform-group h3 img { flex: 0 0 auto; padding: 6px; border-radius: 8px; background: #f3f6f7; }
+.platform-group ul { margin: 0; padding: 0; list-style: none; }
+.platform-file { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; padding: 7px 0; border-top: 1px solid var(--border-subtle); }
+.platform-file > a:first-child { display: inline-flex; flex: 1 1 110px; align-items: center; gap: 5px; color: var(--platform-accent); font-size: 12px; font-weight: 650; }
+.platform-file > a:first-child:hover { text-decoration: underline; }
+.platform-file .icon { width: 13px; height: 13px; }
+.platform-file > span, .platform-checksum { color: var(--text-secondary); font-size: 10px; white-space: nowrap; }
+.platform-checksum { text-decoration: underline; text-underline-offset: 2px; }
 .card-changelog { align-self: center; display: inline-flex; align-items: center; gap: 5px; margin-top: 13px; color: var(--text-secondary); font-size: 12px; }
 .card-changelog .icon { width: 12px; height: 12px; }
 .card-virus-total { display: flex; align-items: center; gap: 8px; margin-top: 17px; padding-top: 13px; border-top: 1px solid var(--border-subtle); font-size: 11px; font-weight: 600; }
