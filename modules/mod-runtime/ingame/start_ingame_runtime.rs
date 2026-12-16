@@ -130,6 +130,7 @@ impl IngameRuntime {
             next_status: std::time::Instant::now(),
             processed_reload_request: None,
             publish_on_drop: true,
+            discord_presence: None,
         };
         tracing::debug!(target: "shroudforge::runtime", stage = "status-publication", "Runtime startup stage started");
         runtime.publish_status(true);

@@ -1222,6 +1222,9 @@
         "showNativeModMenu": {
           "type": "boolean"
         },
+        "discordRichPresence": {
+          "type": "boolean"
+        },
         "zoomPercent": {
           "type": "integer",
           "minimum": 70,

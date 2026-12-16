@@ -89,6 +89,8 @@ pub(crate) type Activity = shroudforge_logging::ActivityLogEntry;
 pub(crate) struct Snapshot {
     pub(crate) vanilla_session: Option<bool>,
     pub(crate) installation_target: &'static str,
+    pub(crate) discord_presence_available: bool,
+    pub(crate) discord_presence_status: Option<&'static str>,
     pub(crate) diagnostics: serde_json::Value,
     pub(crate) sentry_local: serde_json::Value,
     pub(crate) sentry_remote: serde_json::Value,
@@ -130,6 +132,7 @@ pub(crate) struct SnapshotSettings {
     pub(crate) compact_mode: bool,
     pub(crate) reduced_motion: bool,
     pub(crate) show_native_mod_menu: bool,
+    pub(crate) discord_rich_presence: bool,
     pub(crate) zoom_percent: u16,
     pub(crate) username_mode: String,
     pub(crate) detected_username: Option<String>,

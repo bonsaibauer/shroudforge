@@ -1,3 +1,5 @@
+#[cfg(windows)]
+mod discord_presence;
 #[path = "asset_preparation/mod.rs"]
 mod pregame;
 #[cfg(any(windows, target_os = "linux"))]
@@ -147,6 +149,8 @@ pub struct ModLoader {
     api: Option<ShroudForgeApi>,
     runtime: Option<IngameRuntime>,
     is_client: bool,
+    #[cfg(windows)]
+    discord_presence: Option<discord_presence::DiscordPresence>,
 }
 
 impl ModLoader {
@@ -154,6 +158,8 @@ impl ModLoader {
         Self {
             api: Some(api),
             runtime: None,
+            #[cfg(windows)]
+            discord_presence: None,
             is_client,
         }
     }
@@ -179,6 +185,13 @@ impl ModLoader {
             lua: runtime.active_mod_ids(),
         };
         self.runtime = Some(runtime);
+        #[cfg(windows)]
+        if self.is_client && self.api.is_none() && let Some(runtime) = &mut self.runtime {
+            self.discord_presence = discord_presence::DiscordPresence::start(
+                game.to_path_buf(),
+                runtime.track_discord_presence(),
+            );
+        }
         Ok(report)
     }
 
@@ -498,6 +511,8 @@ pub unsafe extern "C" fn shroudforge_create(game: *const u16) -> *mut RuntimeHan
         let mut loader = ModLoader {
             api: None,
             runtime: None,
+            #[cfg(windows)]
+            discord_presence: None,
             is_client,
         };
         loader

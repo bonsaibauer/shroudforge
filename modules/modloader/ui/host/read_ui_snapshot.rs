@@ -90,14 +90,19 @@ pub(crate) fn read_ui_snapshot(
             .and_then(serde_json::Value::as_str)
             .unwrap_or("client")
     };
-    let active_runtime_pid = (!desktop).then(|| runtime_pid(root)).flatten();
+    let discord_presence_available = cfg!(windows) && !server;
+    let discord_presence_enabled = discord_presence_available
+        && central["general"]["discordRichPresence"] == true;
+    let local_runtime_pid = (!desktop || discord_presence_enabled)
+        .then(|| runtime_pid(root))
+        .flatten();
     let diagnostics = shroudforge_runtime_diagnostics::status(root);
     let runtime_status = shroudforge_loader_config::config::read_document(
         root,
         shroudforge_runtime_diagnostics::documents::MOD_STATUS,
     )
     .unwrap_or(serde_json::Value::Null);
-    let connected = active_runtime_pid.is_some();
+    let connected = !desktop && local_runtime_pid.is_some();
     let network_enabled = central
         .pointer("/modules/network/enabled")
         .and_then(serde_json::Value::as_bool)
@@ -106,11 +111,22 @@ pub(crate) fn read_ui_snapshot(
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    let runtime_status_fresh = runtime_status["running"] == true
-        && runtime_status["pid"].as_u64() == active_runtime_pid.map(u64::from)
+    let runtime_status_fresh = local_runtime_pid.is_some()
+        && runtime_status["running"] == true
+        && runtime_status["pid"].as_u64() == local_runtime_pid.map(u64::from)
         && runtime_status["updatedAt"]
             .as_u64()
             .is_some_and(|updated_at| updated_at <= now && now - updated_at <= 5);
+    let discord_presence_status = if !runtime_status_fresh {
+        "waitingForGame"
+    } else {
+        match runtime_status["discordPresence"].as_str() {
+            Some("discordNotRunning") => "discordNotRunning",
+            Some("published") => "published",
+            Some("unavailable") => "unavailable",
+            _ => "connecting",
+        }
+    };
     let remote_server_state = if network_enabled && connected && runtime_status_fresh {
         match runtime_status["network"]["remoteServerState"].as_str() {
             Some("connected") => "connected",
@@ -147,6 +163,8 @@ pub(crate) fn read_ui_snapshot(
     let snapshot = Snapshot {
         vanilla_session: (!desktop).then_some(vanilla_session),
         installation_target: if server { "server" } else { "client" },
+        discord_presence_available,
+        discord_presence_status: discord_presence_enabled.then_some(discord_presence_status),
         diagnostics,
         sentry_local: central["modules"]["sentry"].clone(),
         sentry_remote,
@@ -216,6 +234,9 @@ pub(crate) fn read_ui_snapshot(
                 .pointer("/general/showNativeModMenu")
                 .and_then(|value| value.as_bool())
                 .unwrap_or(true),
+            discord_rich_presence: central["general"]["discordRichPresence"]
+                .as_bool()
+                .unwrap_or(false),
             zoom_percent: central
                 .pointer("/general/zoomPercent")
                 .and_then(|value| value.as_u64())

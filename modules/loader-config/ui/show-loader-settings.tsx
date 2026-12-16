@@ -65,7 +65,7 @@ export function SettingsPage({
     postRequest('save-language', { locale: next })
   }
   const changeGeneral = (
-    key: 'compactMode' | 'reducedMotion' | 'showNativeModMenu',
+    key: 'compactMode' | 'reducedMotion' | 'showNativeModMenu' | 'discordRichPresence',
     value: boolean,
   ) => {
     setSettings({ ...settings, [key]: value })
@@ -290,6 +290,20 @@ export function SettingsPage({
               checked={settings.showNativeModMenu}
               onChange={(value) => changeGeneral('showNativeModMenu', value)}
             />
+            {data.discordPresenceAvailable && (
+              <>
+                <Toggle
+                  label={t('settings.discordPresence')}
+                  checked={settings.discordRichPresence ?? false}
+                  onChange={(value) => changeGeneral('discordRichPresence', value)}
+                />
+                {settings.discordRichPresence && (
+                  <p className="hint" role="status">
+                    {t(`settings.discordPresence.${data.discordPresenceStatus ?? 'waitingForGame'}`)}
+                  </p>
+                )}
+              </>
+            )}
           </Card>
           <Card title={t('settings.runtimeProfile.title')}>
             <p className="hint">

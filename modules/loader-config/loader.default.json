@@ -3,6 +3,7 @@
   "general": {
     "locale": "en-GB",
     "showNativeModMenu": true,
+    "discordRichPresence": true,
     "zoomPercent": 100,
     "usernameMode": "auto",
     "messageNameFallback": "Flameborn",

@@ -12,6 +12,7 @@ pub(crate) struct UiSettings {
     pub(crate) reduced_motion: bool,
     #[serde(default)]
     pub(crate) show_native_mod_menu: bool,
+    pub(crate) discord_rich_presence: Option<bool>,
     #[serde(default = "default_username_mode")]
     pub(crate) username_mode: String,
     #[serde(default = "default_message_name_fallback")]

@@ -27,6 +27,7 @@ pub(crate) fn save_setting_to(
             "compactMode"
                 | "reducedMotion"
                 | "showNativeModMenu"
+                | "discordRichPresence"
                 | "zoomPercent"
                 | "usernameMode"
                 | "messageNameFallback"

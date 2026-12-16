@@ -12,7 +12,7 @@ impl IngameRuntime {
             shroudforge_steam_networking::RemoteServerConnectionState::Connected => "connected",
             shroudforge_steam_networking::RemoteServerConnectionState::Disconnected => "disconnected",
         };
-        let value = serde_json::json!({
+        let mut value = serde_json::json!({
             "schemaVersion":1,"pid":std::process::id(),"apiVersion":API_VERSION,
             "updatedAt":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs(),
             "running":running,"active":if running {self.active_mod_ids()}else{Vec::new()},
@@ -22,6 +22,14 @@ impl IngameRuntime {
             "network":{"remoteServerState":remote_server_state},
             "runtimeProvider":provider
         });
+        if running
+            && let Some(status) = self
+                .discord_presence
+                .as_ref()
+                .and_then(|state| state.lock().ok())
+        {
+            value["discordPresence"] = serde_json::json!(*status);
+        }
         // Off the mods' loop while running; the final status at once.
         if running {
             shroudforge_loader_config::config::write_document_in_background(

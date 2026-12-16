@@ -25,6 +25,8 @@ export type Snapshot = {
   vanillaSession?: boolean | null
   uiVanilla?: boolean
   installationTarget?: 'client' | 'server'
+  discordPresenceAvailable?: boolean
+  discordPresenceStatus?: 'waitingForGame' | 'connecting' | 'discordNotRunning' | 'published' | 'unavailable' | null
   diagnostics?: DiagnosticStatus
   sentryLocal: SentrySettings
   sentryRemote: SentrySettings
@@ -288,6 +290,7 @@ export const empty: Snapshot = {
     compactMode: false,
     reducedMotion: false,
     showNativeModMenu: true,
+    discordRichPresence: true,
     zoomPercent: 100,
     usernameMode: 'auto',
     detectedUsername: null,
