@@ -10,6 +10,16 @@ pub(crate) fn update_mod_configuration(
     update: impl FnOnce(&mut serde_json::Value, &crate::ModManifest) -> Result<(), String>,
 ) -> Result<(), String> {
     let _lock = shroudforge_loader_config::config::installation_lock(root)?;
+    update_locked(root, id, expected_revision, update)
+}
+
+/// The caller must hold the installation lock through all related changes.
+pub(crate) fn update_locked(
+    root: &Path,
+    id: &str,
+    expected_revision: Option<&str>,
+    update: impl FnOnce(&mut serde_json::Value, &crate::ModManifest) -> Result<(), String>,
+) -> Result<(), String> {
     let package = find_mod_package_by_reference(root, id).ok_or("mod package not found")?;
     let manifest = crate::config::read_manifest_path(root, &package)?;
     let current_state =
