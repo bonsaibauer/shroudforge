@@ -336,8 +336,14 @@ pub async fn server_files(
     } else {
         None
     };
+    let root = base.join(server.id());
+    let transport = match server.protocol {
+        shroudforge_server_management::Protocol::Sftp => "sftp",
+        shroudforge_server_management::Protocol::Ftps => "ftps",
+        shroudforge_server_management::Protocol::Ftp => "ftp",
+    };
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let root = base.join(server.id());
+        let _telemetry = shroudforge_logging::installation_telemetry_scope(&root, Some(transport));
         let due = if action == "check-due" {
             shroudforge_updater::server_update_checks_due(&root)
         } else {

@@ -5424,6 +5424,7 @@ version = "1.0.0"
 dependencies = [
  "serde_json",
  "shroudforge-loader-config",
+ "shroudforge-logging",
  "shroudforge-server-management",
  "shroudforge-updater",
 ]
@@ -5516,6 +5517,7 @@ version = "1.0.0"
 dependencies = [
  "fs2",
  "jsonschema",
+ "keyvalues-parser",
  "serde_json",
  "sha2 0.10.9",
  "shroudforge-hotkeys",
@@ -5532,6 +5534,7 @@ dependencies = [
  "serde",
  "serde_json",
  "shroudforge-loader-config",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
  "windows-sys 0.61.2",

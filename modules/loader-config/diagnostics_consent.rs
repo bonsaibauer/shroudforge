@@ -1,7 +1,7 @@
 use serde_json::Value;
 use std::path::Path;
 
-pub const SENTRY_CONSENT_VERSION: u64 = 1;
+pub const SENTRY_CONSENT_VERSION: u64 = 2;
 
 pub fn save_sentry_settings(
     root: &Path,

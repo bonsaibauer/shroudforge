@@ -5,6 +5,8 @@ import { postRequest } from '../../transport/ui/send-host-command'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../../ui-resources/i18n'
 
+export const SENTRY_CONSENT_VERSION = 2
+
 export const DEFAULT_SENTRY_SETTINGS: SentrySettings = {
   enabled: false,
   consentVersion: 0,
@@ -90,7 +92,7 @@ export function SentryModuleSettings({
   }, [])
 
   const save = (next: SentrySettings) => {
-    if (saving || next.consentVersion !== 1) return
+    if (saving || next.consentVersion !== SENTRY_CONSENT_VERSION) return
     const previous = draft
     setDraft(next)
     const requestId = saveSentrySettings(next, target)
@@ -107,7 +109,7 @@ export function SentryModuleSettings({
       <ModuleEnabledRow
         label={t('settings.modules.sentry.enabled')}
         enabled={draft.enabled}
-        disabled={!canEdit || saving || draft.consentVersion !== 1}
+        disabled={!canEdit || saving || draft.consentVersion !== SENTRY_CONSENT_VERSION}
         onChange={(enabled) => save({ ...draft, enabled })}
       />
       {categories.map(([key, label, detail]) => (
@@ -119,7 +121,7 @@ export function SentryModuleSettings({
             <SettingSwitch
               label={t(label)}
               checked={draft.categories[key]}
-              disabled={!canEdit || saving || draft.consentVersion !== 1}
+              disabled={!canEdit || saving || draft.consentVersion !== SENTRY_CONSENT_VERSION}
               onChange={(checked) => save({
                 ...draft,
                 categories: { ...draft.categories, [key]: checked },
@@ -194,7 +196,7 @@ export function SentryConsentDialog({
     if (saving) return
     const next: SentrySettings = {
       enabled,
-      consentVersion: 1,
+      consentVersion: SENTRY_CONSENT_VERSION,
       categories: enabled
         ? draft
         : {

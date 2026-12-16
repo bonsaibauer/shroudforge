@@ -841,7 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Accedi come amministratore del server per modificare le segnalazioni diagnostiche del server.",
   "sentryConsent.title": "Vuoi aiutare a migliorare ShroudForge per {target}?",
   "sentryConsent.description": "Se scegli di aiutarci, le segnalazioni diagnostiche selezionate includono la versione di ShroudForge, la versione rilevata di Enshrouded, sistema operativo e architettura, ruolo del processo, codice di errore e fase del problema. Gli errori di avvio delle mod includono anche l’ID della mod. Le segnalazioni non includono nomi utente, percorsi locali, log completi, messaggi di errore non filtrati o dump di memoria. I riferimenti tecnici al codice includono solo il nome del file sorgente e il numero di riga. La condivisione è facoltativa.",
-  "sentryConsent.logContext": "Vengono inviate anche poche voci diagnostiche filtrate relative all’errore, ad esempio il tipo di errore e la fase dell’operazione. I log completi e i messaggi di errore originali restano sul dispositivo.",
+  "sentryConsent.logContext": "Se si verifica un errore, i log di diagnostica dell’operazione vengono inviati a Sentry.",
   "sentryConsent.target.client": "Client",
   "sentryConsent.target.server": "Server",
   "sentryConsent.enable": "Condividi le segnalazioni selezionate",

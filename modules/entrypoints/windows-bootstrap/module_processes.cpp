@@ -74,7 +74,7 @@ bool run_startup_update_check(const std::filesystem::path& root) {
         return true;
     }
     if (exit_code == 2) {
-        log('E', "A required ShroudForge hotfix is available. Game startup is blocked until it is installed");
+        log('W', "A required ShroudForge hotfix is available. Game startup is blocked until it is installed");
         return false;
     }
     if (exit_code != 0) {

@@ -243,8 +243,20 @@ pub(crate) fn run_with_transfer<'a>(
                 queue["run"]["cancelable"] = true.into();
                 Ok(())
             })?;
+            let _diagnostics =
+                shroudforge_logging::begin_diagnostic_operation(if server_transfer {
+                    "server-transfer"
+                } else {
+                    match item["kind"].as_str() {
+                        Some("mod" | "modpack" | "schematic") => "mod-package",
+                        Some("system" | "installer") => "system-installation",
+                        Some("maintenance") => "updater-maintenance",
+                        _ => "update-queue",
+                    }
+                });
             let result: Result<bool, String> = (|| {
                 if !prepared.contains_key(id) {
+                    shroudforge_logging::diagnostic_step('I', "prepare-package");
                     let _ = shroudforge_logging::append(
                         root,
                         'T',
@@ -279,6 +291,7 @@ pub(crate) fn run_with_transfer<'a>(
                     prepared.insert(id.clone(), prepared_item);
                     made_progress = true;
                 }
+                shroudforge_logging::diagnostic_step('I', "check-game-process");
                 if prepared[id].needs_game_exit(root)? {
                     if item["state"] != "waitingForGame" {
                         set_update_item_state(
@@ -292,6 +305,7 @@ pub(crate) fn run_with_transfer<'a>(
                     }
                     return Ok(false);
                 }
+                shroudforge_logging::diagnostic_step('I', "begin-installation");
                 scheduled::check_update_cancelled(root)?;
                 update_update_queue(root, |queue| {
                     if crate::update_queue_storage::update_queue_run_token(&queue["run"]).as_deref()
@@ -317,9 +331,11 @@ pub(crate) fn run_with_transfer<'a>(
                     || item["payload"]["remoteServer"] == true
                     || item["operation"] == "upload"
                 {
+                    shroudforge_logging::diagnostic_step('I', "upload-server-files");
                     let (_, upload) = transfer.take().ok_or("Missing transfer confirmation")?;
                     upload()?;
                 }
+                shroudforge_logging::diagnostic_step('I', "install-package");
                 prepared
                     .get_mut(id)
                     .expect("prepared item exists")
@@ -355,7 +371,13 @@ pub(crate) fn run_with_transfer<'a>(
                         _ => "prepare",
                     };
                     prepared.remove(id);
-                    crate::telemetry::report_queue_item_failure(root, item, phase, &error);
+                    if server_transfer && affected.len() > 1 {
+                        crate::telemetry::report_update_failure(
+                            root, "server-transfer", "server_transfer_failed", phase, &error,
+                        );
+                    } else {
+                        crate::telemetry::report_queue_item_failure(root, item, phase, &error);
+                    }
                     crate::set_update_item_state::set_update_items_state(
                         root,
                         affected,

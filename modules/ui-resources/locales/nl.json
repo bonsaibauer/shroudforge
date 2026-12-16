@@ -841,7 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Meld je aan als serverbeheerder om de diagnostische rapporten van de server te wijzigen.",
   "sentryConsent.title": "Wil je helpen ShroudForge voor {target} te verbeteren?",
   "sentryConsent.description": "Als je wilt helpen, bevatten geselecteerde diagnostische rapporten de ShroudForge-versie, de herkende Enshrouded-versie, het besturingssysteem en de architectuur, de procesrol, foutcode en foutfase. Modstartfouten bevatten ook de mod-ID. Rapporten bevatten geen gebruikersnamen, lokale paden, volledige logs, ongefilterde foutmeldingen of geheugendumps. Technische codeverwijzingen bevatten alleen de bronbestandsnaam en het regelnummer. Delen is optioneel.",
-  "sentryConsent.logContext": "Er worden ook enkele gefilterde diagnostische vermeldingen rond de fout verzonden, zoals het fouttype en de bewerkingsfase. Volledige logs en onbewerkte foutmeldingen blijven op je apparaat.",
+  "sentryConsent.logContext": "Bij een fout worden de diagnostische logs van de betreffende bewerking naar Sentry verzonden.",
   "sentryConsent.target.client": "Client",
   "sentryConsent.target.server": "Server",
   "sentryConsent.enable": "Geselecteerde rapporten delen",

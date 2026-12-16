@@ -193,7 +193,10 @@ impl ModLoader {
         };
         self.runtime = Some(runtime);
         #[cfg(windows)]
-        if self.is_client && self.api.is_none() && let Some(runtime) = &mut self.runtime {
+        if self.is_client
+            && self.api.is_none()
+            && let Some(runtime) = &mut self.runtime
+        {
             self.desktop_hotkeys = desktop_hotkeys::DesktopHotkeys::open(game);
             self.discord_presence = discord_presence::DiscordPresence::start(
                 game.to_path_buf(),
@@ -386,12 +389,14 @@ pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
             std::slice::from_raw_parts(value, length)
         })))
     }
+    let _diagnostics = shroudforge_logging::begin_diagnostic_operation("startup-assets");
     match std::panic::catch_unwind(|| {
         let Some(game) = path(game) else {
             return false;
         };
         let _ = shroudforge_logging::initialize(&game, false);
         let started = std::time::Instant::now();
+        shroudforge_logging::diagnostic_step('I', "pre-startup-maintenance");
         let migrations_ready = match run_post_install_migrations(&game) {
             Ok(()) => true,
             Err(error) => {
@@ -434,8 +439,25 @@ pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
             }
             Err(error) => {
                 let detail = error.to_string();
+                let phase = shroudforge_logging::diagnostic_phase().unwrap_or("asset-prepare");
+                let summary = match error {
+                    LoaderError::Environment(_) => "The game or mod environment could not be read.",
+                    LoaderError::Pregame(_) => "A startup asset preparation step failed.",
+                    LoaderError::Runtime(_) => {
+                        "A runtime dependency failed during startup preparation."
+                    }
+                };
+                shroudforge_logging::diagnostic_step('E', phase);
                 let _ = shroudforge_logging::append(&game, 'W', "startup-assets", &detail);
                 let recovered = pregame::recover_failed_startup(&game, &detail);
+                shroudforge_logging::diagnostic_step(
+                    if recovered { 'I' } else { 'E' },
+                    if recovered {
+                        "assets-restored"
+                    } else {
+                        "asset-recovery-failed"
+                    },
+                );
                 if recovered {
                     shroudforge_logging::capture_diagnostic_warning(
                         &game,
@@ -443,17 +465,17 @@ pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
                         game_process_role(),
                         "startup-assets",
                         "startup_asset_failure_recovered",
-                        "recovery",
+                        phase,
                     );
                 } else {
-                    shroudforge_logging::capture_diagnostic_error(
+                    shroudforge_logging::capture_diagnostic_error_with_summary(
                         &game,
                         shroudforge_logging::DiagnosticCategory::ModStartupErrors,
                         game_process_role(),
                         "startup-assets",
                         "startup_asset_preparation_failed",
-                        "asset-prepare",
-                        None,
+                        phase,
+                        summary,
                     );
                 }
                 recovered
@@ -475,7 +497,7 @@ pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
                     game_process_role(),
                     "startup-assets",
                     "startup_asset_preparation_panicked",
-                    "asset-prepare",
+                    shroudforge_logging::diagnostic_phase().unwrap_or("asset-prepare"),
                     None,
                 );
                 let _ = shroudforge_logging::append(&game, 'E', "startup-assets", &detail);

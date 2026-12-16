@@ -841,7 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Logga in som serveradministratör för att ändra serverns diagnostikrapporter.",
   "sentryConsent.title": "Vill du hjälpa till att förbättra ShroudForge för {target}?",
   "sentryConsent.description": "Om du väljer att hjälpa till innehåller utvalda diagnostikrapporter ShroudForge-versionen, identifierad Enshrouded-version, operativsystem och arkitektur, processroll, felkod och felsteg. Fel vid modstart innehåller även moddens ID. Rapporterna innehåller inte användarnamn, lokala sökvägar, fullständiga loggar, ofiltrerade felmeddelanden eller minnesdumpar. Tekniska kodplatser innehåller endast källfilens namn och radnummer. Delning är frivillig.",
-  "sentryConsent.logContext": "Några filtrerade diagnostikposter kring felet skickas också, till exempel feltyp och åtgärdsfas. Fullständiga loggar och ofiltrerade felmeddelanden stannar på enheten.",
+  "sentryConsent.logContext": "Om ett fel uppstår skickas diagnostikloggarna för den aktuella åtgärden till Sentry.",
   "sentryConsent.target.client": "Klient",
   "sentryConsent.target.server": "Server",
   "sentryConsent.enable": "Dela valda rapporter",

@@ -70,7 +70,12 @@ impl LuaModRunner {
                 "Running mod",
             );
 
-            self.state.require_mod(&r#mod.info().id, &self.lua)?;
+            self.state
+                .require_mod(&r#mod.info().id, &self.lua)
+                .inspect_err(|_| {
+                    shroudforge_logging::diagnostic_mod_failure(&r#mod.info().id);
+                    shroudforge_logging::diagnostic_step('E', "run-mod-entrypoint");
+                })?;
         }
 
         Ok(())
@@ -100,7 +105,10 @@ impl LuaModRunner {
         for r#mod in mods {
             tracing::debug!(target: "shroudforge::runtime", stage = "runner-setup",
                 mod_id = %r#mod.info().id, "Preparing runtime mod environment");
-            self.setup_mod(r#mod)?;
+            self.setup_mod(r#mod).inspect_err(|_| {
+                shroudforge_logging::diagnostic_mod_failure(&r#mod.info().id);
+                shroudforge_logging::diagnostic_step('E', "prepare-mod-environment");
+            })?;
             tracing::debug!(target: "shroudforge::runtime", stage = "runner-setup",
                 mod_id = %r#mod.info().id, "Runtime mod environment ready");
         }

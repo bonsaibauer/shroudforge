@@ -45,15 +45,20 @@ pub(crate) fn prepare_vanilla(game_directory: &Path) -> Result<(), LoaderError> 
 }
 
 pub(crate) fn run_startup(game_directory: impl AsRef<Path>) -> Result<(), LoaderError> {
+    use shroudforge_logging::diagnostic_step;
     let game_directory = game_directory.as_ref();
+    diagnostic_step('I', "detect-game-target");
     let file_name = process_target_name(game_directory)?;
+    diagnostic_step('I', "initialize-loader-config");
     shroudforge_loader_config::config::initialize_loader_config(game_directory)
         .map_err(LoaderError::Pregame)?;
     // Capture a first-install original before the early return for installations
     // that do not have asset mods. Uncertain legacy installs remain unclassified.
     ensure_original_gamefiles(game_directory, file_name);
+    diagnostic_step('I', "acquire-asset-lock");
     let lock_path = shroudforge_loader_config::paths::startup_asset_lock(game_directory);
     let _lease = startup_asset_lease(&lock_path)?;
+    diagnostic_step('I', "check-prepared-assets");
     let export_pass_needed = export_pass_needed(game_directory, file_name)?;
     if already_applied(game_directory, file_name)? && !export_pass_needed {
         // Enshrouded will load the already-prepared KFC data during startup.
@@ -63,6 +68,7 @@ pub(crate) fn run_startup(game_directory: impl AsRef<Path>) -> Result<(), Loader
         return Ok(());
     }
 
+    diagnostic_step('I', "load-mod-environment");
     let game_utf8 = game_directory.to_str().ok_or_else(|| {
         LoaderError::Environment(format!(
             "game directory is not valid UTF-8: {}",
@@ -98,5 +104,6 @@ pub(crate) fn run_startup(game_directory: impl AsRef<Path>) -> Result<(), Loader
     }
 
     tracing::debug!(target: "shroudforge::startup", "Applying asset mods during early process startup");
+    diagnostic_step('I', "apply-startup-assets");
     run_inner(game_directory, file_name, "startup")
 }

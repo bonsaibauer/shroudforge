@@ -841,7 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Zum Ändern der Diagnoseberichte des Servers musst du als Server-Admin angemeldet sein.",
   "sentryConsent.title": "Möchtest du helfen, ShroudForge auf {target} zu verbessern?",
   "sentryConsent.description": "Wenn du ShroudForge unterstützen möchtest, kannst du ausgewählte Diagnoseberichte teilen. Sie enthalten die ShroudForge-Version, die erkannte Enshrouded-Version, Betriebssystem und Architektur, Prozessrolle, Fehlercode und Fehlerphase. Bei Mod-Startfehlern kommt die Mod-ID dazu. Berichte enthalten keine Benutzernamen, lokalen Pfade, vollständigen Logs, ungefilterten Fehlermeldungen oder Speicherabbilder. Technische Code-Stellen enthalten nur Dateiname und Zeilennummer. Die Teilnahme ist freiwillig.",
-  "sentryConsent.logContext": "Zusätzlich werden wenige gefilterte Diagnoseeinträge rund um den Fehler übertragen, etwa Fehlerart und Ablaufphase. Vollständige Logs und rohe Fehlermeldungen bleiben lokal.",
+  "sentryConsent.logContext": "Wenn ein Fehler auftritt, werden die Diagnose-Logs des betroffenen Vorgangs an Sentry übermittelt.",
   "sentryConsent.target.client": "Client",
   "sentryConsent.target.server": "Server",
   "sentryConsent.enable": "Ausgewählte Berichte teilen",

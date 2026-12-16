@@ -163,6 +163,8 @@ pub fn run_request(
     root: &std::path::Path,
     request: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    let _diagnostics = shroudforge_logging::begin_diagnostic_operation("updater-request");
+    shroudforge_logging::diagnostic_step('I', "request-started");
     let _ = shroudforge_logging::initialize(root, false);
     if !root.is_dir() {
         return Err("updater request root is not a directory".into());

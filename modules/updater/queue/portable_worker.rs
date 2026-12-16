@@ -87,6 +87,7 @@ pub fn run_scheduled_worker() -> Result<(), String> {
     {
         return Ok(());
     }
+    let _ = shroudforge_logging::initialize(root, false);
     if let Err(e) = crate::run_update_queue(root) {
         crate::record_queue_worker_failure(root, token, &e)?;
         return Err(e);

@@ -14,3 +14,4 @@ serde_json.workspace = true
 shroudforge-server-management = { path = "../../server-management" }
 shroudforge-updater.workspace = true
 shroudforge-loader-config.workspace = true
+shroudforge-logging.workspace = true

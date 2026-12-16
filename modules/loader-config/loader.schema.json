@@ -956,7 +956,7 @@
           "required": ["enabled", "consentVersion", "categories"],
           "properties": {
             "enabled": { "type": "boolean" },
-            "consentVersion": { "type": "integer", "enum": [0, 1] },
+            "consentVersion": { "type": "integer", "enum": [0, 1, 2] },
             "categories": {
               "type": "object",
               "required": ["applicationErrors", "modStartupErrors", "updateFailures", "selectedWarnings"],

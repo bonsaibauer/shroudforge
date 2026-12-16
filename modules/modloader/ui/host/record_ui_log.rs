@@ -4,6 +4,27 @@ use serde::{Deserialize, Serialize};
 use shroudforge_logging::{LogLevel, write_activity_at_level};
 use std::path::Path;
 
+pub(crate) fn report_ui_error(root: &Path, role: &str, message: &str) {
+    let (code, phase) = if message.starts_with("React render failed:") {
+        ("webview_render_failed", "render")
+    } else if message.starts_with("Unhandled promise rejection:") {
+        ("webview_unhandled_rejection", "async-task")
+    } else {
+        ("webview_script_error", "script")
+    };
+    let _diagnostics = shroudforge_logging::begin_diagnostic_operation("modloader-ui");
+    shroudforge_logging::diagnostic_step('E', phase);
+    shroudforge_logging::capture_diagnostic_error(
+        root,
+        shroudforge_logging::DiagnosticCategory::ApplicationErrors,
+        role,
+        "modloader-ui",
+        code,
+        phase,
+        None,
+    );
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct UiLogEvent {

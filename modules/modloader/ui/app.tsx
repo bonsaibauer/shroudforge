@@ -40,6 +40,7 @@ import { ThemeEffects } from './themes/theme-effects'
 import {
   SentryConsentDialog,
   saveSentrySettings,
+  SENTRY_CONSENT_VERSION,
   type ShroudForgeWelcomeMod,
 } from './show-sentry-settings'
 import { isAnimatedTheme, themeForTarget } from './themes/theme-types'
@@ -373,13 +374,13 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const gameModeDisabled = !!remoteFiles || remoteTarget === 'server' && data.installationTarget !== 'server' &&
     (!serverAdminAuthenticated || data.vanillaSession === true)
   const localTarget = data.installationTarget === 'server' ? 'server' : 'client'
-  const localSentryConsentPending = data.version !== '' && data.sentryLocal.consentVersion < 1
+  const localSentryConsentPending = data.version !== '' && data.sentryLocal.consentVersion < SENTRY_CONSENT_VERSION
   const remoteSentryConsentPending = data.version !== '' &&
     data.installationTarget === 'client' &&
     remoteTarget === 'server' &&
     serverAdminAuthenticated &&
     data.remoteServerState === 'connected' &&
-    data.sentryRemote.consentVersion < 1
+    data.sentryRemote.consentVersion < SENTRY_CONSENT_VERSION
   const sentryConsentScope = localSentryConsentPending
     ? 'local'
     : remoteSentryConsentPending
@@ -399,7 +400,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
       setData((current) => ({ ...current, sentryRemote: value }))
     else {
       setData((current) => ({ ...current, sentryLocal: value }))
-      setShroudForgeModsWelcomeOpen(true)
+      if (data.sentryLocal.consentVersion === 0) setShroudForgeModsWelcomeOpen(true)
     }
   }
   const installShroudForgeMods = (

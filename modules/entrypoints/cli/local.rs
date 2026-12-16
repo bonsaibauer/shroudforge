@@ -19,6 +19,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         return Err(USAGE.into());
     };
     let root = server_root(Path::new(root))?;
+    super::initialize_telemetry(shroudforge_logging::TelemetryProcess::Cli, &root);
     #[cfg(windows)]
     updater::use_desktop_worker()?;
     let output = match (action.as_str(), extra) {

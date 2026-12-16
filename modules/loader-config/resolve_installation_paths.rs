@@ -163,6 +163,101 @@ pub fn is_game_root(root: &Path) -> bool {
     root.join("enshrouded.exe").is_file() || has_server_binary(root)
 }
 
+/// Read the Steam build ID only from metadata for this exact installation.
+pub fn steam_game_build(root: &Path) -> Option<u64> {
+    if !is_game_root(root) {
+        return None;
+    }
+    let common = root.parent()?;
+    let steamapps = common.parent()?;
+    if common.file_name()? != "common" || steamapps.file_name()? != "steamapps" {
+        return None;
+    }
+    let app_id = if has_server_binary(root) {
+        "2278520"
+    } else {
+        "1203620"
+    };
+    let manifest = read_steam_app_manifest(steamapps.parent()?, app_id)?;
+    let name = root.file_name()?.to_str()?;
+    let matches_installation = if cfg!(windows) {
+        manifest.install_dir.eq_ignore_ascii_case(name)
+    } else {
+        manifest.install_dir == name
+    };
+    matches_installation.then_some(manifest.build_id).flatten()
+}
+
+pub struct SteamAppManifest {
+    pub install_dir: String,
+    pub build_id: Option<u64>,
+}
+
+pub fn read_steam_app_manifest(library: &Path, app_id: &str) -> Option<SteamAppManifest> {
+    use std::io::Read;
+
+    let manifest =
+        std::fs::File::open(library.join(format!("steamapps/appmanifest_{app_id}.acf"))).ok()?;
+    let mut text = String::new();
+    manifest.take(256 * 1024).read_to_string(&mut text).ok()?;
+    let parsed = keyvalues_parser::parse(&text).ok()?;
+    let app = parsed.value.get_obj()?;
+    let field = |key| {
+        app.iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(key))?
+            .1
+            .first()?
+            .get_str()
+    };
+    let name = field("installdir")?;
+    if field("appid")? != app_id
+        || name.contains(['/', '\\', ':'])
+        || name.is_empty()
+        || matches!(name, "." | "..")
+    {
+        return None;
+    }
+    Some(SteamAppManifest {
+        install_dir: name.into(),
+        build_id: field("buildid").and_then(|id| id.parse().ok()),
+    })
+}
+
+#[test]
+fn steam_build_requires_the_matching_app_and_installation() {
+    let temp = tempfile::tempdir().unwrap();
+    let steamapps = temp.path().join("steamapps");
+    let root = steamapps.join("common").join("EnshroudedServer");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("enshrouded_server.exe"), []).unwrap();
+    let manifest = steamapps.join("appmanifest_2278520.acf");
+    std::fs::write(
+        &manifest,
+        r#""AppState" {
+        "appid" "2278520"
+        "installdir" "EnshroudedServer"
+        "buildid" "123456"
+    }"#,
+    )
+    .unwrap();
+    assert_eq!(steam_game_build(&root), Some(123456));
+
+    let other = root.with_file_name("OtherServer");
+    std::fs::rename(root, &other).unwrap();
+    assert_eq!(steam_game_build(&other), None);
+}
+
+#[cfg(windows)]
+pub fn running_under_wine() -> bool {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+
+    static WINE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *WINE.get_or_init(|| unsafe {
+        let ntdll = GetModuleHandleA(c"ntdll.dll".as_ptr().cast());
+        !ntdll.is_null() && GetProcAddress(ntdll, c"wine_get_version".as_ptr().cast()).is_some()
+    })
+}
+
 fn has_server_binary(root: &Path) -> bool {
     [
         "enshrouded_server.exe",

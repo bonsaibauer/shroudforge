@@ -15,7 +15,8 @@ fn run() -> Result<()> {
         if args.len() != 5 || args[1] != "--root" || args[3] != "--run-id" || args[4].is_empty() {
             return Err("Invalid queue arguments".into());
         }
-        local::server_root(Path::new(&args[2]))?;
+        let root = local::server_root(Path::new(&args[2]))?;
+        initialize_telemetry(shroudforge_logging::TelemetryProcess::CliWorker, &root);
         #[cfg(windows)]
         shroudforge_updater::use_desktop_worker()?;
         return shroudforge_updater::run_scheduled_worker();
@@ -76,8 +77,19 @@ fn run() -> Result<()> {
     }
 }
 
+fn initialize_telemetry(process: shroudforge_logging::TelemetryProcess, root: &Path) {
+    shroudforge_logging::initialize_host_telemetry(
+        process,
+        Some(root),
+        option_env!("SHROUDFORGE_DESKTOP_VERSION"),
+        option_env!("SHROUDFORGE_DESKTOP_BUILD"),
+    );
+}
+
 fn main() {
-    if let Err(error) = run() {
+    let result = run();
+    shroudforge_logging::flush_telemetry(std::time::Duration::from_secs(3));
+    if let Err(error) = result {
         eprintln!("{error}");
         std::process::exit(1);
     }

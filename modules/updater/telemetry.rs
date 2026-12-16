@@ -11,6 +11,10 @@ pub(crate) fn report_update_failure(
     if error == "UPDATE_CANCELLED" || expected_environment_failure(error) {
         return;
     }
+    let phase = shroudforge_logging::diagnostic_phase()
+        .filter(|step| *step != "request-started")
+        .unwrap_or(phase);
+    shroudforge_logging::diagnostic_step('E', phase);
     shroudforge_logging::capture_diagnostic_error_with_summary(
         root,
         DiagnosticCategory::UpdateFailures,
@@ -43,6 +47,11 @@ pub(crate) fn report_queue_item_failure(
         Some("maintenance") => ("updater-maintenance", "updater_migration_failed"),
         _ => ("update-queue", "queued_update_failed"),
     };
+    if item["kind"] == "mod"
+        && let Some(mod_id) = item["payload"]["modId"].as_str()
+    {
+        shroudforge_logging::diagnostic_mod_failure(mod_id);
+    }
     report_update_failure(root, component, code, phase, error);
 }
 
@@ -93,6 +102,11 @@ pub(crate) fn report_request_failure(
         "start-update-queue" => ("update-queue", "update_queue_start_failed", "queue-start"),
         _ => return,
     };
+    if command == "update-mod"
+        && let Some(mod_id) = request["modId"].as_str()
+    {
+        shroudforge_logging::diagnostic_mod_failure(mod_id);
+    }
     report_update_failure(root, component, code, phase, error);
 }
 

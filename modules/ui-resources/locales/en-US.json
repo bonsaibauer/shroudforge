@@ -841,7 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Sign in as a server admin to change diagnostic reporting for the server.",
   "sentryConsent.title": "Help improve ShroudForge for {target}?",
   "sentryConsent.description": "If you choose to help, selected diagnostic reports include the ShroudForge version, detected Enshrouded version, operating system and architecture, process role, error code, and failure phase. Mod startup failures also include the mod ID. Reports do not include usernames, local paths, full logs, unfiltered error messages, or memory dumps. Technical code locations include only the source filename and line number. Sharing is optional.",
-  "sentryConsent.logContext": "A few filtered diagnostic entries around the failure are also sent, such as the failure type and operation phase. Full logs and raw error messages stay on your device.",
+  "sentryConsent.logContext": "When an error occurs, the diagnostic logs for that operation are sent to Sentry.",
   "sentryConsent.target.client": "Client",
   "sentryConsent.target.server": "Server",
   "sentryConsent.enable": "Share selected reports",

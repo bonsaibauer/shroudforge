@@ -63,18 +63,8 @@ fn field<'a>(obj: &'a keyvalues_parser::Obj<'_>, key: &str) -> Option<&'a str> {
 }
 
 fn install_dir(library: &Path, id: &str) -> Option<String> {
-    let text =
-        std::fs::read_to_string(library.join(format!("steamapps/appmanifest_{id}.acf"))).ok()?;
-    let manifest = keyvalues_parser::parse(&text).ok()?;
-    let obj = manifest.value.get_obj()?;
-    if field(obj, "appid")? != id {
-        return None;
-    }
-    let name = field(obj, "installdir")?;
-    if name.contains(['/', '\\', ':']) || name.is_empty() || matches!(name, "." | "..") {
-        return None;
-    }
-    Some(name.to_string())
+    shroudforge_loader_config::paths::read_steam_app_manifest(library, id)
+        .map(|manifest| manifest.install_dir)
 }
 
 /// Steam's game directory and its Proton prefix are separate.

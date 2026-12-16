@@ -841,7 +841,7 @@
   "settings.modules.sentry.remoteAdminRequired": "Connectez-vous comme administrateur du serveur pour modifier ses rapports de diagnostic.",
   "sentryConsent.title": "Aider à améliorer ShroudForge pour {target} ?",
   "sentryConsent.description": "Si vous choisissez de nous aider, les rapports de diagnostic sélectionnés incluent la version de ShroudForge, la version détectée d’Enshrouded, le système d’exploitation et l’architecture, le rôle du processus, le code d’erreur et la phase de l’échec. Les échecs de démarrage des mods incluent aussi l’identifiant du mod. Les rapports ne contiennent ni nom d’utilisateur, ni chemin local, ni journal complet, ni message d’erreur non filtré, ni vidage mémoire. Les emplacements techniques du code indiquent uniquement le nom du fichier source et le numéro de ligne. Le partage est facultatif.",
-  "sentryConsent.logContext": "Quelques entrées de diagnostic filtrées autour de l’échec sont également envoyées, comme le type d’échec et l’étape de l’opération. Les journaux complets et les messages d’erreur bruts restent sur votre appareil.",
+  "sentryConsent.logContext": "En cas d’erreur, les journaux de diagnostic de l’opération concernée sont envoyés à Sentry.",
   "sentryConsent.target.client": "Client",
   "sentryConsent.target.server": "Serveur",
   "sentryConsent.enable": "Partager les rapports sélectionnés",

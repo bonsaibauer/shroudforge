@@ -10,6 +10,13 @@ std::atomic_bool runtime_ready{false};
 std::string current_startup_phase{"bootstrap"};
 std::mutex startup_phase_mutex;
 
+struct LogGuard {
+    HANDLE mutex{CreateMutexW(nullptr, FALSE, L"Local\\ShroudForgeLog")};
+    DWORD wait_result{mutex ? WaitForSingleObject(mutex, INFINITE) : WAIT_FAILED};
+    bool held{wait_result == WAIT_OBJECT_0 || wait_result == WAIT_ABANDONED};
+    ~LogGuard() { if (held) ReleaseMutex(mutex); if (mutex) CloseHandle(mutex); }
+};
+
 std::string startup_phase_snapshot() {
     std::scoped_lock lock(startup_phase_mutex);
     return current_startup_phase;
@@ -24,9 +31,11 @@ void append_sentry_pending_event(
         const auto modules = config.value("modules", nlohmann::json::object());
         const auto sentry = modules.value("sentry", nlohmann::json::object());
         const auto categories = sentry.value("categories", nlohmann::json::object());
-        if (!sentry.value("enabled", false) || sentry.value("consentVersion", 0) != 1 ||
+        if (!sentry.value("enabled", false) || sentry.value("consentVersion", 0) != 2 ||
             !categories.value(category, false)) return;
 
+        LogGuard guard;
+        if (!guard.held) return;
         const auto directory = ShroudforgeConfig::Directory(root, "logs", "shroudforge/logs");
         std::filesystem::create_directories(directory);
         const auto path = directory / L"sentry-pending.jsonl";
@@ -85,13 +94,6 @@ std::string windows_error(DWORD code) {
     return result;
 }
 
-struct LogGuard {
-    HANDLE mutex{CreateMutexW(nullptr, FALSE, L"Local\\ShroudForgeLog")};
-    DWORD wait_result{mutex ? WaitForSingleObject(mutex, INFINITE) : WAIT_FAILED};
-    bool held{wait_result == WAIT_OBJECT_0 || wait_result == WAIT_ABANDONED};
-    ~LogGuard() { if (held) ReleaseMutex(mutex); if (mutex) CloseHandle(mutex); }
-};
-
 void begin_log_session(const std::filesystem::path& root) {
     runtime_ready.store(false, std::memory_order_release);
     LogGuard guard;
@@ -137,6 +139,8 @@ void log(char level, const std::string& message) {
     if (root.empty()) return;
     if (level == 'E') {
         append_sentry_pending_event(root, "applicationErrors", "bootstrap_error");
+    } else if (level == 'W' && message.starts_with("A required ShroudForge hotfix is available.")) {
+        append_sentry_pending_event(root, "selectedWarnings", "startup_update_required");
     } else if (level == 'W' &&
         message.starts_with("KFC Runtime initialization failed:")) {
         append_sentry_pending_event(root, "selectedWarnings", "native_runtime_unavailable");

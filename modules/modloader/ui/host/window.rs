@@ -1447,9 +1447,8 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             super::record_ui_log::record_ui_log(&arguments.root, &webview, event)
                         }
                         Command::UiError(message) => {
-                            shroudforge_logging::capture_diagnostic_error(
+                            super::record_ui_log::report_ui_error(
                                 &arguments.root,
-                                shroudforge_logging::DiagnosticCategory::ApplicationErrors,
                                 if arguments.desktop {
                                     "desktop"
                                 } else if arguments.server {
@@ -1457,10 +1456,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                                 } else {
                                     "client"
                                 },
-                                "modloader-ui",
-                                "webview_error",
-                                "render",
-                                None,
+                                &message,
                             );
                             write_activity(
                                 &arguments.root,

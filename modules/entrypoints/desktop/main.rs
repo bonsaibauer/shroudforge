@@ -188,6 +188,7 @@ async fn host(
         .ok_or("Installation changed")?;
     let worker = session.clone();
     let action = tauri::async_runtime::spawn_blocking(move || {
+        let _telemetry = shroudforge_logging::installation_telemetry_scope(worker.root(), None);
         worker.dispatch(input, |root, request| {
             shroudforge_updater::run_request(root, request)
         })
@@ -342,12 +343,26 @@ fn main() {
             {
                 std::process::exit(2);
             }
-            if shroudforge_updater::run_scheduled_worker().is_err() {
+            shroudforge_logging::initialize_host_telemetry(
+                shroudforge_logging::TelemetryProcess::DesktopWorker,
+                Some(std::path::Path::new(&args[2])),
+                option_env!("SHROUDFORGE_DESKTOP_VERSION"),
+                option_env!("SHROUDFORGE_DESKTOP_BUILD"),
+            );
+            let result = shroudforge_updater::run_scheduled_worker();
+            shroudforge_logging::flush_telemetry(std::time::Duration::from_secs(3));
+            if result.is_err() {
                 std::process::exit(1);
             }
             return;
         }
     }
+    shroudforge_logging::initialize_host_telemetry(
+        shroudforge_logging::TelemetryProcess::Desktop,
+        None,
+        option_env!("SHROUDFORGE_DESKTOP_VERSION"),
+        option_env!("SHROUDFORGE_DESKTOP_BUILD"),
+    );
     let mut context = tauri::generate_context!();
     context.assets = Box::new(tools::ToolAssets::new(context.assets));
     tauri::Builder::default()

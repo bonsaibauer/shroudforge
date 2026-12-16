@@ -167,6 +167,7 @@ impl DesktopSession {
             && !matches!(&command,
             Command::SaveSetting(scope, Some(module), key, _, _, _) if scope == "module"
                 && match module.as_str() {
+                    "sentry" => key == "settings",
                     "updates" => key == "enabled",
                     "updates.automatic" => matches!(key.as_str(), "enabled" | "checkMinutes" | "queueUpdates"),
                     "updates.system" => key == "includePrereleases",
@@ -225,6 +226,7 @@ impl DesktopSession {
                 return Ok(DesktopAction::Event(Value::Null));
             }
             Command::UiError(error) => {
+                super::record_ui_log::report_ui_error(root, "desktop", &error);
                 let _ = shroudforge_logging::append(root, 'E', "modloader-ui", &error);
                 return Ok(DesktopAction::Event(Value::Null));
             }
