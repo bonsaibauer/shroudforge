@@ -53,5 +53,5 @@ shroudforge-release-feed = { path = "modules/updater/release-feed" }
 shroudforge-player-name = { path = "modules/player-name" }
 shroudforge-window-management = { path = "modules/window-management" }
 shroudforge-hotkeys = { path = "modules/hotkeys" }
-winres = "0.1.12"
+embed-resource = "3.0.12"
 sentry = { version = "=0.49.0", default-features = false, features = ["backtrace", "panic", "tracing", "transport"] }
