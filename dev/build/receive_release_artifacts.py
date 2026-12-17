@@ -17,7 +17,7 @@ import zipfile
 
 def platform_policy(report, allow_partial=False):
     """Count engine verdicts per target, across all of its release files."""
-    threshold = 2
+    threshold = 3
     counts = {}
     targets = {}
     for entry in report["files"]:
