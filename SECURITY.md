@@ -48,17 +48,15 @@ The workflows run a Trivy source scan for every event. Manual releases and versi
 
 ![Package build, four scans, report creation, and publication flow](docs/security/diagrams/release-workflow.png)
 
-The Windows build creates the ZIP and checksum. Defender, ClamAV, Trivy release scanning, and VirusTotal scan that run's artifact. The unified report records scanner results and job outcomes, including failed or skipped jobs. It does not claim an overall security verdict. Publication is blocked if a required job fails.
+The Windows build creates the ZIP and checksum. Trivy scans the source and extracted release files. VirusTotal analyzes each release package. The unified report records scanner results and job outcomes, including failed or skipped jobs. It does not claim an overall security verdict. Publication is blocked if a required job fails.
 
 | Scanner | Scope | Release gate |
 |---|---|---|
 | Trivy source | Vulnerabilities, secrets, and misconfiguration in the repository and dependencies. Trivy is not a malware scanner. | Findings are reported. Findings alone do not block publication. |
-| Microsoft Defender | Release ZIP and extracted contents in a unique temporary directory. | A detection, scan failure, or missing report blocks. Signature update failure is a warning and scanning continues with installed signatures. |
 | Trivy release | Extracted release files. | Findings are reported through SARIF and JSON. Findings alone do not block. |
-| ClamAV | ZIP and extracted files, after signature update. | Detection, scan failure, or signature update failure blocks publication. |
 | VirusTotal | Each run-specific release ZIP, scanned as a whole. | Malicious result or scan/report error blocks. Suspicious-only result is a warning. |
 
-The current [Defender scanner](dev/build/scan_release_with_defender.ps1) matches threat records by the unique scan directory and original ZIP path, independent of detection time. This is intended to include real-time detections recorded during extraction. The historical 1.7.0 workflow filtered by detection time after extraction. That gap could have hidden an earlier event, but the old job log does not prove that it did.
+Release workflows currently skip Microsoft Defender and ClamAV. Their complete jobs and report scripts remain available in both workflows with `if: false`, so either scan can be re-enabled by changing that condition to `if: true`. VirusTotal package analysis remains the malware publication gate while these jobs are skipped. This does not disable Microsoft Defender on user devices.
 
 ## VirusTotal
 

@@ -41,7 +41,7 @@ ShroudForge is the loader that finds, checks, and starts mods for **Enshrouded**
 </p>
 
 <p align="center">
-  <a href="https://github.com/bonsaibauer/shroudforge?tab=security-ov-file"><img src="assets/shroudforge-banner-8-scanned-with.svg" width="100%" alt="Security Scan Banner"></a>
+  <a href="https://github.com/bonsaibauer/shroudforge?tab=security-ov-file"><img src="assets/shroudforge-banner-9-scanned-with.svg" width="100%" alt="Security Scan Banner"></a>
 </p>
 
 <p align="center">
