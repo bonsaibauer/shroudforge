@@ -33,8 +33,8 @@ Bei älteren Installationen ohne ausreichendes Eigentumsmanifest darf 1.9.0 kein
 
 ## Release- und Review-Reihenfolge
 
-1. Den 1.8.6-Bridge-PR in den Branch `1.8.6` übernehmen und veröffentlichen. Bestehende automatische Legacy-Updates bringen ältere Installationen auf den Bridge-Stand.
-2. Den 1.9.0-Migrations-PR auf 1.9.0 prüfen. Der Release muss die Legacy-ZIP sowie die Managed-Client- und Managed-Serverpakete bereitstellen.
+1. 1.8.6 zuerst mit dem Komplett-ZIP und seiner Prüfsumme veröffentlichen. Updater ab 1.6.3 finden darüber das Brückenrelease.
+2. 1.9.0 Dev und Stable mit Desktop-Installern, CLI und den verwalteten Client- und Serverpaketen samt Prüfsummen veröffentlichen. Das Komplett-ZIP `shroudforge-1.9.0-<Buildnummer>.zip` und seine Prüfsumme entfallen, damit die alten Updater 1.8.6 als passendes Update auswählen. 1.9.0 Stable bleibt auf GitHub als „Latest“ markiert.
 3. Windows testen: 1.8.5-Spielordner wählen, Bridge-Aktion öffnen, 1.9.0-Desktop-Installer ausführen, Handoff importieren, Client und Server migrieren.
 4. Linux und macOS testen: 1.8.6-Handoff prüfen sowie Steam-Installationen erkennen oder benutzerdefinierte Spielordner hinzufügen. Danach dieselbe Managed-Migration ausführen.
 5. Für jede Plattform Abbruch während Download, Validierung und Dateiersetzung sowie einen erneuten Start nach Rollback prüfen.

@@ -3,7 +3,8 @@ param(
     [string]$Version,
     [ValidateSet('dev', 'release')]
     [string]$BuildType = 'dev',
-    [switch]$WithoutUpdater
+    [switch]$WithoutUpdater,
+    [switch]$ManagedOnly
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
@@ -33,10 +34,7 @@ function Copy-ModInstallGuide([string]$Destination) {
 }
 
 $package = Join-Path $root 'build\package'
-$archive = Join-Path $root "build\shroudforge-$version-$BuildNumber.zip"
-$checksum = "$archive.sha256"
 Assert-BuildPath $package
-Assert-BuildPath $archive
 Remove-Item -LiteralPath $package -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $package | Out-Null
 Copy-Item -LiteralPath (Join-Path $output 'dbghelp.dll') -Destination $package
@@ -46,7 +44,7 @@ $licenses = Join-Path $dataPackage 'licenses'
 New-Item -ItemType Directory -Force -Path $licenses | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'modules/hotkeys/SDL/LICENSE.txt') -Destination (Join-Path $licenses 'SDL3.txt')
 Copy-Item -LiteralPath (Join-Path $output 'shroudforge.exe') -Destination $dataPackage
-if (-not $WithoutUpdater) {
+if (-not ($ManagedOnly -or $WithoutUpdater)) {
     Copy-Item -LiteralPath (Join-Path $output 'shroudforge-updater.exe') -Destination $dataPackage
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $dataPackage 'runtime\profiles') | Out-Null
@@ -65,33 +63,39 @@ $versionManifest = [ordered]@{
     buildType = $BuildType
     builtAt = [DateTime]::UtcNow.ToString('o')
     updateKind = 'system'
-    updaterIncluded = -not $WithoutUpdater
+    updaterIncluded = -not ($ManagedOnly -or $WithoutUpdater)
     requiredAction = 'game_restart'
     managedPaths = @(Get-ChildItem -LiteralPath $package -Force -File -Recurse |
         ForEach-Object { [IO.Path]::GetRelativePath($package, $_.FullName).Replace('\', '/') } |
         Where-Object { $_ -notin @('shroudforge/config/modloader-config.json', 'shroudforge/state.json', 'shroudforge/config/.shroudforge-write.lock') }) + @('shroudforge/version.json')
 }
-$versionManifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $dataPackage 'version.json') -Encoding utf8
-Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
-[System.IO.Compression.ZipFile]::CreateFromDirectory($package, $archive, [System.IO.Compression.CompressionLevel]::Optimal, $false)
-$releaseZip = [System.IO.Compression.ZipFile]::OpenRead($archive)
-try {
-    $entryNames = @($releaseZip.Entries | ForEach-Object { $_.FullName })
-    $modsEntries = @($entryNames | Where-Object { $_.StartsWith('mods/', [StringComparison]::OrdinalIgnoreCase) })
-    $updaterEntryPresent = $entryNames -contains 'shroudforge/shroudforge-updater.exe'
-    if ($modsEntries.Count -ne 1 -or $modsEntries[0] -ne 'mods/README.md' -or $entryNames -notcontains 'dbghelp.dll' -or $entryNames -contains 'winmm.dll' -or $entryNames -contains 'dinput8.dll' -or $entryNames -contains 'shroudforge/shroudforge-runtime.dll' -or $entryNames -contains 'shroudforge/kfc-runtime.dll' -or $entryNames -notcontains 'shroudforge/shroudforge.exe' -or (-not $WithoutUpdater -and -not $updaterEntryPresent) -or ($WithoutUpdater -and $updaterEntryPresent) -or $entryNames -notcontains 'shroudforge/config/modloader-config.json' -or
-        $entryNames -notcontains 'shroudforge/version.json' -or $entryNames -notcontains 'shroudforge/runtime/profiles/enshrouded/client/1076226.json' -or $entryNames -notcontains 'shroudforge/runtime/profiles/mod-profiles/README.md' -or $entryNames -notcontains 'shroudforge/runtime/profiles/mod-profiles/creative.json') {
-        throw 'Release archive is missing the mod install guide, launcher, loader configuration, version file, or mod compatibility profiles.'
+if (-not $ManagedOnly) {
+    $archive = Join-Path $root "build\shroudforge-$version-$BuildNumber.zip"
+    $checksum = "$archive.sha256"
+    Assert-BuildPath $archive
+    $versionManifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $dataPackage 'version.json') -Encoding utf8
+    Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($package, $archive, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+    $releaseZip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+    try {
+        $entryNames = @($releaseZip.Entries | ForEach-Object { $_.FullName })
+        $modsEntries = @($entryNames | Where-Object { $_.StartsWith('mods/', [StringComparison]::OrdinalIgnoreCase) })
+        $updaterEntryPresent = $entryNames -contains 'shroudforge/shroudforge-updater.exe'
+        if ($modsEntries.Count -ne 1 -or $modsEntries[0] -ne 'mods/README.md' -or $entryNames -notcontains 'dbghelp.dll' -or $entryNames -contains 'winmm.dll' -or $entryNames -contains 'dinput8.dll' -or $entryNames -contains 'shroudforge/shroudforge-runtime.dll' -or $entryNames -contains 'shroudforge/kfc-runtime.dll' -or $entryNames -notcontains 'shroudforge/shroudforge.exe' -or (-not $WithoutUpdater -and -not $updaterEntryPresent) -or ($WithoutUpdater -and $updaterEntryPresent) -or $entryNames -notcontains 'shroudforge/config/modloader-config.json' -or
+            $entryNames -notcontains 'shroudforge/version.json' -or $entryNames -notcontains 'shroudforge/runtime/profiles/enshrouded/client/1076226.json' -or $entryNames -notcontains 'shroudforge/runtime/profiles/mod-profiles/README.md' -or $entryNames -notcontains 'shroudforge/runtime/profiles/mod-profiles/creative.json') {
+            throw 'Release archive is missing the mod install guide, launcher, loader configuration, version file, or mod compatibility profiles.'
+        }
+    } finally {
+        $releaseZip.Dispose()
     }
-} finally {
-    $releaseZip.Dispose()
+    $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    Set-Content -LiteralPath $checksum -Value "$archiveHash  $([IO.Path]::GetFileName($archive))" -Encoding ascii
+    Write-Host "ShroudForge $version-$BuildNumber standalone ZIP: $archive ($checksum)"
 }
-$archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content -LiteralPath $checksum -Value "$archiveHash  $([IO.Path]::GetFileName($archive))" -Encoding ascii
 foreach ($target in 'client','server') {
     & (Join-Path $PSScriptRoot 'package_managed.ps1') -Target $target -Package $package -Manifest $versionManifest -OutputDirectory (Join-Path $root 'build')
 }
 Assert-BuildPath $package
 Remove-Item -LiteralPath $package -Recurse -Force
 
-Write-Host "ShroudForge $version-$BuildNumber built and packaged: $archive ($checksum)"
+Write-Host "ShroudForge $version-$BuildNumber client and server ZIPs packaged."

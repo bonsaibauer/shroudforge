@@ -397,7 +397,7 @@ jobs:
 
       - name: Package verified build outputs
         shell: pwsh
-        run: .\dev\build\package_release.ps1 -BuildNumber "${{ github.run_id }}" -Version "${{ steps.version.outputs.value }}" -BuildType dev
+        run: .\dev\build\package_release.ps1 -BuildNumber "${{ github.run_id }}" -Version "${{ steps.version.outputs.value }}" -BuildType dev -ManagedOnly
 
       - name: Upload release packages for malware scan
         uses: actions/upload-artifact@v7
@@ -405,8 +405,6 @@ jobs:
           name: shroudforge-release-${{ github.run_id }}
           compression-level: 0
           path: |
-            build/shroudforge-*.zip
-            build/shroudforge-*.zip.sha256
             build/client-shroudforge-*.zip
             build/client-shroudforge-*.zip.sha256
             build/server-shroudforge-*.zip

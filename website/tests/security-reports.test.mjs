@@ -5,6 +5,7 @@ import { zipSync, strToU8 } from "fflate";
 import { normalizeSecurityReport, readSecurityReports } from "../tools/security-reports.mjs";
 import { renderSecurityRow, renderVirusTotalLink } from "../src/render-security.mjs";
 import { normalizeReleases, releasePackages } from "../tools/github-releases.mjs";
+import { validateSecurityCatalog } from "../tools/validate-security.mjs";
 import { renderPage } from "../src/render-page.mjs";
 import config from "../config.mjs";
 
@@ -13,26 +14,26 @@ const archiveSha256 = "a".repeat(64);
 const bundleSha256 = "b".repeat(64);
 const checksums = { archiveSha256, bundleSha256 };
 
-function releaseFixture(build = "42") {
-  const tag = `v1.2.3-build.${build}`;
+function releaseFixture(build = "42", version = "1.2.3") {
+  const tag = `v${version}-build.${build}`;
   const base = `https://github.com/${repository}/releases/download/${tag}`;
-  const name = `shroudforge-1.2.3-${build}.zip`;
-  const reportName = `security-report-1.2.3-${build}.zip`;
+  const name = `shroudforge-${version}-${build}.zip`;
+  const reportName = `security-report-${version}-${build}.zip`;
   return {
-    tag, version: "1.2.3", build, prerelease: false,
+    tag, version, build, prerelease: false,
     asset: { name, url: `${base}/${name}`, size: 1234, downloadCount: 0 },
     checksum: { name: `${name}.sha256`, url: `${base}/${name}.sha256` },
     securityReport: { name: reportName, url: `${base}/${reportName}` },
   };
 }
 
-function reportFixture() {
+function reportFixture(version = "1.2.3") {
   const stats = {
     malicious: 0, suspicious: 0, undetected: 66, harmless: 0,
     timeout: 1, confirmed_timeout: 0, failure: 1, type_unsupported: 7, other: 0,
   };
   return {
-    repository, version: "1.2.3", run_id: "42", ref: "1.2.3", commit_sha: "c".repeat(40),
+    repository, version, run_id: "42", ref: version, commit_sha: "c".repeat(40),
     report_artifact_url: `https://github.com/${repository}/actions/runs/42`,
     job_results: { build_and_package: "success", trivy_filesystem: "success", defender: "success", release_scanners: "success", virustotal: "success" },
     scanners: [
@@ -43,7 +44,7 @@ function reportFixture() {
       {
         scanner: "VirusTotal", status: "clean", finding_count: 0, malicious_count: 0, suspicious_count: 0,
         files: [{
-          archive: "shroudforge-1.2.3-42.zip", sha256: archiveSha256, status: "clean", finding_count: 0,
+          archive: `shroudforge-${version}-42.zip`, sha256: archiveSha256, status: "clean", finding_count: 0,
           report_url: `https://www.virustotal.com/gui/file/${archiveSha256}`, stats,
           analysis_date: 1793669673,
           api_response: { data: { attributes: { status: "completed" } }, meta: { file_info: { sha256: archiveSha256, size: 1234 } } },
@@ -57,9 +58,9 @@ function normalize(report = reportFixture(), release = releaseFixture(), hashes 
   return normalizeSecurityReport(report, release, repository, hashes);
 }
 
-function multiPackageFixture() {
-  const release = releaseFixture();
-  const report = reportFixture();
+function multiPackageFixture(version = "1.2.3") {
+  const release = releaseFixture("42", version);
+  const report = reportFixture(version);
   const hashes = { ...checksums, packageSha256: {} };
   const definitions = [
     ["windows", "x64 Installer", "desktop", "windows-x64.exe"],
@@ -74,7 +75,7 @@ function multiPackageFixture() {
     ["tools", "Dedicated server ZIP", "server", null],
   ];
   release.downloads = definitions.map(([group, label, kind, target]) => {
-    const name = `${kind}-shroudforge-1.2.3-42${target ? `-${target}` : '.zip'}`;
+    const name = `${kind}-shroudforge-${version}-42${target ? `-${target}` : '.zip'}`;
     const digest = createHash("sha256").update(name).digest("hex");
     hashes.packageSha256[name] = digest;
     const file = structuredClone(report.scanners[4].files[0]);
@@ -84,13 +85,25 @@ function multiPackageFixture() {
     const url = `${release.asset.url.slice(0, release.asset.url.lastIndexOf('/') + 1)}${name}`;
     return { name, group, label, size: 1234, url, checksum: { name: `${name}.sha256`, url: `${url}.sha256` } };
   });
-  report.scanners[4].archive_count = 15;
+  if (version === "1.9.0") {
+    release.asset = release.checksum = hashes.archiveSha256 = null;
+    report.scanners[4].files.shift();
+  }
+  report.scanners[4].archive_count = report.scanners[4].files.length;
   return { release, report, hashes };
 }
 
-for (const target of ["windows-x64", "linux-x64"]) {
-  test(`partial release keeps verified evidence without publishing ${target}`, () => {
-    const { release, report, hashes } = multiPackageFixture();
+function githubReleaseFixture(release, files, prerelease) {
+  const tag = prerelease ? release.tag.replace("-build.", "-dev.") : release.tag;
+  const assets = files.flatMap(file => ["", ".sha256"].map(suffix => ({ name: file.name + suffix, state: "uploaded",
+    browser_download_url: file.url.replace(release.tag, tag) + suffix, size: 1234, download_count: 0 })));
+  return { tag_name: tag, assets, prerelease, draft: false,
+    html_url: `https://github.com/${repository}/releases/tag/${tag}`, published_at: "2026-12-17T00:00:00Z" };
+}
+
+for (const [version, target] of [["1.2.3", "windows-x64"], ["1.2.3", "linux-x64"], ["1.9.0", "windows-x64"]]) {
+  test(`${version} partial release keeps verified evidence without publishing ${target}`, () => {
+    const { release, report, hashes } = multiPackageFixture(version);
     const vt = report.scanners[4];
     const held = vt.files.filter(file => file.archive.includes(target) ||
       (target === "windows-x64" && file.archive.endsWith(".zip")));
@@ -104,13 +117,8 @@ for (const target of ["windows-x64", "linux-x64"]) {
     vt.policy = { partial_publication_allowed: true, malicious_blocks_publication: false,
       withheld_packages: names, blocked_platforms: [target], malicious_blocking_threshold: 2,
       malicious_by_platform: { [target]: 2 } };
-    const assets = [...releasePackages(release), release.securityReport].filter(file => !names.includes(file.name))
-      .flatMap(file => ["", ".sha256"].map(suffix => ({ name: file.name + suffix, state: "uploaded",
-        browser_download_url: file.url + suffix, size: 1234, download_count: 0 })));
-    const tag = release.tag.replace("-build.", "-dev.");
-    for (const asset of assets) asset.browser_download_url = asset.browser_download_url.replace(release.tag, tag);
-    const raw = { tag_name: tag, assets, prerelease: true, draft: false,
-      html_url: `https://github.com/${repository}/releases/tag/${tag}`, published_at: "2026-12-17T00:00:00Z" };
+    const files = [...releasePackages(release), release.securityReport].filter(file => !names.includes(file.name));
+    const raw = githubReleaseFixture(release, files, true);
     const [partial] = normalizeReleases([raw], repository);
     if (target === "windows-x64") hashes.archiveSha256 = null;
     const result = normalize(report, partial, hashes);
@@ -128,6 +136,36 @@ for (const target of ["windows-x64", "linux-x64"]) {
     assert.equal(normalize(report, partial, hashes).state, "invalid");
   });
 }
+
+test("1.9.0 stable and dev retain per-package evidence without a standalone ZIP", () => {
+  const { release, report, hashes } = multiPackageFixture("1.9.0");
+  const files = [...releasePackages(release), release.securityReport];
+  for (const prerelease of [false, true]) {
+    const raw = githubReleaseFixture(release, files, prerelease);
+    const [published] = normalizeReleases([raw], repository);
+    assert.equal(published.asset, null);
+    assert.ok(published.downloads.every(file => file.checksum.name === `${file.name}.sha256`));
+    const result = normalize(report, published, hashes);
+    assert.equal(result.state, "available", result.message);
+    assert.equal(result.status, "clean");
+    assert.equal(result.archiveSha256, null);
+    assert.deepEqual(result.packageSha256, hashes.packageSha256);
+    const html = renderPage({ releases: [published], config, generatedAt: raw.published_at, siteUrl: config.siteUrl,
+      securityReports: { [published.tag]: result } });
+    const links = new Set(Array.from(html.matchAll(/href="([^"]+)"/g), match => match[1]));
+    const tags = Array.from(html.matchAll(/(data-security-(?:package|release))="([^"]+)"/g),
+      ([, key, value]) => ({ attributes: { [key]: value } }));
+    assert.equal(validateSecurityCatalog({ releases: [published], securityReports: { [published.tag]: result },
+      links, tags, repository }), 1);
+    for (const name of ["client-shroudforge-1.9.0-42.zip.sha256", "security-report-1.9.0-42.zip.sha256"]) {
+      const assets = raw.assets.filter(asset => asset.name !== name);
+      assert.deepEqual(normalizeReleases([{ ...raw, assets }], repository), []);
+    }
+  }
+
+  const standalone = releaseFixture("42", "1.9.0").asset;
+  assert.deepEqual(normalizeReleases([githubReleaseFixture(release, [...files, standalone], false)], repository), []);
+});
 
 test("all platform, CLI and runtime packages retain their own verified results and rendered links", () => {
   const { release, report, hashes } = multiPackageFixture();

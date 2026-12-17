@@ -1,12 +1,16 @@
 """Exercise the VirusTotal gate offline with real package and sidecar files."""
 
 import hashlib
+import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import zipfile
 
-from receive_release_artifacts import finalize_report, verify_report
+from receive_release_artifacts import finalize_report, receive, verify_report
 
 
 class PublicationTests(unittest.TestCase):
@@ -45,6 +49,68 @@ class PublicationTests(unittest.TestCase):
         verify_report(self.incoming, self.report, self.output, allow_partial=True)
         self.assertEqual({p.name for p in self.output.iterdir()},
                          {name + suffix for name in allowed for suffix in ("", ".sha256")})
+
+    def test_release_preserves_each_package_and_its_checksum(self):
+        names = [
+            "client-shroudforge-1.9.0-42.zip",
+            "server-shroudforge-1.9.0-42.zip",
+            "desktop-shroudforge-1.9.0-42-windows-x64.exe",
+            "cli-shroudforge-1.9.0-42-windows-x64.exe",
+        ]
+        self.scan(dict.fromkeys(names, 0), allow_partial=False)
+        verify_report(self.incoming, self.report, self.output)
+        self.assertEqual({p.name for p in self.output.iterdir()},
+                         {name + suffix for name in names for suffix in ("", ".sha256")})
+        for name in names:
+            sidecar = name + ".sha256"
+            self.assertEqual((self.output / sidecar).read_bytes(), (self.incoming / sidecar).read_bytes())
+
+    def test_release_cannot_publish_a_managed_zip_without_its_checksum(self):
+        name = "server-shroudforge-1.9.0-42.zip"
+        self.scan({name: 0}, allow_partial=False)
+        (self.incoming / (name + ".sha256")).unlink()
+        with self.assertRaises(FileNotFoundError):
+            verify_report(self.incoming, self.report, self.output)
+        self.assertFalse(self.output.exists())
+
+    def test_scan_receives_managed_zip_pairs_before_platform_artifacts_arrive(self):
+        names = ["client-shroudforge-1.9.0-42.zip", "server-shroudforge-1.9.0-42.zip"]
+        artifact = io.BytesIO()
+        with zipfile.ZipFile(artifact, "w") as bundle:
+            for name in names:
+                body = name.encode()
+                bundle.writestr(name, body)
+                bundle.writestr(name + ".sha256", f"{hashlib.sha256(body).hexdigest()}  {name}\n")
+
+        def github_request(path, output=None):
+            if output is not None:
+                output.write(artifact.getvalue())
+            elif "artifacts?" in path:
+                return {"artifacts": [{"id": 99, "name": "shroudforge-release-42", "expired": False,
+                                       "workflow_run": {"id": 42, "head_sha": "commit"}}]}
+            else:
+                return {"jobs": []}
+
+        environment = {"GITHUB_REPOSITORY": "example/shroudforge", "GITHUB_RUN_ID": "42",
+                       "GITHUB_REF_NAME": "1.9.0", "GITHUB_SHA": "commit"}
+        with (patch.dict(os.environ, environment),
+              patch("receive_release_artifacts.github", side_effect=github_request)):
+            result = receive(self.incoming, self.output)
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["packages"], names)
+        self.assertEqual({p.name for p in self.incoming.iterdir()},
+                         {name + suffix for name in names for suffix in ("", ".sha256")})
+
+    def test_standalone_zip_and_its_sidecar_are_rejected(self):
+        standalone = "shroudforge-1.9.0-42.zip"
+        self.scan({standalone: 0, "client-shroudforge-1.9.0-42.zip": 0}, allow_partial=False)
+        with self.assertRaisesRegex(ValueError, "Standalone ZIP cannot be published"):
+            verify_report(self.incoming, self.report, self.output)
+        (self.incoming / standalone).unlink()
+        self.scan({"client-shroudforge-1.9.0-42.zip": 0}, allow_partial=False)
+        with self.assertRaisesRegex(ValueError, "Standalone ZIP cannot be published"):
+            verify_report(self.incoming, self.report, self.output)
+        self.assertFalse(self.output.exists())
 
     def test_windows_hold_includes_runtime_and_cannot_be_edited_out(self):
         runtime = "server-shroudforge-1.9.0-42.zip"

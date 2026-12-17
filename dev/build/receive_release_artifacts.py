@@ -23,7 +23,7 @@ def platform_policy(report, allow_partial=False):
     for entry in report["files"]:
         name = entry["archive"]
         if re.fullmatch(r"(?:client-|server-)?shroudforge-[\w.-]+\.zip", name):
-            # All three runtime packages ship the Windows x64 game loader.
+            # Runtime packages ship the Windows x64 game loader.
             platform = "windows-x64"
         else:
             match = re.fullmatch(
@@ -107,7 +107,11 @@ def verify_report(directory, report_path, publish_directory=None, allow_partial=
     report = json.loads(report_path.read_text(encoding="utf-8"))
     files = report["files"]
     names = [entry["archive"] for entry in files]
-    packages = {path.name: path for path in directory.iterdir() if path.is_file() and
+    inputs = [path for path in directory.iterdir() if path.is_file()]
+    for path in inputs:
+        if re.fullmatch(r"shroudforge-.+\.zip(?:\.sha256)?", path.name):
+            raise ValueError(f"Standalone ZIP cannot be published: {path.name}")
+    packages = {path.name: path for path in inputs if
                 not path.name.endswith(".sha256") and
                 re.match(r"(?:client-|server-|desktop-|cli-)?shroudforge-", path.name)}
     if not packages or len(names) != len(set(names)) or set(names) != set(packages):
@@ -144,7 +148,7 @@ def receive(destination, state_directory):
     suffix = f"{version}-{run}"
     expected = {
         f"shroudforge-release-{run}": [
-            f"{prefix}shroudforge-{suffix}.zip" for prefix in ("", "client-", "server-")
+            f"{kind}-shroudforge-{suffix}.zip" for kind in ("client", "server")
         ]
     }
     for platform, extensions in (

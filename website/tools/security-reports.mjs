@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { unzipSync } from "fflate";
-import { platformDefinitions, releasePackages, releasePackageLabel, validateRepository } from "./github-releases.mjs";
+import { isStandaloneZipRetired, platformDefinitions, releasePackages, releasePackageLabel, validateRepository } from "./github-releases.mjs";
 
 const maximumReportBytes = 10 * 1024 * 1024;
 const maximumUnifiedReportBytes = 16 * 1024 * 1024;
@@ -173,7 +173,8 @@ function normalizeVirusTotal(report, release, hashes) {
     requireValid(Array.isArray(policy.withheld_packages) && policy.withheld_packages.length === withheld.size &&
       [...withheld.keys()].every(name => policy.withheld_packages.includes(name)));
   }
-  requireValid(release.asset || blocked.includes("windows-x64"), "Missing standalone ZIP without a release hold.");
+  requireValid(isStandaloneZipRetired(release.version) || release.asset || blocked.includes("windows-x64"),
+    "Missing standalone ZIP without a release hold.");
   if (report) {
     requireValid(Array.isArray(report.files) || ["error", "skipped", "unknown"].includes(report.status), "VirusTotal package evidence is missing.");
     for (const file of report.files || []) {
