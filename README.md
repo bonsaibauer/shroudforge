@@ -55,7 +55,7 @@ ShroudForge is the loader that finds, checks, and starts mods for **Enshrouded**
 Platform packages start with ShroudForge 1.9.0. Open the download page for the files published with each release.
 
 <p align="center">
-  <a href="https://shroudforge.net/#downloads-windows"><img src="assets/downloads/tile-windows.svg" width="22%" alt="Windows downloads for x64 and ARM64"></a>
+  <a href="https://shroudforge.net/#downloads-windows"><img src="assets/downloads/tile-windows-x64.svg" width="22%" alt="Windows downloads for x64"></a>
   <a href="https://shroudforge.net/#downloads-linux"><img src="assets/downloads/tile-linux.svg" width="22%" alt="Linux AppImage and DEB downloads"></a>
   <a href="https://shroudforge.net/#downloads-macos"><img src="assets/downloads/tile-macos.svg" width="22%" alt="macOS Universal DMG download"></a>
   <a href="https://shroudforge.net/#downloads-tools"><img src="assets/downloads/tile-tools.svg" width="22%" alt="CLI, dedicated server and manual ZIP downloads"></a>
