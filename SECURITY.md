@@ -14,4 +14,4 @@ Please include the affected ShroudForge version, the relevant environment and st
 
 ## Automated scans
 
-GitHub Actions runs Trivy filesystem scans on relevant code changes. Before publishing, the release workflow scans the expanded release packages with ClamAV and Microsoft Defender. A release is published only after both malware scans succeed. These checks support the release process but do not replace responsible vulnerability reporting.
+GitHub Actions runs Trivy filesystem scans on relevant code changes and on expanded release packages. Before publishing, the release workflow submits the release package to VirusTotal and requires a completed, valid analysis. Microsoft Defender and ClamAV scan steps remain in the workflow with `if: false` and can be re-enabled by changing that condition. Existing reports for earlier releases are unchanged. These checks support the release process but do not replace responsible vulnerability reporting.

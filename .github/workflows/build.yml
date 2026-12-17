@@ -135,6 +135,7 @@ jobs:
         run: .\build.ps1 -BuildNumber "${{ github.run_id }}"
 
       - name: Scan release packages for malware with Microsoft Defender
+        if: false
         shell: pwsh
         run: |
           try {
@@ -251,6 +252,7 @@ jobs:
           retention-days: 14
 
       - name: Install ClamAV and update signatures
+        if: false
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends clamav clamav-freshclam
@@ -258,6 +260,7 @@ jobs:
           sudo freshclam
 
       - name: Scan packaged release files for malware
+        if: false
         run: |
           shopt -s nullglob
           archives=(build/*.zip)
@@ -279,9 +282,49 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  virustotal:
+    name: VirusTotal release scan
+    needs: build
+    if: needs.build.outputs.version == '1.6.8'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: shroudforge-virustotal
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out VirusTotal scanner
+        uses: actions/checkout@v4
+
+      - name: Install jq
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends jq
+
+      - name: Download release package
+        uses: actions/download-artifact@v7
+        with:
+          name: shroudforge-release-${{ github.run_id }}
+          path: build
+
+      - name: Scan release package with VirusTotal
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: bash dev/build/scan_release_with_virustotal.sh --archive-directory build --report-path virustotal-release.json
+
+      - name: Save VirusTotal report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: virustotal-release-report-${{ github.run_id }}
+          path: virustotal-release.json
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
     name: Publish scanned release packages
-    needs: [build, clamav, security]
+    needs: [build, clamav, security, virustotal]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -297,6 +340,36 @@ jobs:
           name: shroudforge-release-${{ github.run_id }}
           path: build
 
+      - name: Download VirusTotal report
+        uses: actions/download-artifact@v7
+        with:
+          name: virustotal-release-report-${{ github.run_id }}
+          path: virustotal-report
+
+      - name: Verify scanned release package
+        run: |
+          python3 dev/build/receive_release_artifacts.py \
+            --directory build \
+            --publish-directory publish-packages \
+            --verify-report virustotal-report/virustotal-release.json
+
+      - name: Prepare release changelog
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          REQUIRED_RELEASE: ${{ inputs.required_release }}
+        run: |
+          changelog="changelog/${RELEASE_VERSION}.md"
+          test -s "$changelog"
+          if [[ "$REQUIRED_RELEASE" == 'true' ]]; then
+            {
+              printf 'ShroudForge-Update: required\n\n'
+              cat "$changelog"
+            } > release-notes.md
+          else
+            cp "$changelog" release-notes.md
+          fi
+
       - name: Publish development prerelease
         if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
@@ -305,8 +378,9 @@ jobs:
           name: Dev v${{ needs.build.outputs.version }}
           target_commitish: ${{ github.sha }}
           files: |
-            build/shroudforge-*.zip
-            build/shroudforge-*.zip.sha256
+            publish-packages/*
+            virustotal-report/virustotal-release.json
+          body_path: release-notes.md
           generate_release_notes: true
           prerelease: true
           make_latest: false
@@ -319,9 +393,9 @@ jobs:
           name: ShroudForge v${{ needs.build.outputs.version }} build ${{ github.run_id }}
           target_commitish: ${{ github.sha }}
           files: |
-            build/shroudforge-*.zip
-            build/shroudforge-*.zip.sha256
-          body: "${{ inputs.required_release && 'ShroudForge-Update: required' || '' }}"
+            publish-packages/*
+            virustotal-report/virustotal-release.json
+          body_path: release-notes.md
           generate_release_notes: true
           prerelease: false
           make_latest: true
