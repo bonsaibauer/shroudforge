@@ -35,12 +35,10 @@ function reportFixture(version = "1.2.3") {
   return {
     repository, version, run_id: "42", ref: version, commit_sha: "c".repeat(40),
     report_artifact_url: `https://github.com/${repository}/actions/runs/42`,
-    job_results: { build_and_package: "success", trivy_filesystem: "success", defender: "success", release_scanners: "success", virustotal: "success" },
+    job_results: { build_and_package: "success", trivy_filesystem: "success", release_scanners: "success", virustotal: "success" },
     scanners: [
       { scanner: "Trivy", target: "Source code and dependencies", status: "clean", finding_count: 0, scan_step_outcome: "success", sarif_upload_status: "success" },
-      { scanner: "Microsoft Defender Antivirus", status: "clean", detection_count: 0, scanned_file_count: 128, signature_update_status: "success" },
       { scanner: "Trivy", target: "Release package", status: "clean", finding_count: 0, scan_step_outcome: "success", sarif_upload_status: "success" },
-      { scanner: "ClamAV", status: "clean", finding_count: 0, scanned_file_count: 129, scan_step_outcome: "success" },
       {
         scanner: "VirusTotal", status: "clean", finding_count: 0, malicious_count: 0, suspicious_count: 0,
         files: [{
@@ -78,18 +76,18 @@ function multiPackageFixture(version = "1.2.3") {
     const name = `${kind}-shroudforge-${version}-42${target ? `-${target}` : '.zip'}`;
     const digest = createHash("sha256").update(name).digest("hex");
     hashes.packageSha256[name] = digest;
-    const file = structuredClone(report.scanners[4].files[0]);
+    const file = structuredClone(report.scanners[2].files[0]);
     Object.assign(file, { archive: name, sha256: digest, report_url: `https://www.virustotal.com/gui/file/${digest}` });
     file.api_response.meta.file_info.sha256 = digest;
-    report.scanners[4].files.push(file);
+    report.scanners[2].files.push(file);
     const url = `${release.asset.url.slice(0, release.asset.url.lastIndexOf('/') + 1)}${name}`;
     return { name, group, label, size: 1234, url, checksum: { name: `${name}.sha256`, url: `${url}.sha256` } };
   });
   if (version === "1.9.0") {
     release.asset = release.checksum = hashes.archiveSha256 = null;
-    report.scanners[4].files.shift();
+    report.scanners[2].files.shift();
   }
-  report.scanners[4].archive_count = report.scanners[4].files.length;
+  report.scanners[2].archive_count = report.scanners[2].files.length;
   return { release, report, hashes };
 }
 
@@ -104,7 +102,7 @@ function githubReleaseFixture(release, files, prerelease) {
 for (const [version, target] of [["1.2.3", "windows-x64"], ["1.2.3", "linux-x64"], ["1.9.0", "windows-x64"]]) {
   test(`${version} partial release keeps verified evidence without publishing ${target}`, () => {
     const { release, report, hashes } = multiPackageFixture(version);
-    const vt = report.scanners[4];
+    const vt = report.scanners[2];
     const held = vt.files.filter(file => file.archive.includes(target) ||
       (target === "windows-x64" && file.archive.endsWith(".zip")));
     const names = held.map(file => file.archive);
@@ -188,7 +186,7 @@ test("all platform, CLI and runtime packages retain their own verified results a
 
 test("package findings remain local and overall totals are verified across all packages", () => {
   const { release, report, hashes } = multiPackageFixture();
-  const vt = report.scanners[4];
+  const vt = report.scanners[2];
   Object.assign(vt.files[2], { status: "findings", finding_count: 1 });
   vt.files[2].stats.malicious = 1;
   Object.assign(vt, { status: "findings", finding_count: 1, malicious_count: 1 });
@@ -208,14 +206,14 @@ test("duplicate, foreign, mismatched and forged package evidence cannot provide 
     vt => { vt.files[1].api_response.meta.file_info.size = 9999; },
   ]) {
     const { release, report, hashes } = multiPackageFixture();
-    corrupt(report.scanners[4]);
+    corrupt(report.scanners[2]);
     assert.equal(normalize(report, release, hashes).state, "invalid");
   }
 });
 
 test("missing and interrupted package analyses leave successful sibling results visible", () => {
   const { release, report, hashes } = multiPackageFixture();
-  const vt = report.scanners[4];
+  const vt = report.scanners[2];
   vt.files.pop();
   vt.archive_count--;
   Object.assign(vt.files[1], { status: "error", stats: null });
@@ -277,7 +275,7 @@ test("completed scans preserve VT engine outcomes without claiming that undetect
   const result = normalize();
   assert.equal(result.state, "available");
   assert.equal(result.status, "clean");
-  assert.deepEqual(result.scanners.map(scanner => scanner.id), ["trivy-source", "defender", "trivy-release", "clamav", "virustotal"]);
+  assert.deepEqual(result.scanners.map(scanner => scanner.id), ["trivy-source", "trivy-release", "virustotal"]);
   assert.equal(result.virusTotal.files[0].stats.undetected, 66);
   assert.equal(result.virusTotal.files[0].stats.timeout, 1);
   assert.equal(result.virusTotal.files[0].stats.failure, 1);
@@ -288,9 +286,41 @@ test("completed scans preserve VT engine outcomes without claiming that undetect
   assert.equal(JSON.stringify(result).includes("api_response"), false);
 });
 
+test("optional release scanners return to the report when their jobs are enabled", () => {
+  const report = reportFixture();
+  report.job_results.defender = "success";
+  report.job_results.clamav = "success";
+  report.scanners.splice(1, 0,
+    { scanner: "Microsoft Defender Antivirus", status: "clean", detection_count: 0, scanned_file_count: 128 },
+    { scanner: "ClamAV", status: "clean", finding_count: 0, scanned_file_count: 129 },
+  );
+  const result = normalize(report);
+  assert.equal(result.status, "clean");
+  assert.deepEqual(result.scanners.map(scanner => scanner.id), ["trivy-source", "defender", "trivy-release", "clamav", "virustotal"]);
+});
+
+test("older release reports keep their historical Defender and ClamAV results visible", () => {
+  const report = reportFixture();
+  report.job_results.defender = "success";
+  report.scanners.splice(1, 0, {
+    scanner: "Microsoft Defender Antivirus", status: "clean", detection_count: 0, scanned_file_count: 128,
+  });
+  report.scanners.splice(3, 0, {
+    scanner: "ClamAV", status: "clean", finding_count: 0, scanned_file_count: 129, scan_step_outcome: "success",
+  });
+  const result = normalize(report);
+  const defender = result.scanners.find(scanner => scanner.id === "defender");
+  const clamav = result.scanners.find(scanner => scanner.id === "clamav");
+  assert.equal(defender.status, "clean");
+  assert.equal(defender.jobResult, "success");
+  assert.equal(clamav.status, "clean");
+  assert.equal(clamav.jobResult, "success");
+  assert.deepEqual(result.scanners.map(scanner => scanner.id), ["trivy-source", "defender", "trivy-release", "clamav", "virustotal"]);
+});
+
 test("one malicious VT finding remains a finding regardless of the publication threshold", () => {
   const report = reportFixture();
-  const vt = report.scanners[4];
+  const vt = report.scanners[2];
   Object.assign(vt, { status: "findings", finding_count: 1, malicious_count: 1 });
   Object.assign(vt.files[0], { status: "findings", finding_count: 1 });
   vt.files[0].stats.malicious = 1;
@@ -302,7 +332,7 @@ test("one malicious VT finding remains a finding regardless of the publication t
 
 test("suspicious VT detections are visible as advisory warnings", () => {
   const report = reportFixture();
-  const vt = report.scanners[4];
+  const vt = report.scanners[2];
   Object.assign(vt, { status: "warning", finding_count: 1, suspicious_count: 1 });
   Object.assign(vt.files[0], { status: "warning", finding_count: 1 });
   vt.files[0].stats.suspicious = 1;
@@ -313,7 +343,7 @@ test("scanner errors never expose a zero-findings claim or raw error details", (
   const report = reportFixture();
   report.scanners[1].status = "error";
   report.scanners[1].error = "VT_API_KEY=private-secret-value";
-  report.job_results.defender = "failure";
+  report.job_results.release_scanners = "failure";
   const result = normalize(report);
   assert.equal(result.status, "incomplete");
   assert.equal(result.scanners[1].status, "error");
@@ -324,12 +354,12 @@ test("scanner errors never expose a zero-findings claim or raw error details", (
 
 test("a failed VT attempt with a literal zero in the raw report has no reported finding count", () => {
   const report = reportFixture();
-  report.scanners[4] = { scanner: "VirusTotal", status: "error", finding_count: 0, files: [] };
+  report.scanners[2] = { scanner: "VirusTotal", status: "error", finding_count: 0, files: [] };
   report.job_results.virustotal = "failure";
   const result = normalize(report);
   assert.equal(result.state, "available");
   assert.equal(result.status, "incomplete");
-  assert.equal(result.scanners[4].findingCount, null);
+  assert.equal(result.scanners[2].findingCount, null);
   assert.equal(result.virusTotal.files[0].status, "unknown");
   assert.equal(result.virusTotal.files[0].stats, null);
   assert.equal(result.lookupUrl, `https://www.virustotal.com/gui/file/${archiveSha256}`);
@@ -348,7 +378,7 @@ test("skipped and cancelled jobs retain their outcome and cannot become clean", 
 
 test("an aggregate fallback for a missing VirusTotal report preserves unknown package results", () => {
   const report = reportFixture();
-  report.scanners[4] = { scanner: "VirusTotal", status: "error", finding_count: null, error: "The scanner report is missing." };
+  report.scanners[2] = { scanner: "VirusTotal", status: "error", finding_count: null, error: "The scanner report is missing." };
   report.job_results.virustotal = "cancelled";
   const result = normalize(report);
   assert.equal(result.state, "available");
@@ -389,13 +419,13 @@ test("legacy releases expose only a checksum lookup when no security bundle was 
 
 test("missing scanner evidence creates unknown placeholders instead of clean results", () => {
   const report = reportFixture();
-  report.scanners.splice(2, 1);
+  report.scanners.splice(1, 1);
   const result = normalize(report);
   assert.equal(result.state, "available");
   assert.equal(result.status, "incomplete");
-  assert.equal(result.scanners[2].id, "trivy-release");
-  assert.equal(result.scanners[2].status, "unknown");
-  assert.equal(result.scanners[2].findingCount, null);
+  assert.equal(result.scanners[1].id, "trivy-release");
+  assert.equal(result.scanners[1].status, "unknown");
+  assert.equal(result.scanners[1].findingCount, null);
 });
 
 test("malformed scanner structures and fractional counts invalidate the report", () => {
@@ -403,7 +433,7 @@ test("malformed scanner structures and fractional counts invalidate the report",
   malformed.scanners = "not a scanner array";
   assert.equal(normalize(malformed).state, "invalid");
   const fractional = reportFixture();
-  fractional.scanners[4].files[0].stats.malicious = 0.5;
+  fractional.scanners[2].files[0].stats.malicious = 0.5;
   assert.equal(normalize(fractional).state, "invalid");
 });
 
@@ -417,19 +447,19 @@ test("repository, version and build are bound to the exact release", () => {
 
 test("VT archive names and checksums must identify the selected loader package", () => {
   const wrongArchive = reportFixture();
-  wrongArchive.scanners[4].files[0].archive = "security-report-1.2.3-42.zip";
+  wrongArchive.scanners[2].files[0].archive = "security-report-1.2.3-42.zip";
   assert.equal(normalize(wrongArchive).state, "invalid");
   const wrongChecksum = reportFixture();
-  wrongChecksum.scanners[4].files[0].sha256 = "d".repeat(64);
+  wrongChecksum.scanners[2].files[0].sha256 = "d".repeat(64);
   assert.equal(normalize(wrongChecksum).state, "invalid");
 });
 
 test("untrusted VT links and unfinished analyses are rejected", () => {
   const wrongUrl = reportFixture();
-  wrongUrl.scanners[4].files[0].report_url = `https://www.virustotal.com.evil.invalid/gui/file/${archiveSha256}`;
+  wrongUrl.scanners[2].files[0].report_url = `https://www.virustotal.com.evil.invalid/gui/file/${archiveSha256}`;
   assert.equal(normalize(wrongUrl).state, "invalid");
   const queued = reportFixture();
-  queued.scanners[4].files[0].api_response.data.attributes.status = "queued";
+  queued.scanners[2].files[0].api_response.data.attributes.status = "queued";
   assert.equal(normalize(queued).state, "invalid");
 });
 

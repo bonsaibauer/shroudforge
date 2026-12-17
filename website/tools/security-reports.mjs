@@ -14,9 +14,10 @@ const definitions = [
   { id: "trivy-source", name: "Trivy", scope: "Source code and dependencies", job: "trivy_filesystem" },
   { id: "defender", name: "Microsoft Defender Antivirus", scope: "Release ZIP files and extracted contents", job: "defender" },
   { id: "trivy-release", name: "Trivy", scope: "Release package", job: "release_scanners" },
-  { id: "clamav", name: "ClamAV", scope: "Release ZIP files and extracted contents", job: "release_scanners" },
+  { id: "clamav", name: "ClamAV", scope: "Release ZIP files and extracted contents", job: "clamav" },
   { id: "virustotal", name: "VirusTotal", scope: "Published runtime, desktop and CLI packages", job: "virustotal" },
 ];
+const requiredScannerIds = new Set(["trivy-source", "trivy-release", "virustotal"]);
 
 class EvidenceError extends Error {
   constructor(state, message) {
@@ -67,7 +68,9 @@ function scannerId(report) {
 }
 
 function normalizeScanner(raw, definition, jobResults) {
-  const job = jobResults[definition.job];
+  const job = definition.id === "clamav"
+    ? jobResults.clamav ?? jobResults.release_scanners
+    : jobResults[definition.job];
   const jobResult = jobStatuses.has(job) ? job : "unknown";
   let status = scanStatuses.has(raw?.status) ? raw.status : "unknown";
   const rawCount = definition.id === "defender" ? raw?.detection_count : raw?.finding_count;
@@ -232,7 +235,8 @@ export function normalizeSecurityReport(report, release, repository, checksums =
         reports.set(id, scanner);
       }
     }
-    const scanners = definitions.map(definition => normalizeScanner(reports.get(definition.id), definition, report.job_results));
+    const activeDefinitions = definitions.filter(definition => requiredScannerIds.has(definition.id) || reports.has(definition.id));
+    const scanners = activeDefinitions.map(definition => normalizeScanner(reports.get(definition.id), definition, report.job_results));
     const virusTotal = normalizeVirusTotal(reports.get("virustotal"), release, context.packageSha256);
     const workflowUrl = `https://github.com/${repository}/actions/runs/${release.build}`;
     requireValid(report.report_artifact_url === undefined || report.report_artifact_url === null || report.report_artifact_url === workflowUrl,

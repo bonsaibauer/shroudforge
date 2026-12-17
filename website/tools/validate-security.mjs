@@ -5,6 +5,7 @@ const statuses = new Set(["clean", "findings", "warning", "incomplete"]);
 const scannerStatuses = new Set(["clean", "findings", "warning", "error", "skipped", "unknown"]);
 const jobResults = new Set(["success", "failure", "cancelled", "skipped", "unknown"]);
 const scannerIds = ["trivy-source", "defender", "trivy-release", "clamav", "virustotal"];
+const requiredScannerIds = ["trivy-source", "trivy-release", "virustotal"];
 const statisticKeys = ["malicious", "suspicious", "undetected", "harmless", "timeout", "confirmed_timeout", "failure", "type_unsupported", "other"];
 const isHash = value => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 
@@ -34,8 +35,9 @@ export function validateSecurityCatalog({ releases, securityReports, links, tags
         "Available security evidence must identify its verified archives.");
       assert(summary.workflowUrl === `https://github.com/${repository}/actions/runs/${release.build}`, "Security workflow must match the release build.");
       assert(links.has(summary.workflowUrl), `Security workflow is not linked: ${release.tag}`);
-      assert(Array.isArray(summary.scanners) && summary.scanners.length === scannerIds.length, "Security summary must distinguish all five scanner scopes.");
-      assert(new Set(summary.scanners.map(scanner => scanner.id)).size === scannerIds.length, "Security scanner scopes must be unique.");
+      assert(Array.isArray(summary.scanners) && requiredScannerIds.every(id => summary.scanners.some(scanner => scanner.id === id)), "Security summary must include the active Trivy and VirusTotal scopes.");
+      assert(summary.scanners.every(scanner => scannerIds.includes(scanner.id)), "Security summary contains an unsupported scanner scope.");
+      assert(new Set(summary.scanners.map(scanner => scanner.id)).size === summary.scanners.length, "Security scanner scopes must be unique.");
       for (const scanner of summary.scanners) {
         assert(scannerIds.includes(scanner.id) && scannerStatuses.has(scanner.status) && jobResults.has(scanner.jobResult), "Security scanner state is invalid.");
         assert(scanner.findingCount === null || (Number.isSafeInteger(scanner.findingCount) && scanner.findingCount >= 0), "Security finding counts must be explicit nonnegative values or unknown.");
