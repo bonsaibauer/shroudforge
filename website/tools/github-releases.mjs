@@ -12,6 +12,15 @@ export function validateRepository(repository) {
   return repository;
 }
 
+export function releasePackages(release) {
+  return [...(release.downloads || []), { ...release.asset, group: "tools", label: "Standalone ZIP", checksum: release.checksum }];
+}
+
+export function releasePackageLabel(file) {
+  const platform = { windows: "Windows", linux: "Linux", macos: "macOS" }[file.group];
+  return platform ? `${platform} ${file.label}` : file.label;
+}
+
 function isGithubUrl(value, expectedPath) {
   try {
     const url = new URL(value);

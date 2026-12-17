@@ -1,3 +1,4 @@
+param([string]$NativeInputDirectory)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $output = Join-Path $root 'build/x64'
@@ -13,6 +14,10 @@ foreach ($library in @($proxyLibrary, $modloaderLibrary)) {
 $cmake = Join-Path $visualStudio 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'
 $parallelJobCount = [Math]::Min(2, [Environment]::ProcessorCount)
 $nativeBuild = Join-Path $root 'build/native-runtime'
+$nativeInputs = ''
+if ($NativeInputDirectory) {
+    $nativeInputs = (Resolve-Path -LiteralPath $NativeInputDirectory -ErrorAction Stop).Path
+}
 
 function Get-PeSectionTable([string]$Path) {
     $stream = [IO.File]::OpenRead($Path)
@@ -49,6 +54,7 @@ function Get-PeSectionTable([string]$Path) {
 }
 
 & $cmake -S $root -B $nativeBuild -A x64 `
+    "-DSHROUDFORGE_NATIVE_INPUT_DIR=$nativeInputs" `
     "-DSHROUDFORGE_NATIVE_COMPILE_JOBS=$parallelJobCount" `
     "-DSHROUDFORGE_PROXY_STATIC_LIB=$proxyLibrary" `
     "-DSHROUDFORGE_MODLOADER_STATIC_LIB=$modloaderLibrary" `

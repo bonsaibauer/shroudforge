@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 import { zipSync, strToU8 } from "fflate";
 import { normalizeSecurityReport, readSecurityReports } from "../tools/security-reports.mjs";
+import { renderSecurityRow, renderVirusTotalLink } from "../src/render-security.mjs";
 
 const repository = "example/shroudforge";
 const archiveSha256 = "a".repeat(64);
@@ -53,16 +54,153 @@ function normalize(report = reportFixture(), release = releaseFixture(), hashes 
   return normalizeSecurityReport(report, release, repository, hashes);
 }
 
+function multiPackageFixture() {
+  const release = releaseFixture();
+  const report = reportFixture();
+  const hashes = { ...checksums, packageSha256: {} };
+  const definitions = [
+    ["windows", "x64 Installer", "desktop", "windows-x64.exe"],
+    ["windows", "ARM64 Installer", "desktop", "windows-arm64.exe"],
+    ["linux", "x64 AppImage", "desktop", "linux-x64.appimage"],
+    ["linux", "x64 DEB", "desktop", "linux-x64.deb"],
+    ["linux", "ARM64 AppImage", "desktop", "linux-arm64.appimage"],
+    ["linux", "ARM64 DEB", "desktop", "linux-arm64.deb"],
+    ["macos", "Universal DMG", "desktop", "macos-universal.dmg"],
+    ...["windows-x64.exe", "windows-arm64.exe", "linux-x64", "linux-arm64", "macos-universal"].map(target => ["tools", `CLI ${target}`, "cli", target]),
+    ["tools", "Managed client ZIP", "client", null],
+    ["tools", "Dedicated server ZIP", "server", null],
+  ];
+  release.downloads = definitions.map(([group, label, kind, target]) => {
+    const name = `${kind}-shroudforge-1.2.3-42${target ? `-${target}` : '.zip'}`;
+    const digest = createHash("sha256").update(name).digest("hex");
+    hashes.packageSha256[name] = digest;
+    const file = structuredClone(report.scanners[4].files[0]);
+    Object.assign(file, { archive: name, sha256: digest, report_url: `https://www.virustotal.com/gui/file/${digest}` });
+    file.api_response.meta.file_info.sha256 = digest;
+    report.scanners[4].files.push(file);
+    const url = `${release.asset.url.slice(0, release.asset.url.lastIndexOf('/') + 1)}${name}`;
+    return { name, group, label, size: 1234, url, checksum: { name: `${name}.sha256`, url: `${url}.sha256` } };
+  });
+  report.scanners[4].archive_count = 15;
+  return { release, report, hashes };
+}
+
+test("all platform, CLI and runtime packages retain their own verified results and rendered links", () => {
+  const { release, report, hashes } = multiPackageFixture();
+  const result = normalize(report, release, hashes);
+  assert.equal(result.state, "available");
+  assert.equal(result.status, "clean");
+  assert.equal(result.virusTotal.files.length, 15);
+  const html = renderSecurityRow(release, result, "fixture");
+  for (const file of result.virusTotal.files) {
+    assert.ok(html.includes(`data-security-package="${file.archive}"`));
+    assert.ok(html.includes(`href="${file.url}"`));
+    assert.ok(renderVirusTotalLink(result, { archive: file.archive, compact: true }).includes(file.url));
+    assert.equal(file.stats.undetected, 66);
+  }
+  assert.equal(renderVirusTotalLink(result, { card: true }), "", "No single report should stand for all platforms");
+  assert.ok(html.includes("Windows ARM64 Installer"));
+  assert.ok(html.includes("macOS Universal DMG"));
+  assert.equal(JSON.stringify(result).includes("api_response"), false);
+});
+
+test("package findings remain local and overall totals are verified across all packages", () => {
+  const { release, report, hashes } = multiPackageFixture();
+  const vt = report.scanners[4];
+  Object.assign(vt.files[2], { status: "findings", finding_count: 1 });
+  vt.files[2].stats.malicious = 1;
+  Object.assign(vt, { status: "findings", finding_count: 1, malicious_count: 1 });
+  const result = normalize(report, release, hashes);
+  assert.equal(result.status, "findings");
+  assert.equal(result.virusTotal.files.filter(file => file.status === "findings").length, 1);
+  vt.malicious_count = 2;
+  assert.equal(normalize(report, release, hashes).state, "invalid");
+});
+
+test("duplicate, foreign, mismatched and forged package evidence cannot provide clean results", () => {
+  for (const corrupt of [
+    vt => { vt.files.push(structuredClone(vt.files[1])); },
+    vt => { vt.files[1].archive = "other-release.exe"; },
+    vt => { vt.files[1].sha256 = archiveSha256; },
+    vt => { vt.files[1].report_url = `https://evil.invalid/${vt.files[1].sha256}`; },
+    vt => { vt.files[1].api_response.meta.file_info.size = 9999; },
+  ]) {
+    const { release, report, hashes } = multiPackageFixture();
+    corrupt(report.scanners[4]);
+    assert.equal(normalize(report, release, hashes).state, "invalid");
+  }
+});
+
+test("missing and interrupted package analyses leave successful sibling results visible", () => {
+  const { release, report, hashes } = multiPackageFixture();
+  const vt = report.scanners[4];
+  vt.files.pop();
+  vt.archive_count--;
+  Object.assign(vt.files[1], { status: "error", stats: null });
+  vt.status = "error";
+  report.job_results.virustotal = "cancelled";
+  const result = normalize(report, release, hashes);
+  assert.equal(result.state, "available");
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.virusTotal.files.filter(file => file.stats).length, 13);
+  assert.equal(result.virusTotal.files.filter(file => file.status === "error").length, 1);
+  assert.equal(result.virusTotal.files.filter(file => file.status === "unknown").length, 1);
+  assert.ok(renderVirusTotalLink(result, { archive: vt.files[1].archive }).includes("VirusTotal lookup"));
+});
+
+test("an unavailable package checksum prevents only that package from claiming a verified scan", () => {
+  const { release, report, hashes } = multiPackageFixture();
+  const missing = release.downloads[0].name;
+  delete hashes.packageSha256[missing];
+  const result = normalize(report, release, hashes);
+  assert.equal(result.state, "available");
+  assert.equal(result.status, "incomplete");
+  const file = result.virusTotal.files.find(file => file.archive === missing);
+  assert.equal(file.url, null);
+  assert.equal(file.stats, null);
+  assert.equal(result.virusTotal.files.filter(file => file.stats).length, 14);
+  assert.equal(renderVirusTotalLink(result, { archive: missing }), "");
+});
+
+test("reader binds every package to its own sidecar without contacting VirusTotal", async t => {
+  const { release, report, hashes } = multiPackageFixture();
+  const bundle = zipSync({ "unified/release-security-report.json": strToU8(JSON.stringify(report)) });
+  const bundleHash = createHash("sha256").update(bundle).digest("hex");
+  const responses = new Map([
+    [release.checksum.url, `${archiveSha256}  ${release.asset.name}\n`],
+    [`${release.securityReport.url}.sha256`, `${bundleHash}  ${release.securityReport.name}\n`],
+    [release.securityReport.url, bundle],
+    ...release.downloads.map(file => [file.checksum.url, `${hashes.packageSha256[file.name]}  ${file.name}\n`]),
+  ]);
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async url => {
+    calls.push(url);
+    assert.ok(responses.has(url), `Unexpected request ${url}`);
+    return new Response(responses.get(url));
+  });
+  const result = (await readSecurityReports([release], repository))[release.tag];
+  assert.equal(result.status, "clean");
+  assert.equal(calls.length, 17);
+  assert.ok(calls.every(url => new URL(url).hostname === "github.com"));
+  assert.equal(result.virusTotal.files.length, 15);
+  responses.set(release.downloads[0].checksum.url, `${archiveSha256}  unrelated.exe\n`);
+  const incomplete = (await readSecurityReports([release], repository))[release.tag];
+  assert.equal(incomplete.state, "available");
+  assert.equal(incomplete.status, "incomplete");
+  assert.equal(incomplete.virusTotal.files.filter(file => file.stats).length, 14);
+  assert.equal(incomplete.virusTotal.files.find(file => file.archive === release.downloads[0].name).url, null);
+});
+
 test("completed scans preserve VT engine outcomes without claiming that undetected means safe", () => {
   const result = normalize();
   assert.equal(result.state, "available");
   assert.equal(result.status, "clean");
   assert.deepEqual(result.scanners.map(scanner => scanner.id), ["trivy-source", "defender", "trivy-release", "clamav", "virustotal"]);
-  assert.equal(result.virusTotal.stats.undetected, 66);
-  assert.equal(result.virusTotal.stats.timeout, 1);
-  assert.equal(result.virusTotal.stats.failure, 1);
-  assert.equal(result.virusTotal.stats.type_unsupported, 7);
-  assert.equal(result.virusTotal.analysisDate, "2026-11-03T01:34:33.000Z");
+  assert.equal(result.virusTotal.files[0].stats.undetected, 66);
+  assert.equal(result.virusTotal.files[0].stats.timeout, 1);
+  assert.equal(result.virusTotal.files[0].stats.failure, 1);
+  assert.equal(result.virusTotal.files[0].stats.type_unsupported, 7);
+  assert.equal(result.virusTotal.files[0].analysisDate, "2026-11-03T01:34:33.000Z");
   assert.equal(result.lookupUrl, `https://www.virustotal.com/gui/file/${archiveSha256}`);
   assert.equal(result.message, "No findings reported.");
   assert.equal(JSON.stringify(result).includes("api_response"), false);
@@ -77,7 +215,7 @@ test("one malicious VT finding remains a finding regardless of the publication t
   const result = normalize(report);
   assert.equal(result.state, "available");
   assert.equal(result.status, "findings");
-  assert.equal(result.virusTotal.stats.malicious, 1);
+  assert.equal(result.virusTotal.files[0].stats.malicious, 1);
 });
 
 test("suspicious VT detections are visible as advisory warnings", () => {
@@ -110,7 +248,8 @@ test("a failed VT attempt with a literal zero in the raw report has no reported 
   assert.equal(result.state, "available");
   assert.equal(result.status, "incomplete");
   assert.equal(result.scanners[4].findingCount, null);
-  assert.equal(result.virusTotal, null);
+  assert.equal(result.virusTotal.files[0].status, "unknown");
+  assert.equal(result.virusTotal.files[0].stats, null);
   assert.equal(result.lookupUrl, `https://www.virustotal.com/gui/file/${archiveSha256}`);
 });
 
@@ -123,6 +262,17 @@ test("skipped and cancelled jobs retain their outcome and cannot become clean", 
   assert.equal(result.scanners[0].status, "skipped");
   assert.equal(result.scanners[0].findingCount, null);
   assert.equal(result.scanners[0].jobResult, "cancelled");
+});
+
+test("an aggregate fallback for a missing VirusTotal report preserves unknown package results", () => {
+  const report = reportFixture();
+  report.scanners[4] = { scanner: "VirusTotal", status: "error", finding_count: null, error: "The scanner report is missing." };
+  report.job_results.virustotal = "cancelled";
+  const result = normalize(report);
+  assert.equal(result.state, "available");
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.virusTotal.files[0].status, "unknown");
+  assert.equal(result.virusTotal.files[0].stats, null);
 });
 
 test("a completed scan and a failed workflow job remain separate facts", () => {
@@ -259,7 +409,7 @@ test("a ZIP without the canonical unified report is invalid", async t => {
 });
 
 test("an oversized uncompressed ZIP member is rejected before extraction", async t => {
-  const bundle = zipSync({ "unified/release-security-report.json": new Uint8Array(5 * 1024 * 1024 + 1) });
+  const bundle = zipSync({ "unified/release-security-report.json": new Uint8Array(16 * 1024 * 1024 + 1) });
   const { release } = mockEvidence(t, { bundle });
   const result = (await readSecurityReports([release], repository))[release.tag];
   assert.equal(result.state, "invalid");

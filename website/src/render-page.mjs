@@ -1,6 +1,7 @@
 import { icon } from './icons.mjs'
 import { escapeHtml } from './html.mjs'
 import { renderSecurityRow, renderVirusTotalLink } from './render-security.mjs'
+import { releasePackages } from '../tools/github-releases.mjs'
 
 export { escapeHtml } from './html.mjs'
 
@@ -39,9 +40,8 @@ const downloadGroups = [
 	['windows', 'Windows'], ['linux', 'Linux'], ['macos', 'macOS'], ['tools', 'Server, CLI & ZIPs'],
 ]
 
-function downloadPicker(release, buttonClass, anchorGroups = []) {
-	const standalone = { ...release.asset, group: 'tools', label: 'Standalone ZIP', checksum: release.checksum }
-	const files = [...release.downloads, standalone]
+function downloadPicker(release, buttonClass, anchorGroups = [], securityReport) {
+	const files = releasePackages(release)
 	const groups = downloadGroups.map(([key, title]) => {
 		const entries = files.filter((file) => file.group === key)
 		if (!entries.length) return ''
@@ -50,6 +50,7 @@ function downloadPicker(release, buttonClass, anchorGroups = []) {
 			<a href="${escapeHtml(url)}" download title="${escapeHtml(name)}">${icon('download')} ${label}</a>
 			<span>${formatSize(size)}</span>
 			${checksum ? `<a class="platform-checksum" href="${escapeHtml(checksum.url)}" aria-label="SHA-256 for ${escapeHtml(name)}">SHA-256</a>` : ''}
+			${renderVirusTotalLink(securityReport, { archive: name, compact: true })}
 		</li>`).join('')
 		return `<section class="platform-group platform-${key}"${anchor}>
 			<h3><img src="/assets/downloads/icon-${key}.svg" alt="" width="34" height="34"> ${escapeHtml(title)}</h3>
@@ -77,9 +78,9 @@ function downloadCard(release, { title, description, kind, anchorGroups }, secur
 		<div class="card-version"><h2>${escapeHtml(release.version)}</h2>${badge(release.prerelease)}</div>
 		<p class="card-description">${description}</p>
 		<div class="card-metadata"><span>Build ${escapeHtml(release.build)}</span><span aria-hidden="true">·</span><time datetime="${escapeHtml(release.publishedAt)}">${formatDate(release.publishedAt)}</time>${release.downloads.length ? '' : `<span aria-hidden="true">·</span><span>${formatSize(release.asset.size)}</span>`}</div>
-		${release.downloads.length ? downloadPicker(release, buttonClass, anchorGroups) : `<a class="button ${buttonClass} download" href="${escapeHtml(release.asset.url)}" aria-label="Download ${escapeHtml(release.asset.name)}">${icon('download')} Download ZIP</a>`}
+		${release.downloads.length ? downloadPicker(release, buttonClass, anchorGroups, securityReport) : `<a class="button ${buttonClass} download" href="${escapeHtml(release.asset.url)}" aria-label="Download ${escapeHtml(release.asset.name)}">${icon('download')} Download ZIP</a>`}
 		<a class="card-changelog" href="${escapeHtml(release.releaseUrl)}">View release notes ${icon('external')}</a>
-		${renderVirusTotalLink(securityReport, { card: true, standaloneZip: release.downloads.length > 0 })}
+		${release.downloads.length ? '' : renderVirusTotalLink(securityReport, { card: true })}
 	</section>`
 }
 
@@ -90,7 +91,7 @@ function releaseRow(release, securityReport) {
 		<td class="release-version-cell"><div class="release-version"><a class="version-link" href="${escapeHtml(release.releaseUrl)}">${escapedVersion}</a>${badge(release.prerelease)}</div><span class="release-build">Build ${escapeHtml(release.build)}</span></td>
 		<td class="release-date"><time datetime="${escapeHtml(release.publishedAt)}">${formatDate(release.publishedAt)}</time></td>
 		<td class="release-downloads"><div class="release-actions">${release.downloads.length ? '' : `<a class="button button-small" download href="${escapeHtml(release.asset.url)}" aria-label="Download ${escapeHtml(release.asset.name)}">${icon('download')} Download</a>`}<a class="notes-link" href="${escapeHtml(release.releaseUrl)}">Release notes ${icon('external')}</a></div>
-			${release.downloads.length ? downloadPicker(release, 'button-small') : ''}
+			${release.downloads.length ? downloadPicker(release, 'button-small', [], securityReport) : ''}
 			<details class="file-details"><summary>Files &amp; verification ${icon('chevron')}</summary><div class="file-details-content"><span class="asset-name">${escapeHtml(release.asset.name)}</span><span>${formatSize(release.asset.size)}${Number.isFinite(release.asset.downloadCount) ? ` · ${new Intl.NumberFormat('en').format(release.asset.downloadCount)} downloads` : ''}</span><div class="verification-links">${release.checksum ? `<a href="${escapeHtml(release.checksum.url)}">${icon('check')} SHA-256 checksums</a>` : ''}${release.securityReport ? `<a href="${escapeHtml(release.securityReport.url)}">${icon('shield')} Security report</a>` : ''}</div></div></details>
 		</td>
 	</tr>${renderSecurityRow(release, securityReport, releaseId(release))}`

@@ -1,3 +1,5 @@
+import { releasePackages } from "./github-releases.mjs";
+
 const states = new Set(["available", "missing", "unavailable", "invalid"]);
 const statuses = new Set(["clean", "findings", "warning", "incomplete"]);
 const scannerStatuses = new Set(["clean", "findings", "warning", "error", "skipped", "unknown"]);
@@ -39,10 +41,23 @@ export function validateSecurityCatalog({ releases, securityReports, links, tags
       }
     }
     if (summary.virusTotal) {
-      const vt = summary.virusTotal;
-      assert(summary.state === "available" && vt.sha256 === summary.archiveSha256 && vt.url === summary.lookupUrl, "VirusTotal results must match the verified release archive.");
-      assert(statisticKeys.every(key => Number.isSafeInteger(vt.stats?.[key]) && vt.stats[key] >= 0), "VirusTotal engine categories must be preserved explicitly.");
-      assert(links.has(vt.url), `VirusTotal report is not linked: ${release.tag}`);
+      const packages = releasePackages(release);
+      const files = summary.virusTotal.files;
+      assert(summary.state === "available" && Array.isArray(files) && files.length === packages.length, "VirusTotal must account for every published package.");
+      assert(new Set(files.map(file => file.archive)).size === packages.length, "VirusTotal package entries must be unique.");
+      for (const vt of files) {
+        assert(packages.some(file => file.name === vt.archive) && scannerStatuses.has(vt.status), "VirusTotal package identity or status is invalid.");
+        assert(vt.sha256 === summary.packageSha256[vt.archive], "VirusTotal results must match their own published package checksum.");
+        assert(vt.url === (isHash(vt.sha256) ? `https://www.virustotal.com/gui/file/${vt.sha256}` : null), "VirusTotal package links must use verified checksums.");
+        if (vt.stats) {
+          assert(isHash(vt.sha256) && ["clean", "findings", "warning"].includes(vt.status), "Completed VirusTotal results require verified package identity.");
+          assert(statisticKeys.every(key => Number.isSafeInteger(vt.stats[key]) && vt.stats[key] >= 0), "VirusTotal engine categories must be preserved explicitly.");
+        } else {
+          assert(summary.status === "incomplete" && ["error", "skipped", "unknown"].includes(vt.status), "Missing package evidence must not appear clean.");
+        }
+        if (vt.url) assert(links.has(vt.url), `VirusTotal package result is not linked: ${vt.archive}`);
+        assert(tags.some(tag => tag.attributes["data-security-package"] === vt.archive), `VirusTotal package details are not rendered: ${vt.archive}`);
+      }
     }
   }
   return available;

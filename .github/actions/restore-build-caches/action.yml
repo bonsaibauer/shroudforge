@@ -2,8 +2,11 @@ name: Restore Rust and frontend caches
 description: Cache external build dependencies with the same invalidation rules for dev and release.
 inputs:
   scope:
-    description: Separate immutable cache ownership for the main and diagnostics jobs.
+    description: Separate immutable cache ownership for each build job and platform.
     default: main
+  toolchain-key:
+    description: Optional platform runner/image/config fingerprint. Cargo adds compiler, manifest and lockfile hashes.
+    default: ""
   frontend:
     description: Set up Node.js and the npm download cache for frontend builds.
     default: "true"
@@ -20,18 +23,30 @@ runs:
 
     - name: Fingerprint dependency build inputs
       id: context
+      if: inputs.toolchain-key == ''
       shell: pwsh
       run: |
         $ErrorActionPreference = 'Stop'
         .\dev\build\get_component_cache_context.ps1 -Component rust
 
     - name: Restore external Rust dependencies
+      id: rust-cache
       uses: Swatinem/rust-cache@v2.9.3
       with:
         workspaces: ". -> target"
-        shared-key: shroudforge-${{ inputs.scope }}-dependencies-${{ steps.context.outputs.key }}
+        shared-key: shroudforge-${{ inputs.scope }}-dependencies-${{ inputs.toolchain-key || steps.context.outputs.key }}
         # Include Windows SDK/toolset overrides in addition to Cargo/Rust/C/CMake flags.
         env-vars: VCTools VCINSTALLDIR VSINSTALLDIR WindowsSdk WindowsSDK UCRT INCLUDE LIB CL _CL_
         cache-workspace-crates: "false"
         cache-bin: "false"
         # Every build still runs. Local source, generated UI and package outputs are not cached.
+
+    - name: Summarize dependency cache
+      if: always()
+      shell: pwsh
+      env:
+        CACHE_SCOPE: ${{ inputs.scope }}
+        CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+      run: |
+        $result = if ($env:CACHE_HIT -eq 'true') { 'exact hit' } else { 'partial restore or cold cache' }
+        "| Dependency cache | Result |`n| --- | --- |`n| $env:CACHE_SCOPE | $result |" >> $env:GITHUB_STEP_SUMMARY

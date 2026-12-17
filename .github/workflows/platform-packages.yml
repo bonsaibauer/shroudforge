@@ -18,56 +18,68 @@ jobs:
           - { runner: windows-11-arm, platform: windows-arm64, bundles: nsis }
           - { runner: ubuntu-24.04, platform: linux-x64, bundles: 'appimage,deb' }
           - { runner: ubuntu-24.04-arm, platform: linux-arm64, bundles: 'appimage,deb' }
-          - { runner: macos-latest, platform: macos-universal, bundles: dmg }
     runs-on: ${{ matrix.runner }}
     env:
       CARGO_INCREMENTAL: "0"
-      PLATFORM: ${{ matrix.platform }}
-      BUNDLES: ${{ matrix.bundles }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: ./.github/actions/build-platform
         with:
-          node-version: 24
-      - name: Prepare workspace
-        shell: pwsh
-        run: |
-          git submodule update --init --recursive -- kfc-parser modules/hotkeys/SDL
-          if ($LASTEXITCODE) { throw 'Submodule setup failed' }
-          if ($env:GITHUB_REF_NAME -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version branch' }
-          Set-Content -LiteralPath VERSION -Value $env:GITHUB_REF_NAME -Encoding ascii
-          ./dev/parser/prepare_parser.ps1
-      - name: Linux WebKit and bundle dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libdbus-1-dev libxdo-dev libfuse2t64
-      - name: macOS universal toolchains
-        if: runner.os == 'macOS'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      - name: Build existing Modloader frontend
-        working-directory: modules/modloader/ui
-        run: |
-          npm ci
-          npm run build
-      - name: Check platform-specific desktop and server code
+          platform: ${{ matrix.platform }}
+          bundles: ${{ matrix.bundles }}
+          sentry-dsn: ${{ secrets.SHROUDFORGE_SENTRY_DSN }}
+
+  macos-compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-latest
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/build-platform
+        with:
+          platform: macos-universal
+          bundles: dmg
+          mac-target: ${{ matrix.target }}
+          sentry-dsn: ${{ secrets.SHROUDFORGE_SENTRY_DSN }}
+
+  macos-bundle:
+    name: Bundle macOS universal desktop and CLI
+    needs: macos-compile
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Prepare packaging metadata
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cargo check --locked -p shroudforge-desktop --features desktop -p shroudforge-cli
-          cargo test --locked -p shroudforge-release-feed --lib
-          cargo test --locked -p shroudforge-logging --lib
-          cargo test --locked -p shroudforge-updater --lib installation::tests
-          cargo test --locked -p shroudforge-updater --lib installation_availability_tests
-          cargo test --locked -p shroudforge-modloader-ui --lib host::desktop::tests
-      - name: Bundle desktop and CLI
-        env:
-          SHROUDFORGE_SENTRY_DSN: ${{ secrets.SHROUDFORGE_SENTRY_DSN }}
+          git submodule update --init --recursive -- kfc-parser modules/hotkeys/SDL
+          Set-Content -LiteralPath VERSION -Value $env:GITHUB_REF_NAME -Encoding ascii
+          ./dev/parser/prepare_parser.ps1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: macos-*-apple-darwin-${{ github.run_id }}
+          merge-multiple: true
+          path: build/macos-inputs
+      - name: Restore architecture binaries and bundle once
         shell: pwsh
-        run: ./dev/build/package_platform.ps1 -Platform $env:PLATFORM -Bundles $env:BUNDLES -Version $env:GITHUB_REF_NAME -BuildNumber $env:GITHUB_RUN_ID
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Force target | Out-Null
+          foreach ($target in 'aarch64-apple-darwin', 'x86_64-apple-darwin') {
+            tar -xzf "build/macos-inputs/macos-$target.tar.gz" -C target
+          }
+          ./dev/build/package_platform.ps1 -Platform macos-universal -Bundles dmg -Version $env:GITHUB_REF_NAME -BuildNumber $env:GITHUB_RUN_ID -BundleOnly
       - uses: actions/upload-artifact@v7
         with:
-          name: platform-${{ matrix.platform }}-${{ github.run_id }}
+          name: platform-macos-universal-${{ github.run_id }}
           path: build/platform-packages/*
           if-no-files-found: error
           retention-days: 1
+          compression-level: 0

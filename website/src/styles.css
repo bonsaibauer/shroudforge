@@ -278,6 +278,17 @@ h1, h2, h3 { color: var(--text-contrast); line-height: 1.25; }
 .security-no-scanners, .security-vt-missing { padding: 13px 14px; border: 1px solid var(--border-subtle); border-radius: 10px; color: var(--text-secondary); font-size: 11px; }
 .security-no-scanners { margin-bottom: 12px; }
 .vt-panel { padding: 16px; border: 1px solid var(--surface-5); border-radius: 12px; background: var(--surface-2); }
+.vt-package + .vt-package { margin-top: 8px; }
+.vt-package > summary { margin: 0; cursor: pointer; list-style: none; }
+.vt-package > summary::-webkit-details-marker { display: none; }
+.vt-package > summary strong { font-size: 12px; }
+.vt-package > summary .scanner-status { display: block; margin-top: 5px; }
+.vt-package > summary > .icon { width: 14px; height: 14px; flex-shrink: 0; }
+.vt-package[open] > summary { margin-bottom: 12px; }
+.vt-package[open] > summary > .icon { transform: rotate(90deg); }
+.vt-package .vt-context { overflow-wrap: anywhere; }
+.vt-package .vt-report-link { margin: 8px 0 12px; }
+.platform-file .platform-security { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; }
 .vt-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
 .vt-heading h4 { margin: 0; color: var(--text-contrast); font-size: 12px; font-weight: 700; }
 .vt-verdict { margin-top: 5px; color: var(--text-contrast); font-size: 15px; font-weight: 650; letter-spacing: -.3px; }

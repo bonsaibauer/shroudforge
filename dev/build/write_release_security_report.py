@@ -297,15 +297,7 @@ def report_notes(report: dict[str, Any]) -> str:
     if str(report.get("scanner", "")).lower() == "virustotal":
         notes.append(f"Malicious: {report.get('malicious_count', 0)}")
         notes.append(f"Suspicious: {report.get('suspicious_count', 0)}")
-        for item in report.get("files", []) or []:
-            archive = item.get("archive") or "Release ZIP"
-            sha256 = item.get("sha256")
-            report_url = item.get("report_url")
-            if sha256:
-                details = f"{archive}, SHA-256 {sha256}"
-                if report_url:
-                    details += f", VirusTotal report {report_url}"
-                notes.append(details)
+        notes.append(f"Packages: {len(report.get('files', []) or [])}")
     if report.get("sarif_upload_status"):
         notes.append(f"SARIF: {sarif_status_label(report['sarif_upload_status'])}")
     if report.get("error"):
@@ -344,6 +336,33 @@ def collect_details(reports: list[dict[str, Any]]) -> list[dict[str, str]]:
     return details
 
 
+def virus_total_package_table(report: dict[str, Any]) -> list[str]:
+    lines = ["", "## VirusTotal package results", ""]
+    files = report.get("files") or []
+    if not files:
+        return lines + ["No individual package analyses are available."]
+    lines.extend([
+        "| Package | Result | Malicious | Suspicious | VirusTotal | SHA-256 |",
+        "|---|---|---:|---:|---|---|",
+    ])
+    for file in files:
+        if not isinstance(file, dict):
+            continue
+        stats = file.get("stats")
+        completed = file.get("status") in {"clean", "findings", "warning"} and isinstance(stats, dict)
+        digest = str(file.get("sha256") or "").lower()
+        valid_hash = re.fullmatch(r"[a-f0-9]{64}", digest) is not None
+        link = f"[{'Report' if completed else 'Lookup'}](https://www.virustotal.com/gui/file/{digest})" if valid_hash else "Not available"
+        lines.append(
+            f"| {markdown_cell(file.get('archive'))} | {markdown_cell(status_label(file))} | "
+            f"{markdown_cell(stats.get('malicious') if completed else None)} | "
+            f"{markdown_cell(stats.get('suspicious') if completed else None)} | "
+            f"{link} | {digest if valid_hash else 'Not available'} |"
+        )
+    lines.extend(["", "Counts belong to each package separately. A checksum lookup is not evidence of a completed scan."])
+    return lines
+
+
 def write_aggregate(args: argparse.Namespace) -> None:
     report_root = Path(args.reports_dir)
     build_result = os.environ.get("BUILD_JOB_RESULT", "unknown")
@@ -358,7 +377,7 @@ def write_aggregate(args: argparse.Namespace) -> None:
     defender = load_report(report_root / "defender" / "defender-release-report.json", "Microsoft Defender Antivirus", "Release package", defender_job)
     release_trivy = load_report(report_root / "release" / "trivy-release.json", "Trivy", "Release package", release_job)
     clamav = load_report(report_root / "release" / "clamav-release.json", "ClamAV", "ZIP and extracted release files", release_job)
-    virustotal = load_report(report_root / "virustotal" / "virustotal-release.json", "VirusTotal", "Release ZIP files", virustotal_job)
+    virustotal = load_report(report_root / "virustotal" / "virustotal-release.json", "VirusTotal", "Release packages (runtime, desktop and CLI)", virustotal_job)
 
     reports = [source, defender, release_trivy, clamav, virustotal]
     job_results = {
@@ -420,6 +439,7 @@ def write_aggregate(args: argparse.Namespace) -> None:
         ]
     )
 
+    lines.extend(virus_total_package_table(virustotal))
     details = collect_details(reports)
     lines.extend(["", "## Findings", ""])
     if details:

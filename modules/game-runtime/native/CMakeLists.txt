@@ -4,6 +4,13 @@ if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     return()
 endif()
 
+# CI may compile this exact component before Rust finishes. Import only the
+# objects and static dependencies from that run, never a cached source build.
+if(SHROUDFORGE_NATIVE_INPUT_DIR)
+    include("${SHROUDFORGE_NATIVE_INPUT_DIR}/native-inputs.cmake")
+    return()
+endif()
+
 enable_language(RC)
 enable_language(C)
 
@@ -137,6 +144,32 @@ if(MSVC)
     target_compile_options(kfc-runtime PRIVATE /W4 /EHsc
         "$<$<COMPILE_LANGUAGE:CXX>:/MP${SHROUDFORGE_NATIVE_COMPILE_JOBS}>")
 endif()
+
+# Keep OBJECT linkage, including the embedded license resource. Export build
+# inputs only, without the dependencies' source-tree include directories.
+install(TARGETS kfc-runtime Zydis Zycore shroudforge-game-profile-discovery
+    OBJECTS DESTINATION objects COMPONENT shroudforge-native-inputs
+    ARCHIVE DESTINATION lib COMPONENT shroudforge-native-inputs)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/native-inputs.cmake" [=[
+file(GLOB_RECURSE native_objects LIST_DIRECTORIES false
+    "${CMAKE_CURRENT_LIST_DIR}/objects/*.obj"
+    "${CMAKE_CURRENT_LIST_DIR}/objects/*.res")
+if(NOT native_objects)
+    message(FATAL_ERROR "Native input artifact contains no compiled objects")
+endif()
+add_library(kfc-runtime OBJECT IMPORTED GLOBAL)
+set_property(TARGET kfc-runtime PROPERTY IMPORTED_OBJECTS "${native_objects}")
+foreach(library Zydis Zycore shroudforge-game-profile-discovery)
+    set(location "${CMAKE_CURRENT_LIST_DIR}/lib/${library}.lib")
+    if(NOT EXISTS "${location}")
+        message(FATAL_ERROR "Native input library is missing: ${location}")
+    endif()
+    add_library(${library} STATIC IMPORTED GLOBAL)
+    set_property(TARGET ${library} PROPERTY IMPORTED_LOCATION "${location}")
+endforeach()
+set_property(TARGET Zydis PROPERTY INTERFACE_LINK_LIBRARIES Zycore)
+]=])
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/native-inputs.cmake" DESTINATION . COMPONENT shroudforge-native-inputs)
 
 # Development tools never run from the game or from the modloader.
 add_executable(kfc-runtime-test-resource EXCLUDE_FROM_ALL

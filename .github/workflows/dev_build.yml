@@ -93,10 +93,38 @@ jobs:
             echo "build_release=false" >> "$GITHUB_OUTPUT"
           fi
 
+  native-inputs:
+    name: Compile native runtime in parallel with Rust
+    if: needs.release-check.outputs.build_release == 'true'
+    needs: release-check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Initialize native and proxy source
+        shell: pwsh
+        run: |
+          git submodule update --init --recursive -- kfc-parser
+          if ($LASTEXITCODE -ne 0) { throw 'Proxy source checkout failed.' }
+          git submodule update --init --recursive -- modules/game-runtime/native/json
+          if ($LASTEXITCODE -ne 0) { throw 'Native JSON dependency checkout failed.' }
+          .\dev\parser\prepare_parser.ps1
+
+      - name: Compile and export native link inputs
+        shell: pwsh
+        run: .\dev\build\build_kfc_runtime.ps1 -ExportBuildInputs
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shroudforge-native-inputs-${{ github.run_id }}
+          path: build/native-inputs
+          if-no-files-found: error
+          retention-days: 1
+
   native:
     name: Link the single ShroudForge dbghelp DLL
     if: needs.release-check.outputs.build_release == 'true'
-    needs: [release-check, proxies, rust]
+    needs: [release-check, native-inputs, proxies, rust]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -122,9 +150,15 @@ jobs:
           name: shroudforge-rust-${{ github.run_id }}
           path: .
 
+      - name: Download compiled native inputs from this build
+        uses: actions/download-artifact@v7
+        with:
+          name: shroudforge-native-inputs-${{ github.run_id }}
+          path: build/native-inputs
+
       - name: Build merged dbghelp DLL
         shell: pwsh
-        run: .\dev\build\build_windows_bootstrap.ps1
+        run: .\dev\build\build_windows_bootstrap.ps1 -NativeInputDirectory build/native-inputs
 
       - name: Check Windows bootstrap startup gating
         shell: pwsh
@@ -329,7 +363,7 @@ jobs:
 
   build:
     name: Package verified build outputs
-    needs: [native, rust, diagnostics, platforms]
+    needs: [native, rust, diagnostics]
     permissions:
       contents: read
     runs-on: windows-latest
@@ -361,13 +395,6 @@ jobs:
           name: shroudforge-rust-${{ github.run_id }}
           path: .
 
-      - name: Download platform packages for the same build
-        uses: actions/download-artifact@v7
-        with:
-          pattern: platform-*-${{ github.run_id }}
-          merge-multiple: true
-          path: build
-
       - name: Package verified build outputs
         shell: pwsh
         run: .\dev\build\package_release.ps1 -BuildNumber "${{ github.run_id }}" -Version "${{ steps.version.outputs.value }}" -BuildType dev
@@ -384,13 +411,11 @@ jobs:
             build/client-shroudforge-*.zip.sha256
             build/server-shroudforge-*.zip
             build/server-shroudforge-*.zip.sha256
-            build/desktop-shroudforge-*
-            build/cli-shroudforge-*
           if-no-files-found: error
 
   defender:
     name: Microsoft Defender release scan
-    needs: build
+    needs: [build, platforms]
     runs-on: windows-latest
     permissions:
       actions: read
@@ -403,6 +428,13 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: shroudforge-release-${{ github.run_id }}
+          path: build
+
+      - name: Download platform packages for the same build
+        uses: actions/download-artifact@v7
+        with:
+          pattern: platform-*-${{ github.run_id }}
+          merge-multiple: true
           path: build
 
       - name: Scan release packages with Microsoft Defender
@@ -436,9 +468,14 @@ jobs:
 
   virustotal:
     name: VirusTotal release scan
-    needs: build
+    needs: release-check
+    if: needs.release-check.outputs.build_release == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 90
+    concurrency:
+      group: shroudforge-virustotal
+      queue: max
+      cancel-in-progress: false
     permissions:
       actions: read
       contents: read
@@ -446,24 +483,21 @@ jobs:
       - name: Check out VirusTotal scanner
         uses: actions/checkout@v7
 
-      - name: Download release packages
-        uses: actions/download-artifact@v7
-        with:
-          name: shroudforge-release-${{ github.run_id }}
-          path: build
-
       - name: Install jq
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends jq
+          if ! command -v jq >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends jq
+          fi
 
-      - name: Scan release ZIPs with the VirusTotal API
+      - name: Submit release packages and collect VirusTotal analyses
         id: virustotal_scan
         continue-on-error: true
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
-        run: bash dev/build/scan_release_with_virustotal.sh --archive-directory build --report-path virustotal-release.json
+        run: bash dev/build/scan_release_with_virustotal.sh --receive-artifacts --archive-directory build --report-path virustotal-release.json
 
       - name: Save VirusTotal report
         if: always()
@@ -491,7 +525,7 @@ jobs:
 
   clamav:
     name: Scan built release with Trivy and ClamAV
-    needs: build
+    needs: [build, platforms]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -506,6 +540,13 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: shroudforge-release-${{ github.run_id }}
+          path: build
+
+      - name: Download platform packages for the same build
+        uses: actions/download-artifact@v7
+        with:
+          pattern: platform-*-${{ github.run_id }}
+          merge-multiple: true
           path: build
 
       - name: Install release scanning tools
@@ -613,7 +654,7 @@ jobs:
   security-report:
     name: Unified release security report
     if: always()
-    needs: [build, native, proxies, rust, diagnostics, security, defender, clamav, virustotal]
+    needs: [build, native-inputs, native, proxies, rust, diagnostics, platforms, security, defender, clamav, virustotal]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -621,6 +662,14 @@ jobs:
     steps:
       - name: Check out report generator
         uses: actions/checkout@v7
+
+      - name: Record measured workflow timings
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" |
+            python3 dev/build/write_build_timing_summary.py
 
       - name: Prepare report folders
         run: mkdir -p security-reports/trivy-filesystem security-reports/defender security-reports/release security-reports/virustotal
@@ -661,9 +710,11 @@ jobs:
         if: always()
         env:
           BUILD_JOB_RESULT: >-
-            ${{ (needs.native.result == 'failure' || needs.proxies.result == 'failure' ||
+            ${{ (needs.native-inputs.result == 'failure' || needs.platforms.result == 'failure' ||
+            needs.native.result == 'failure' || needs.proxies.result == 'failure' ||
             needs.rust.result == 'failure' || needs.diagnostics.result == 'failure') && 'failure' ||
-            (needs.native.result == 'cancelled' || needs.proxies.result == 'cancelled' ||
+            (needs.native-inputs.result == 'cancelled' || needs.platforms.result == 'cancelled' ||
+            needs.native.result == 'cancelled' || needs.proxies.result == 'cancelled' ||
             needs.rust.result == 'cancelled' || needs.diagnostics.result == 'cancelled') && 'cancelled' ||
             needs.build.result }}
           TRIVY_SOURCE_JOB_RESULT: ${{ needs.security.result }}
@@ -698,7 +749,7 @@ jobs:
 
   publish:
     name: Publish scanned release packages
-    needs: [build, defender, clamav, virustotal, security, security-report]
+    needs: [build, platforms, defender, clamav, virustotal, security, security-report]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -713,6 +764,13 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: shroudforge-release-${{ github.run_id }}
+          path: build
+
+      - name: Download platform packages for the same build
+        uses: actions/download-artifact@v7
+        with:
+          pattern: platform-*-${{ github.run_id }}
+          merge-multiple: true
           path: build
 
       - name: Download release security report bundle
@@ -732,6 +790,8 @@ jobs:
           (cd release-security-report && sha256sum --check "$sidecar")
           python3 -m zipfile -e "$archive" release-security-report/unpacked
           test -s release-security-report/unpacked/release-body.md
+          python3 dev/build/receive_release_artifacts.py --directory build \
+            --verify-report release-security-report/unpacked/virustotal/virustotal-release.json
 
       - name: Publish development prerelease
         if: github.event_name == 'push'

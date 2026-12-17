@@ -5,12 +5,22 @@ archive_directory="build"
 report_path="virustotal-release.json"
 poll_interval_seconds=30
 max_analysis_wait_seconds=1200
+max_scan_seconds=1500
 minimum_request_interval_seconds=16
 maximum_file_size_bytes=$((650 * 1000 * 1000))
 upload_url_threshold_bytes=$((32 * 1000 * 1000))
+receive_artifacts=false
+receiving_complete=true
+max_artifact_wait_seconds=3600
+script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 while (($#)); do
   case "$1" in
+    --receive-artifacts)
+      receive_artifacts=true
+      receiving_complete=false
+      shift
+      ;;
     --archive-directory)
       archive_directory="${2:?Missing value for --archive-directory}"
       shift 2
@@ -34,13 +44,34 @@ last_api_request_epoch=0
 api_http_status='000'
 api_error_message=''
 temporary_directory=''
+scan_deadline=0
+report_finalized=false
+pending_names=()
+pending_hashes=()
+pending_ids=()
+pending_deadlines=()
+pending_next_polls=()
 
 cleanup() {
   if [[ -n "$temporary_directory" && -d "$temporary_directory" ]]; then
     rm -rf -- "$temporary_directory"
   fi
 }
-trap cleanup EXIT
+
+finish() {
+  local exit_code=$?
+  trap - EXIT INT TERM
+  if [[ "$report_finalized" != true ]] && command -v jq >/dev/null 2>&1; then
+    append_global_error "VirusTotal scan was interrupted before completion (exit $exit_code)."
+    write_report || true
+    ((exit_code != 0)) || exit_code=1
+  fi
+  cleanup
+  exit "$exit_code"
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 append_global_error() {
   local message="$1"
@@ -49,7 +80,14 @@ append_global_error() {
 
 append_scan_result() {
   local result_json="$1"
-  scan_results="$(jq -c --argjson result "$result_json" '. + [$result]' <<<"$scan_results")"
+  # Full Analysis responses can exceed the OS argument-size limit. Feed JSON
+  # through stdin rather than passing accumulated reports as command arguments.
+  scan_results="$(printf '%s\n%s\n' "$scan_results" "$result_json" | jq -cs '
+    .[1] as $result | .[0] |
+    if any(.[]; .archive == $result.archive) then
+      map(if .archive == $result.archive then . + $result else . end)
+    else . + [$result] end')"
+  write_report
 }
 
 api_request() {
@@ -67,12 +105,21 @@ api_request() {
   fi
   last_api_request_epoch="$(date +%s)"
 
+  local remaining=$((scan_deadline - last_api_request_epoch))
+  if ((remaining <= 0)); then
+    api_http_status='000'
+    api_error_message='The shared VirusTotal scan deadline was reached.'
+    return 1
+  fi
+  local request_timeout=300
+  ((remaining >= request_timeout)) || request_timeout=$remaining
+
   local http_status
   if ! http_status="$(curl \
     --silent \
     --show-error \
     --connect-timeout 15 \
-    --max-time 300 \
+    --max-time "$request_timeout" \
     --output "$output_path" \
     --write-out '%{http_code}' \
     --header "x-apikey: $VT_API_KEY" \
@@ -163,23 +210,15 @@ make_scan_result() {
     ' "$response_path"
 }
 
-scan_archive() {
+submit_archive() {
   local archive_path="$1"
   local archive_name
   local sha256
   local archive_size
   local response_path="$temporary_directory/response.json"
   local upload_url_path="$temporary_directory/upload-url.json"
-  local analysis_path="$temporary_directory/analysis.json"
-  local source
   local upload_url
   local analysis_id
-  local encoded_analysis_id
-  local analysis_status
-  local attempt
-  local max_analysis_attempts=$((max_analysis_wait_seconds / poll_interval_seconds))
-  local analysis_not_found_count=0
-  local result_json
 
   archive_name="$(basename -- "$archive_path")"
   if ! sha256="$(sha256sum -- "$archive_path" | awk '{print $1}')"; then
@@ -188,6 +227,8 @@ scan_archive() {
   fi
 
   archive_size="$(stat -c '%s' -- "$archive_path")"
+  append_scan_result "$(make_error_result "$archive_name" "$sha256" 'Upload or analysis has not completed.')"
+  printf 'VirusTotal upload: %s (%s bytes, SHA-256 %s).\n' "$archive_name" "$archive_size" "$sha256"
   if ((archive_size > maximum_file_size_bytes)); then
     append_scan_result "$(make_error_result "$archive_name" "$sha256" 'The release archive exceeds VirusTotal’s documented 650 MB upload limit.')"
     return 1
@@ -207,7 +248,7 @@ scan_archive() {
     upload_url='https://www.virustotal.com/api/v3/files'
   fi
 
-  if ! api_request "$response_path" --request POST --form "file=@$archive_path;type=application/zip" "$upload_url"; then
+  if ! api_request "$response_path" --request POST --form "file=@$archive_path;type=application/octet-stream" "$upload_url"; then
     append_scan_result "$(make_error_result "$archive_name" "$sha256" "VirusTotal file upload failed with HTTP $api_http_status: $api_error_message")"
     return 1
   fi
@@ -217,61 +258,95 @@ scan_archive() {
     append_scan_result "$(make_error_result "$archive_name" "$sha256" 'VirusTotal accepted the upload without returning an analysis ID.')"
     return 1
   fi
-  encoded_analysis_id="$(jq -rn --arg id "$analysis_id" '$id | @uri')"
+  local submitted_at
+  submitted_at="$(date +%s)"
+  pending_names+=("$archive_name")
+  pending_hashes+=("$sha256")
+  pending_ids+=("$analysis_id")
+  pending_deadlines+=("$((submitted_at + max_analysis_wait_seconds))")
+  pending_next_polls+=("$((submitted_at + poll_interval_seconds))")
+  append_scan_result "$(make_error_result "$archive_name" "$sha256" 'Analysis is pending.' |
+    jq -c --arg id "$analysis_id" '. + {analysis_id:$id, source:"new_analysis"}')"
+  printf 'VirusTotal submitted: %s (analysis %s).\n' "$archive_name" "$analysis_id"
+}
 
-  source='new_analysis'
-  for ((attempt = 1; attempt <= max_analysis_attempts; attempt++)); do
-    sleep "$poll_interval_seconds"
-    if ! api_request "$analysis_path" --request GET "https://www.virustotal.com/api/v3/analyses/$encoded_analysis_id"; then
-      if [[ "$api_http_status" == "404" ]]; then
-        analysis_not_found_count=$((analysis_not_found_count + 1))
-        if ((attempt < max_analysis_attempts)); then
-          printf 'VirusTotal analysis is not available yet (HTTP 404). Retrying in %s seconds (%s/%s).\n' \
-            "$poll_interval_seconds" "$attempt" "$max_analysis_attempts" >&2
-        fi
+poll_analyses() {
+  local once="${1:-false}"
+  local index now remaining active next_poll encoded_id analysis_status result_json
+  local analysis_path="$temporary_directory/analysis.json"
+  while true; do
+    active=0
+    next_poll=$scan_deadline
+    for index in "${!pending_ids[@]}"; do
+      [[ -n "${pending_ids[index]}" ]] || continue
+      now="$(date +%s)"
+      if ((now >= scan_deadline || now >= pending_deadlines[index])); then
+        append_scan_result "$(make_error_result "${pending_names[index]}" "${pending_hashes[index]}" 'VirusTotal analysis exceeded the per-file or shared scan deadline.')"
+        printf 'VirusTotal timed out: %s.\n' "${pending_names[index]}" >&2
+        pending_ids[index]=''
         continue
       fi
-      append_scan_result "$(make_error_result "$archive_name" "$sha256" "VirusTotal analysis polling failed with HTTP $api_http_status: $api_error_message")"
-      return 1
-    fi
-    analysis_not_found_count=0
-
-    analysis_status="$(jq -r '.data.attributes.status // empty' "$analysis_path")"
-    case "$analysis_status" in
-      completed)
-        if ! result_json="$(make_scan_result "$analysis_path" "$archive_name" "$sha256" "$source")"; then
-          append_scan_result "$(make_error_result "$archive_name" "$sha256" 'VirusTotal completed the analysis without usable statistics.')"
-          return 1
+      active=$((active + 1))
+      if ((now >= pending_next_polls[index])); then
+        encoded_id="$(jq -rn --arg id "${pending_ids[index]}" '$id | @uri')"
+        if api_request "$analysis_path" --request GET "https://www.virustotal.com/api/v3/analyses/$encoded_id"; then
+          analysis_status="$(jq -r '.data.attributes.status // empty' "$analysis_path" 2>/dev/null || true)"
+          printf 'VirusTotal analysis: %s = %s.\n' "${pending_names[index]}" "${analysis_status:-missing}"
+          case "$analysis_status" in
+            completed)
+              if ! result_json="$(make_scan_result "$analysis_path" "${pending_names[index]}" "${pending_hashes[index]}" 'new_analysis')"; then
+                result_json="$(make_error_result "${pending_names[index]}" "${pending_hashes[index]}" 'VirusTotal completed the analysis without usable statistics.')"
+              fi
+              append_scan_result "$result_json"
+              pending_ids[index]=''
+              active=$((active - 1))
+              continue
+              ;;
+            queued|in-progress) ;;
+            *)
+              append_scan_result "$(make_error_result "${pending_names[index]}" "${pending_hashes[index]}" "VirusTotal returned an unexpected analysis state: ${analysis_status:-missing}.")"
+              pending_ids[index]=''
+              active=$((active - 1))
+              continue
+              ;;
+          esac
+        elif [[ "$api_http_status" == '404' ]]; then
+          printf 'VirusTotal analysis is not available yet: %s (HTTP 404).\n' "${pending_names[index]}" >&2
+        elif [[ "$api_http_status" == '429' ]]; then
+          # A quota is shared by all files. Stop rather than consume it with
+          # every pending analysis. Pending reports remain explicit errors.
+          append_global_error "VirusTotal quota exhausted (HTTP 429): $api_error_message"
+          write_report
+          return 0
+        else
+          append_scan_result "$(make_error_result "${pending_names[index]}" "${pending_hashes[index]}" "VirusTotal analysis polling failed with HTTP $api_http_status: $api_error_message")"
+          pending_ids[index]=''
+          active=$((active - 1))
+          continue
         fi
-        append_scan_result "$result_json"
-        return 0
-        ;;
-      queued|in-progress)
-        ;;
-      *)
-        append_scan_result "$(make_error_result "$archive_name" "$sha256" "VirusTotal returned an unexpected analysis state: ${analysis_status:-missing}.")"
-        return 1
-        ;;
-    esac
+        pending_next_polls[index]=$(( $(date +%s) + poll_interval_seconds ))
+      fi
+      ((pending_next_polls[index] >= next_poll)) || next_poll=${pending_next_polls[index]}
+      ((pending_deadlines[index] >= next_poll)) || next_poll=${pending_deadlines[index]}
+    done
+    [[ "$once" != true ]] || return 0
+    ((active > 0)) || return 0
+    remaining=$((next_poll - $(date +%s)))
+    # Keep cancellation responsive, including while VT has queued all files.
+    ((remaining <= poll_interval_seconds)) || remaining=$poll_interval_seconds
+    if ((remaining > 0)); then sleep "$remaining"; fi
   done
-
-  if ((analysis_not_found_count > 0)); then
-    append_scan_result "$(make_error_result "$archive_name" "$sha256" "VirusTotal analysis remained unavailable after ${analysis_not_found_count} consecutive HTTP 404 responses over up to ${max_analysis_wait_seconds} seconds: $api_error_message")"
-  else
-    append_scan_result "$(make_error_result "$archive_name" "$sha256" "VirusTotal analysis did not complete within ${max_analysis_wait_seconds} seconds.")"
-  fi
-  return 1
 }
 
 write_report() {
   local completed_at
   completed_at="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
-  jq -n \
-    --argjson files "$scan_results" \
-    --argjson global_errors "$global_errors" \
+  printf '%s\n%s\n' "$scan_results" "$global_errors" | jq -s \
     --arg completed_at "$completed_at" \
+    --argjson receiving_complete "$receiving_complete" \
     '
-      ($files | map(.stats // {})) as $stats
+      .[0] as $files | (.[1] + (if $receiving_complete then [] else ["Final release packages have not all arrived."] end)) as $global_errors
+      | ($files | map(.stats // {})) as $stats
       | ([ $stats[].malicious // 0 ] | add // 0) as $malicious
       | ([ $stats[].suspicious // 0 ] | add // 0) as $suspicious
       | ([ $stats[].undetected // 0 ] | add // 0) as $undetected
@@ -279,7 +354,7 @@ write_report() {
       | ([ $files[] | select(.status == "error") ] | length) as $file_errors
       | {
           scanner: "VirusTotal",
-          target: "Release ZIP files",
+          target: "Release packages (runtime, desktop and CLI)",
           api_version: "VirusTotal API v3",
           status: (if (($global_errors | length) + $file_errors) > 0 then "error" elif $malicious > 0 then "findings" elif $suspicious > 0 then "warning" else "clean" end),
           archive_count: ([ $files[] | select(.archive != null) ] | length),
@@ -306,7 +381,62 @@ write_report() {
             suspicious_is_advisory: true
           }
         }
-    ' >"$report_path"
+    ' >"$report_path.tmp"
+  mv -f -- "$report_path.tmp" "$report_path"
+}
+
+receive_and_scan() {
+  local artifact_deadline=$(( $(date +%s) + max_artifact_wait_seconds ))
+  local next_receive=0 now inventory archive name
+  local -A submitted=()
+  # Building is a separate budget. Each submitted analysis still has 20 minutes.
+  scan_deadline=$((artifact_deadline + max_scan_seconds))
+  write_report
+  while true; do
+    now="$(date +%s)"
+    if [[ "$receiving_complete" != true ]] && ((now >= next_receive)); then
+      if ((now >= artifact_deadline)); then
+        append_global_error 'Timed out waiting for the complete release package inventory.'
+        break
+      fi
+      if ! inventory="$(python3 "$script_directory/receive_release_artifacts.py" --directory "$archive_directory" --state-directory "$temporary_directory/artifacts")"; then
+        append_global_error "$(jq -r '.error // "Could not receive release packages."' <<<"$inventory")"
+        break
+      fi
+      receiving_complete="$(jq -r '.complete' <<<"$inventory")"
+      next_receive=$(( $(date +%s) + poll_interval_seconds ))
+      if [[ "$receiving_complete" == true ]]; then
+        scan_deadline=$(( $(date +%s) + max_scan_seconds ))
+        printf 'All release packages received. Remaining shared scan budget: %s seconds.\n' "$max_scan_seconds"
+      fi
+      while IFS= read -r name; do
+        [[ -n "$name" ]] || continue
+        if [[ -z "${submitted[$name]:-}" ]]; then
+          submitted[$name]=1
+          append_scan_result "$(make_error_result "$name" '' 'Package has not been submitted yet.')"
+          archive="$archive_directory/$name"
+          if ! submit_archive "$archive"; then
+            printf 'VirusTotal could not submit %s.\n' "$name" >&2
+            if [[ "$api_http_status" == '429' ]]; then
+              append_global_error "VirusTotal quota exhausted (HTTP 429): $api_error_message"
+              break
+            fi
+          fi
+        fi
+      done < <(jq -r '.packages[]' <<<"$inventory")
+      write_report
+    fi
+    [[ "$api_http_status" != '429' ]] || break
+    poll_analyses true
+    [[ "$api_http_status" != '429' ]] || break
+    # Cleared array elements still contribute spaces when joined.
+    if [[ "$receiving_complete" == true ]] && ! printf '%s\n' "${pending_ids[@]}" | grep -q '[^[:space:]]'; then break; fi
+    if (( $(date +%s) >= scan_deadline )); then
+      append_global_error 'The shared VirusTotal scan deadline was reached.'
+      break
+    fi
+    sleep 5
+  done
 }
 
 if ! command -v jq >/dev/null 2>&1; then
@@ -315,8 +445,11 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 temporary_directory="$(mktemp -d)"
+scan_deadline=$(( $(date +%s) + max_scan_seconds ))
 if [[ -z "${VT_API_KEY:-}" ]]; then
   append_global_error 'The VT_API_KEY GitHub Actions secret is not configured.'
+elif [[ "$receive_artifacts" == true ]]; then
+  receive_and_scan
 else
   shopt -s nullglob
   archives=("$archive_directory"/shroudforge-*.zip "$archive_directory"/{client,server}-shroudforge-*.zip)
@@ -325,17 +458,33 @@ else
     archives+=("$package")
   done
   if ((${#archives[@]} == 0)); then
-    append_global_error "No shroudforge release ZIPs were found in '$archive_directory'."
+    append_global_error "No ShroudForge release packages were found in '$archive_directory'."
   else
+    printf 'VirusTotal: submitting %s packages, then polling their analyses together. Shared deadline: %s seconds.\n' "${#archives[@]}" "$max_scan_seconds"
+    # Persist a fail-closed inventory before any network request, including files
+    # that cannot be submitted before cancellation, quota exhaustion or timeout.
     for archive in "${archives[@]}"; do
-      if ! scan_archive "$archive"; then
-        printf 'VirusTotal could not produce a clean scan report for %s.\n' "$(basename -- "$archive")" >&2
+      append_scan_result "$(make_error_result "$(basename -- "$archive")" '' 'Package has not been submitted yet.')"
+    done
+    for archive in "${archives[@]}"; do
+      if (( $(date +%s) >= scan_deadline )); then
+        append_global_error 'The shared VirusTotal scan deadline was reached during submission.'
+        break
+      fi
+      if ! submit_archive "$archive"; then
+        printf 'VirusTotal could not submit %s.\n' "$(basename -- "$archive")" >&2
+        if [[ "$api_http_status" == '429' ]]; then
+          append_global_error "VirusTotal quota exhausted (HTTP 429): $api_error_message"
+          break
+        fi
       fi
     done
+    if [[ "$api_http_status" != '429' ]]; then poll_analyses; fi
   fi
 fi
 
 write_report
+report_finalized=true
 
 report_status="$(jq -r '.status' "$report_path")"
 malicious_count="$(jq -r '.malicious_count' "$report_path")"

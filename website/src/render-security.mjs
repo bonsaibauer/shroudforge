@@ -41,9 +41,8 @@ function countLabel(value, singular, plural = `${singular}s`) {
 	return count === null ? null : `${count.toLocaleString('en')} ${count === 1 ? singular : plural}`
 }
 
-function virusTotal(report) {
-	return report?.state === 'available' && externalUrl(report.virusTotal?.url)
-		? report.virusTotal : null
+function virusTotalFiles(report) {
+	return report?.state === 'available' && Array.isArray(report.virusTotal?.files) ? report.virusTotal.files : []
 }
 
 function virusTotalVerdict(stats) {
@@ -52,11 +51,16 @@ function virusTotalVerdict(stats) {
 	return `${malicious === null ? 'Malicious count not reported' : `${malicious} malicious`} · ${suspicious === null ? 'suspicious count not reported' : `${suspicious} suspicious`}`
 }
 
-export function renderVirusTotalLink(report, { card = false, standaloneZip = false } = {}) {
-	const result = virusTotal(report)
-	const url = result ? externalUrl(result.url) : externalUrl(report?.lookupUrl)
+export function renderVirusTotalLink(report, { card = false, archive = null, compact = false } = {}) {
+	const files = virusTotalFiles(report)
+	if (!archive && Object.keys(report?.packageSha256 || {}).length > 1) return ''
+	const file = archive ? files.find(file => file.archive === archive) : files[0]
+	const result = file?.stats ? file : null
+	const hash = archive ? report?.packageSha256?.[archive] : report?.archiveSha256
+	const lookup = /^[a-f0-9]{64}$/.test(hash || '') ? `https://www.virustotal.com/gui/file/${hash}` : null
+	const url = externalUrl(file?.url) || externalUrl(lookup)
 	if (!url) return ''
-	return `<a class="${card ? 'card-virus-total' : 'security-summary-link'}" href="${escapeHtml(url)}">${icon(result ? 'shield' : 'search')}<span>VirusTotal ${result ? 'report' : 'lookup'}${standaloneZip ? ' · Standalone ZIP' : ''}${card && result ? `<span class="card-vt-counts">${escapeHtml(virusTotalVerdict(result.stats))}</span>` : ''}</span>${icon('external')}</a>`
+	return `<a class="${compact ? 'platform-security' : card ? 'card-virus-total' : 'security-summary-link'}" href="${escapeHtml(url)}"${archive ? ` aria-label="VirusTotal ${result ? 'report' : 'lookup'} for ${escapeHtml(archive)}"` : ''}>${icon(result ? 'shield' : 'search')}<span>VirusTotal ${result ? 'report' : 'lookup'}${card && result ? `<span class="card-vt-counts">${escapeHtml(virusTotalVerdict(result.stats))}</span>` : ''}</span>${icon('external')}</a>`
 }
 
 function renderScanner(scanner) {
@@ -68,9 +72,11 @@ function renderScanner(scanner) {
 	return `<li class="scanner-card security-tone-${status.tone}" data-security-scanner="${escapeHtml(scanner.id)}"><div class="scanner-heading">${icon(status.icon)}<h4>${escapeHtml(scanner.name || scanner.id)}</h4></div><p class="scanner-scope">${escapeHtml(scopeLabels[scanner.scope] || scanner.scope || 'Scope not reported')}</p><p class="scanner-status">${status.label}</p><div class="scanner-counts">${findings ? `<span>${findings}</span>` : '<span>Finding count not reported</span>'}${files ? `<span>${files} scanned</span>` : ''}</div><p class="scanner-job">Workflow job ${jobLabels[scanner.jobResult] || 'unknown'}</p></li>`
 }
 
-function renderVirusTotal(report) {
-	const result = virusTotal(report)
-	if (!result) return '<div class="security-vt-missing"><p>VirusTotal results are not included in this published report.</p></div>'
+function renderVirusTotalFile(result) {
+	const status = scannerStatuses[result.status] || scannerStatuses.unknown
+	const heading = `<summary class="vt-heading"><span><strong>VirusTotal · ${escapeHtml(result.label)}</strong><span class="scanner-status security-tone-${status.tone}">${status.label}${result.stats ? ` · ${escapeHtml(virusTotalVerdict(result.stats))}` : ''}</span></span>${icon('chevron')}</summary>`
+	const identity = `<p class="vt-context">${escapeHtml(result.archive)}</p>${result.url ? `<a class="vt-report-link" href="${escapeHtml(result.url)}">${result.stats ? 'Open report' : 'Lookup checksum'} ${icon('external')}</a>` : ''}`
+	if (!result.stats) return `<details class="vt-panel vt-package" data-security-package="${escapeHtml(result.archive)}">${heading}${identity}<p class="vt-context">No verified completed analysis is available for this package.${result.url ? ' A checksum lookup does not establish that it has been scanned.' : ' Its published checksum could not be verified.'}</p></details>`
 	const stats = result.stats || {}
 	const errors = [stats.timeout, stats.confirmed_timeout, stats.failure].map(number)
 	const groups = [
@@ -93,14 +99,19 @@ function renderVirusTotal(report) {
 	}).join('')
 	const date = result.analysisDate && Number.isFinite(Date.parse(result.analysisDate))
 		? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(result.analysisDate)) : null
-	return `<section class="vt-panel" aria-label="VirusTotal engine results"><div class="vt-heading"><div><h4>VirusTotal</h4><p class="vt-verdict">${escapeHtml(virusTotalVerdict(stats))}</p></div><a class="vt-report-link" href="${escapeHtml(result.url)}">Open report ${icon('external')}</a></div><svg class="vt-chart" viewBox="0 0 1000 18" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(chartDescription)}"><rect class="vt-chart-track" x="0" y="0" width="1000" height="18" rx="8"/>${segments}</svg><ul class="vt-legend">${groups.map((group) => `<li><span class="vt-legend-dot vt-segment-${group.id}" aria-hidden="true"></span><span>${group.label}</span><strong>${group.count === null ? 'Not reported' : group.count.toLocaleString('en')}</strong></li>`).join('')}</ul><p class="vt-context">${total ? `${total.toLocaleString('en')} engine results reported.` : 'No engine results reported.'} Undetected means an engine reported no detection. Unsupported files, timeouts and errors are separate results.${date ? ` Analysis dated <time datetime="${escapeHtml(result.analysisDate)}">${date}</time>.` : ''}</p></section>`
+	return `<details class="vt-panel vt-package" data-security-package="${escapeHtml(result.archive)}">${heading}${identity}<svg class="vt-chart" viewBox="0 0 1000 18" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(chartDescription)}"><rect class="vt-chart-track" x="0" y="0" width="1000" height="18" rx="8"/>${segments}</svg><ul class="vt-legend">${groups.map((group) => `<li><span class="vt-legend-dot vt-segment-${group.id}" aria-hidden="true"></span><span>${group.label}</span><strong>${group.count === null ? 'Not reported' : group.count.toLocaleString('en')}</strong></li>`).join('')}</ul><p class="vt-context">${total ? `${total.toLocaleString('en')} engine results reported.` : 'No engine results reported.'} Undetected means an engine reported no detection. Unsupported files, timeouts and errors are separate results.${date ? ` Analysis dated <time datetime="${escapeHtml(result.analysisDate)}">${date}</time>.` : ''}</p></details>`
+}
+
+function renderVirusTotal(report) {
+	const files = virusTotalFiles(report)
+	return files.length ? files.map(renderVirusTotalFile).join('') : '<div class="security-vt-missing"><p>VirusTotal results are not included in this published report.</p></div>'
 }
 
 function renderEvidence(release, report) {
 	const reportUrl = externalUrl(release.securityReport?.url)
 	const workflowUrl = externalUrl(report?.workflowUrl)
 	const hashes = [
-		['Release ZIP SHA-256', report?.archiveSha256],
+		...Object.entries(report?.packageSha256 || {}).map(([name, hash]) => [name, hash]),
 		['Security report ZIP SHA-256', report?.bundleSha256],
 	].filter(([, value]) => typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value))
 	return `<div class="security-evidence"><div class="security-evidence-links">${reportUrl ? `<a href="${escapeHtml(reportUrl)}">${icon('download')} Download report ZIP</a>` : ''}${workflowUrl ? `<a href="${escapeHtml(workflowUrl)}">${icon('github')} View scan workflow ${icon('external')}</a>` : ''}</div>${hashes.length ? `<details class="security-hashes"><summary>File fingerprints ${icon('chevron')}</summary><dl>${hashes.map(([label, value]) => `<div><dt>${label}</dt><dd><code>${escapeHtml(value)}</code></dd></div>`).join('')}</dl></details>` : ''}</div>`
