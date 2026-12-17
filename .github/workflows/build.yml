@@ -902,6 +902,9 @@ jobs:
 
   website:
     name: "Deploy: Website Stable"
+    if: >-
+      ${{ always() && github.event_name == 'workflow_dispatch' &&
+      needs.build.result == 'success' && needs.publish.result == 'success' }}
     needs: [build, publish]
     permissions:
       contents: read

@@ -873,7 +873,9 @@ jobs:
 
   website:
     name: "Deploy: Website Dev"
-    if: github.event_name == 'push'
+    if: >-
+      ${{ always() && github.event_name == 'push' &&
+      needs.build.result == 'success' && needs.publish.result == 'success' }}
     needs: [build, publish]
     permissions:
       contents: read
