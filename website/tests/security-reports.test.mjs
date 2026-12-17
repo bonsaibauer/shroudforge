@@ -118,7 +118,7 @@ test("a failed VT attempt with a literal zero in the raw report has no reported 
   const result = normalize(report);
   assert.equal(result.state, "available");
   assert.equal(result.status, "incomplete");
-  assert.equal(result.scanners[1].findingCount, null);
+  assert.equal(result.scanners[2].findingCount, null);
   assert.equal(result.virusTotal, null);
   assert.equal(result.lookupUrl, `https://www.virustotal.com/gui/file/${archiveSha256}`);
 });
