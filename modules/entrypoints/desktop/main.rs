@@ -101,7 +101,7 @@ fn import_migration_handoff(
         if !candidate.is_absolute() {
             continue;
         }
-        let Ok(root) = std::fs::canonicalize(candidate) else {
+        let Ok(root) = std::fs::canonicalize(&candidate) else {
             remaining.push(candidate);
             continue;
         };
@@ -142,6 +142,37 @@ fn import_migration_handoff(
         )?;
     }
     Ok(true)
+}
+
+#[test]
+fn desktop_imports_bridge_handoff_and_keeps_unavailable_roots() {
+    let temp = tempfile::tempdir().unwrap();
+    let registry = temp.path().join("installations.json");
+    let handoff_path = temp.path().join("migration-handoff.json");
+    let root = temp.path().join("Enshrouded");
+    let unavailable_root = temp.path().join("NotMounted");
+    std::fs::create_dir_all(root.join("shroudforge")).unwrap();
+    std::fs::write(root.join("enshrouded.exe"), []).unwrap();
+    std::fs::write(root.join("dbghelp.dll"), []).unwrap();
+    std::fs::write(
+        root.join("shroudforge/version.json"),
+        br#"{"version":"1.8.6","managedPaths":["dbghelp.dll","shroudforge/version.json"]}"#,
+    )
+    .unwrap();
+    let handoff = json!({"schemaVersion":1,"roots":[root, unavailable_root]});
+    std::fs::write(&handoff_path, serde_json::to_vec(&handoff).unwrap()).unwrap();
+
+    let mut entries = Vec::new();
+    assert!(import_migration_handoff(&registry, &mut entries).unwrap());
+    let saved: Vec<Installation> =
+        serde_json::from_slice(&std::fs::read(&registry).unwrap()).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert!(installation::same_path(&saved[0].root, &root));
+    let remaining: MigrationHandoff =
+        serde_json::from_slice(&std::fs::read(&handoff_path).unwrap()).unwrap();
+    assert_eq!(remaining.roots, vec![unavailable_root]);
+    assert!(!import_migration_handoff(&registry, &mut entries).unwrap());
+    assert_eq!(entries.len(), 1);
 }
 
 #[tauri::command]

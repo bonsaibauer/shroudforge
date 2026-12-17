@@ -85,6 +85,7 @@ export function useSystemInstallationActions({
           ? 'invalid'
           : 'missing'
   const queueInstallation = () => onCommand('queue-latest-installation')
+  const prepareDesktopMigration = () => onCommand('prepare-desktop-migration')
   const queueUninstall = () => {
     const confirmationKey = restoreGamefiles
       ? purgeData
@@ -138,6 +139,15 @@ export function useSystemInstallationActions({
       )}
     </button>
   )
+  const desktopMigrationAction = installationDetected ? (
+    <button
+      className="button ghost"
+      disabled={!rootSelected || !updaterAvailable || busy}
+      onClick={prepareDesktopMigration}
+    >
+      {t('updater.installation.desktopMigration')}
+    </button>
+  ) : null
   const uninstallAction = (
     <button
       className="button danger"
@@ -292,5 +302,5 @@ export function useSystemInstallationActions({
     </div>
   ) : null
 
-  return { repairAction, uninstallAction, options }
+  return { repairAction, desktopMigrationAction, uninstallAction, options }
 }
