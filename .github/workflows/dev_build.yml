@@ -652,7 +652,7 @@ jobs:
           retention-days: 1
 
   security-report:
-    name: Unified release security report
+    name: Security, performance and status reports
     if: always()
     needs: [build, native-inputs, native, proxies, rust, diagnostics, platforms, security, defender, clamav, virustotal]
     runs-on: ubuntu-24.04
@@ -663,16 +663,16 @@ jobs:
       - name: Check out report generator
         uses: actions/checkout@v7
 
-      - name: Record measured workflow timings
+      - name: Prepare report folders
+        run: mkdir -p security-reports/performance security-reports/trivy-filesystem security-reports/defender security-reports/release security-reports/virustotal
+
+      - name: Collect measured workflow timings
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" |
-            python3 dev/build/write_build_timing_summary.py
-
-      - name: Prepare report folders
-        run: mkdir -p security-reports/trivy-filesystem security-reports/defender security-reports/release security-reports/virustotal
+            python3 dev/build/write_build_timing_summary.py --output security-reports/performance/build-performance.json
 
       - name: Download Trivy filesystem report
         if: always()
@@ -706,7 +706,7 @@ jobs:
           name: virustotal-release-report-${{ github.run_id }}
           path: security-reports/virustotal
 
-      - name: Write unified release security report
+      - name: Write unified workflow report
         if: always()
         env:
           BUILD_JOB_RESULT: >-
@@ -722,7 +722,7 @@ jobs:
           RELEASE_SCAN_JOB_RESULT: ${{ needs.clamav.result }}
           VIRUSTOTAL_JOB_RESULT: ${{ needs.virustotal.result }}
           RELEASE_VERSION: ${{ needs.build.outputs.version || 'unknown' }}
-        run: python3 dev/build/write_release_security_report.py aggregate --reports-dir security-reports --output-dir security-reports/unified
+        run: python3 dev/build/write_release_security_report.py aggregate --reports-dir security-reports --output-dir security-reports/unified --performance-report security-reports/performance/build-performance.json
 
       - name: Package security reports for the release
         if: always()
