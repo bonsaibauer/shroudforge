@@ -23,7 +23,6 @@ mod mod_installation_requests;
 pub use mod_installation_requests::*;
 
 mod download_response_body;
-mod prepare_desktop_migration;
 
 #[path = "mod-installation/install_catalog_schematic.rs"]
 mod install_catalog_schematic;
@@ -162,7 +161,6 @@ pub fn run_request(
     if !matches!(
         command,
         "queue-latest-installation"
-            | "prepare-desktop-migration"
             | "queue-uninstall"
             | "start-update-queue"
             | "cancel-update"
@@ -493,7 +491,6 @@ pub fn run_request(
             .and_then(|release| enqueue_system_update(root, release))
             .map(|()| serde_json::json!({"queued":true})),
         "queue-latest-installation" => queue_latest_installation(root),
-        "prepare-desktop-migration" => prepare_desktop_migration::prepare_desktop_migration(root),
         "queue-uninstall" => queue_uninstall(
             root,
             request["restoreGamefiles"].as_bool() == Some(true),

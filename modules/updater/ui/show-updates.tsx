@@ -85,7 +85,6 @@ export function Updates({
         actions={
           <>
             {installationActions.repairAction}
-            {installationActions.desktopMigrationAction}
             <button
               className="button"
               onClick={() => onCommand(checkCommand)}

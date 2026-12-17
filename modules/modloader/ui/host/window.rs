@@ -859,11 +859,6 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                                 "Queue latest ShroudForge installation",
                                 "updater.installation.queued",
                             ),
-                            "prepare-desktop-migration" => (
-                                "Updates",
-                                "Prepare ShroudForge desktop migration",
-                                "updater.installation.desktopMigrationOpened",
-                            ),
                             "queue-uninstall" => (
                                 "Updates",
                                 "Queue ShroudForge uninstallation",

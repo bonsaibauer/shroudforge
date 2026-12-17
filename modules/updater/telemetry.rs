@@ -85,10 +85,7 @@ pub(crate) fn report_request_failure(
             Some("modpack") => ("modpack-updater", "modpack_install_request_failed", "queue"),
             _ => ("mod-package-updater", "mod_install_request_failed", "queue"),
         },
-        "install-system-update"
-        | "install-staged-update"
-        | "queue-latest-installation"
-        | "prepare-desktop-migration" => (
+        "install-system-update" | "install-staged-update" | "queue-latest-installation" => (
             "system-updater",
             "shroudforge_update_request_failed",
             "queue",

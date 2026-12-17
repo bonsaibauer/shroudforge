@@ -364,11 +364,6 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
             "queue-latest-installation",
             "ShroudForge installation".into(),
         ),
-        "prepare-desktop-migration" => (
-            "prepare-desktop-migration",
-            "prepare-desktop-migration",
-            "ShroudForge desktop migration".into(),
-        ),
         "queue-uninstall" => (
             "queue-uninstall",
             "queue-uninstall",
