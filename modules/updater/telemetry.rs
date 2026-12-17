@@ -38,7 +38,7 @@ pub(crate) fn report_queue_item_failure(
         Some("modpack") => ("modpack-updater", "modpack_update_failed"),
         Some("schematic") => ("schematic-updater", "schematic_update_failed"),
         Some("system") => ("system-updater", "shroudforge_update_failed"),
-        Some("installer") if operation == "install-latest" => {
+        Some("installer") if matches!(operation, "install-latest" | "migrate-legacy") => {
             ("system-updater", "shroudforge_install_failed")
         }
         Some("installer") if operation == "uninstall" => {
@@ -94,7 +94,10 @@ pub(crate) fn report_request_failure(
             Some("modpack") => ("modpack-updater", "modpack_install_request_failed", "queue"),
             _ => ("mod-package-updater", "mod_install_request_failed", "queue"),
         },
-        "install-system-update" | "install-staged-update" | "queue-latest-installation" => (
+        "install-system-update"
+        | "install-staged-update"
+        | "queue-latest-installation"
+        | "prepare-desktop-migration" => (
             "system-updater",
             "shroudforge_update_request_failed",
             "queue",

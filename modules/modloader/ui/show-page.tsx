@@ -7,6 +7,7 @@ import type {
 import type { CommandResult } from '../../notifications/ui/notification-types'
 import { NewsPage } from '../../notifications/ui/show-news'
 import { Updates } from '../../updater/ui/show-updates'
+import { isDesktop } from './desktop'
 import { UpdatePreferences } from '../../updater/ui/edit-update-preferences'
 import { Discover } from '../../updater/ui/show-mod-catalog'
 import { Installed } from './show-installed-mods'
@@ -154,6 +155,7 @@ export function Page({
         }}
         onCommand={onUpdaterCommand}
         serverTarget={data.installationTarget === 'server' || data.mode === 'SERVER'}
+        desktop={isDesktop}
         maintenanceWindow={data.serverServiceSupported === true && Boolean(settings.modulePreferences?.updates?.automatic?.serverWindow)}
         preferences={data.release.fileServer && <UpdatePreferences
           fileServer

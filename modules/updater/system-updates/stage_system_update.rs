@@ -8,6 +8,9 @@ const MAX_UPDATE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES: usize = 4096;
 
 pub(crate) fn stage_system_update(root: &Path, request: &serde_json::Value) -> Result<(), String> {
+    if request["migrateLegacy"] == true && !crate::legacy_migration_required(root) {
+        return Err("The selected installation is not eligible for legacy migration".into());
+    }
     if request["installerAction"].as_bool() != Some(true)
         && !crate::update_check::updates_enabled(root)
     {
@@ -138,7 +141,11 @@ pub(crate) fn stage_system_update(root: &Path, request: &serde_json::Value) -> R
     {
         return Err("release manifest excludes the updater but lists it as a managed file".into());
     }
-    crate::read_managed_release_files::validate_package(root, &extraction)?;
+    crate::read_managed_release_files::validate_package_for_legacy_migration(
+        root,
+        &extraction,
+        request["migrateLegacy"] == true,
+    )?;
     let binary = if manifest.get("package").is_some() {
         "dbghelp.dll"
     } else {

@@ -64,6 +64,117 @@ fn registry_path(window: &WebviewWindow) -> Result<PathBuf, String> {
         .join("installations.json"))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MigrationHandoff {
+    #[serde(rename = "schemaVersion")]
+    schema_version: u32,
+    roots: Vec<PathBuf>,
+}
+
+fn import_migration_handoff(
+    registry: &std::path::Path,
+    entries: &mut Vec<Installation>,
+) -> Result<bool, String> {
+    let handoff_path = registry.with_file_name("migration-handoff.json");
+    let metadata = match std::fs::metadata(&handoff_path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error.to_string()),
+    };
+    if metadata.len() > 64 * 1024 {
+        return Err("Migration handoff exceeds the supported size".into());
+    }
+    let bytes = std::fs::read(&handoff_path).map_err(|error| error.to_string())?;
+    if bytes.len() > 64 * 1024 {
+        return Err("Migration handoff exceeds the supported size".into());
+    }
+    let handoff: MigrationHandoff = serde_json::from_slice(&bytes)
+        .map_err(|error| format!("Migration handoff is invalid: {error}"))?;
+    if handoff.schema_version != 1 || handoff.roots.is_empty() || handoff.roots.len() > 32 {
+        return Err("Migration handoff has an unsupported schema or root count".into());
+    }
+
+    let mut accepted = false;
+    let mut remaining = Vec::new();
+    for candidate in handoff.roots {
+        if !candidate.is_absolute() {
+            continue;
+        }
+        let Ok(root) = std::fs::canonicalize(&candidate) else {
+            remaining.push(candidate);
+            continue;
+        };
+        if !installation::is_game_root(&root) {
+            remaining.push(root);
+            continue;
+        }
+        if entries
+            .iter()
+            .any(|entry| installation::same_path(&entry.root, &root))
+        {
+            accepted = true;
+            continue;
+        }
+        if !shroudforge_updater::has_migratable_legacy_manifest(&root) {
+            remaining.push(root);
+            continue;
+        }
+        match Installation::from_root(root.clone()) {
+            Ok(entry) => {
+                entries.push(entry);
+                accepted = true;
+            }
+            Err(_) => remaining.push(root),
+        }
+    }
+    if !accepted {
+        return Ok(false);
+    }
+    entries.sort_by_key(|item| item.server);
+    shroudforge_loader_config::config::write_json(registry, &json!(entries))?;
+    if remaining.is_empty() {
+        std::fs::remove_file(handoff_path).map_err(|error| error.to_string())?;
+    } else {
+        shroudforge_loader_config::config::write_json(
+            &handoff_path,
+            &json!({"schemaVersion":1,"roots":remaining}),
+        )?;
+    }
+    Ok(true)
+}
+
+#[test]
+fn desktop_imports_bridge_handoff_and_keeps_unavailable_roots() {
+    let temp = tempfile::tempdir().unwrap();
+    let registry = temp.path().join("installations.json");
+    let handoff_path = temp.path().join("migration-handoff.json");
+    let root = temp.path().join("Enshrouded");
+    let unavailable_root = temp.path().join("NotMounted");
+    std::fs::create_dir_all(root.join("shroudforge")).unwrap();
+    std::fs::write(root.join("enshrouded.exe"), []).unwrap();
+    std::fs::write(root.join("dbghelp.dll"), []).unwrap();
+    std::fs::write(
+        root.join("shroudforge/version.json"),
+        br#"{"version":"1.8.6","managedPaths":["dbghelp.dll","shroudforge/version.json"]}"#,
+    )
+    .unwrap();
+    let handoff = json!({"schemaVersion":1,"roots":[root, unavailable_root]});
+    std::fs::write(&handoff_path, serde_json::to_vec(&handoff).unwrap()).unwrap();
+
+    let mut entries = Vec::new();
+    assert!(import_migration_handoff(&registry, &mut entries).unwrap());
+    let saved: Vec<Installation> =
+        serde_json::from_slice(&std::fs::read(&registry).unwrap()).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert!(installation::same_path(&saved[0].root, &root));
+    let remaining: MigrationHandoff =
+        serde_json::from_slice(&std::fs::read(&handoff_path).unwrap()).unwrap();
+    assert_eq!(remaining.roots, vec![unavailable_root]);
+    assert!(!import_migration_handoff(&registry, &mut entries).unwrap());
+    assert_eq!(entries.len(), 1);
+}
+
 #[tauri::command]
 async fn installations(
     window: WebviewWindow,
@@ -112,6 +223,9 @@ async fn installations(
             }
         }
         state.entries.sort_by_key(|item| item.server);
+    }
+    if let Err(error) = import_migration_handoff(&path, &mut state.entries) {
+        eprintln!("Could not import legacy ShroudForge installation handoff: {error}");
     }
     let mut selected = None;
     if let Some(root) = choice {
@@ -253,6 +367,12 @@ fn desktop_snapshot(session: &DesktopSession) -> Result<Value, String> {
     let mut snapshot = session.snapshot()?;
     let root = session.root();
     if installation::is_game_root(root) {
+        if !snapshot["release"].is_object() {
+            snapshot["release"] = json!({});
+        }
+        snapshot["release"]["updaterAvailable"] = true.into();
+        snapshot["release"]["legacyMigrationRequired"] =
+            shroudforge_updater::legacy_migration_required(root).into();
         snapshot["gameRunning"] = installation::game_running(root)?.into();
         snapshot["serverServiceSupported"] =
             (cfg!(target_os = "linux") && is_dedicated_server(root)).into();

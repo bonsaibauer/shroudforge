@@ -18,17 +18,20 @@ export function Updates({
   preferences,
   maintenanceWindow,
   serverTarget,
+  desktop = false,
 }: {
   data: UpdaterViewData
   onCommand: UpdaterCommand
   preferences?: ReactNode
   maintenanceWindow?: boolean
   serverTarget?: boolean
+  desktop?: boolean
 }) {
   const { t } = useI18n()
   const [tab, setTab] = useState('all')
   const queue = data.updateQueue || { items: [] }
   const fileServer = data.release.fileServer === true
+  const showDesktopMigration = !fileServer && !desktop && /^v?1\.[0-8]\./.test(data.release.currentVersion)
   const modUpdates = data.modUpdates || []
   const checking =
     ['all', 'mods', 'schematics', 'modpacks'].includes(tab)
@@ -78,6 +81,7 @@ export function Updates({
     rootSelected: data.installationRootSelected !== false,
     updaterAvailable,
     installationDetected: data.release.installationDetected === true,
+    legacyMigrationRequired: data.release.legacyMigrationRequired === true,
     latestVersion: data.release.latestVersion,
     backupManagement: data.backupManagement,
     queue,
@@ -92,6 +96,7 @@ export function Updates({
         actions={
           <>
             {!fileServer && installationActions.repairAction}
+            {showDesktopMigration && installationActions.desktopMigrationAction}
             <button
               className="button"
               onClick={() => onCommand(checkCommand)}

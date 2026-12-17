@@ -157,8 +157,9 @@ export function UpdateQueuePanel({
               : item.payload?.removeMods ? item.payload?.resetUserSettings ? 'updater.uninstall.queueAllTitle' : 'updater.uninstall.queueModsTitle'
               : item.payload?.resetUserSettings ? 'updater.uninstall.queueSettingsTitle' : 'updater.uninstall.queueTitle'
             const title = item.kind === 'system' ? 'ShroudForge' : item.kind === 'installer'
-              ? t(item.operation === 'uninstall' ? uninstallTitle : item.payload?.repairRequired
-                ? 'updater.installation.repair' : 'connection.installShroudForge') : item.title
+              ? t(item.operation === 'uninstall' ? uninstallTitle : item.operation === 'migrate-legacy'
+                ? 'updater.installation.migrateTitle' : item.payload?.repairRequired
+                  ? 'updater.installation.repair' : 'connection.installShroudForge') : item.title
             const version = candidate && (!item.payload?.versionId || candidate.item.payload?.versionId === item.payload.versionId)
               ? candidate.item.version || item.version : item.version
             const previousVersion = item.payload?.installedVersion && item.payload.installedBuild != null

@@ -14,6 +14,7 @@ export function useSystemInstallationActions({
   rootSelected,
   updaterAvailable,
   installationDetected,
+  legacyMigrationRequired,
   latestVersion,
   backupManagement,
   queue,
@@ -23,6 +24,7 @@ export function useSystemInstallationActions({
   rootSelected: boolean
   updaterAvailable: boolean
   installationDetected: boolean
+  legacyMigrationRequired: boolean
   latestVersion?: string
   backupManagement?: BackupManagement
   queue: UpdateQueue
@@ -83,6 +85,7 @@ export function useSystemInstallationActions({
           ? 'invalid'
           : 'missing'
   const queueInstallation = () => onCommand('queue-latest-installation')
+  const prepareDesktopMigration = () => onCommand('prepare-desktop-migration')
   const queueUninstall = () => {
     const confirmationKey = restoreGamefiles
       ? purgeData
@@ -128,12 +131,23 @@ export function useSystemInstallationActions({
       onClick={queueInstallation}
     >
       {t(
-        installationDetected
-          ? 'updater.installation.repair'
-          : 'updater.installation.install',
+        legacyMigrationRequired
+          ? 'updater.installation.migrate'
+          : installationDetected
+            ? 'updater.installation.repair'
+            : 'updater.installation.install',
       )}
     </button>
   )
+  const desktopMigrationAction = installationDetected ? (
+    <button
+      className="button ghost"
+      disabled={!rootSelected || !updaterAvailable || busy}
+      onClick={prepareDesktopMigration}
+    >
+      {t('updater.installation.desktopMigration')}
+    </button>
+  ) : null
   const uninstallAction = (
     <button
       className="button danger"
@@ -288,5 +302,5 @@ export function useSystemInstallationActions({
     </div>
   ) : null
 
-  return { repairAction, uninstallAction, options }
+  return { repairAction, desktopMigrationAction, uninstallAction, options }
 }

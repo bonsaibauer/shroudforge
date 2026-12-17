@@ -27,6 +27,7 @@ pub use mod_installation_requests::*;
 
 mod download_response_body;
 pub mod installation;
+mod prepare_desktop_migration;
 
 #[path = "mod-installation/install_catalog_schematic.rs"]
 mod install_catalog_schematic;
@@ -221,6 +222,7 @@ pub fn run_request(
     if !matches!(
         command,
         "queue-latest-installation"
+            | "prepare-desktop-migration"
             | "queue-uninstall"
             | "start-update-queue"
             | "cancel-update"
@@ -544,6 +546,7 @@ pub fn run_request(
             .and_then(|release| enqueue_system_update(root, release))
             .map(|()| serde_json::json!({"queued":true})),
         "queue-latest-installation" => queue_latest_installation(root),
+        "prepare-desktop-migration" => prepare_desktop_migration::prepare_desktop_migration(root),
         "queue-uninstall" => queue_uninstall(
             root,
             request["restoreGamefiles"].as_bool() == Some(true),
@@ -797,6 +800,9 @@ pub use read_installed_release::installed_version;
 mod fetch_system_release;
 pub use fetch_system_release::fetch_latest;
 pub use fetch_system_release::fetch_latest_github;
+pub use fetch_system_release::{
+    has_migratable_legacy_manifest, legacy_bridge_required, legacy_migration_required,
+};
 
 #[path = "system-updates/compare_release_versions.rs"]
 mod compare_release_versions;

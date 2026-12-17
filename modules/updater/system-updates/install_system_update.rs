@@ -77,6 +77,14 @@ pub(crate) fn run_install() -> Result<(), String> {
     install_staged(&arguments.root, &arguments.staged)
 }
 pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
+    install_staged_with_legacy_migration(root, staged, false)
+}
+
+pub(crate) fn install_staged_with_legacy_migration(
+    root: &Path,
+    staged: &Path,
+    migrate_legacy: bool,
+) -> Result<(), String> {
     super::scheduled::write_status(
         root,
         "waitingForGame",
@@ -126,7 +134,11 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
         &format!("Starting update from {}", staged.display()),
     );
 
-    crate::read_managed_release_files::validate_package(root, source)?;
+    crate::read_managed_release_files::validate_package_for_legacy_migration(
+        root,
+        source,
+        migrate_legacy,
+    )?;
     let paths = managed_paths(source)?;
     let obsolete_paths = match obsolete_managed_paths(root, &paths) {
         Ok(paths) => paths,
