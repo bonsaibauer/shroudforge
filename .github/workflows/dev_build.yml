@@ -795,7 +795,9 @@ jobs:
 
   website:
     name: Deploy development download website after prerelease
-    if: github.event_name == 'push'
+    if: >-
+      ${{ always() && github.event_name == 'push' &&
+      needs.build.result == 'success' && needs.publish.result == 'success' }}
     needs: [build, publish]
     permissions:
       contents: read
