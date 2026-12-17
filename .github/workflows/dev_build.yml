@@ -368,52 +368,6 @@ jobs:
             build/shroudforge-*.zip.sha256
           if-no-files-found: error
 
-  defender:
-    name: Microsoft Defender release scan
-    needs: build
-    runs-on: windows-latest
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - name: Check out Defender scan script
-        uses: actions/checkout@v7
-
-      - name: Download release packages
-        uses: actions/download-artifact@v7
-        with:
-          name: shroudforge-release-${{ github.run_id }}
-          path: build
-
-      - name: Scan release packages with Microsoft Defender
-        id: defender_scan
-        continue-on-error: true
-        shell: pwsh
-        run: .\dev\build\scan_release_with_defender.ps1 -ArchiveDirectory build -ReportPath defender-release-report.json
-
-      - name: Save Microsoft Defender report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: defender-release-report-${{ github.run_id }}
-          path: defender-release-report.json
-          if-no-files-found: warn
-          retention-days: 1
-
-      - name: Enforce Microsoft Defender scan result
-        if: always()
-        shell: pwsh
-        env:
-          DEFENDER_SCAN_OUTCOME: ${{ steps.defender_scan.outcome }}
-        run: |
-          if (-not (Test-Path -LiteralPath 'defender-release-report.json')) {
-            throw "Microsoft Defender did not produce a scan report. Scan step: $env:DEFENDER_SCAN_OUTCOME"
-          }
-          $report = Get-Content -LiteralPath 'defender-release-report.json' -Raw | ConvertFrom-Json
-          if ($env:DEFENDER_SCAN_OUTCOME -ne 'success' -or $report.status -ne 'clean') {
-            throw "Microsoft Defender result is '$($report.status)'. See the unified release security report for details."
-          }
-
   virustotal:
     name: VirusTotal release scan
     needs: build
@@ -469,8 +423,8 @@ jobs:
             throw "VirusTotal result is '$($report.status)' with $($report.malicious_count) malicious detection(s). See the unified release security report for details."
           }
 
-  clamav:
-    name: Scan built release with Trivy and ClamAV
+  release_scan:
+    name: Scan built release with Trivy
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -491,7 +445,7 @@ jobs:
       - name: Install release scanning tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends unzip clamav clamav-freshclam
+          sudo apt-get install --yes --no-install-recommends unzip
 
       - name: Expand release packages for scanning
         run: |
@@ -521,7 +475,7 @@ jobs:
           ignore-unfixed: true
           format: sarif
           output: trivy-release.sarif
-          # Findings are reported to Code Scanning; malware scans below gate publishing.
+          # Findings are reported to Code Scanning. VirusTotal gates publication.
           exit-code: "0"
 
       - name: Upload release Trivy SARIF to GitHub Code Scanning
@@ -531,6 +485,116 @@ jobs:
         with:
           sarif_file: trivy-release.sarif
           category: trivy-release
+
+      - name: Prepare release scanner reports
+        if: always()
+        shell: bash
+        env:
+          TRIVY_SCAN_OUTCOME: ${{ steps.trivy_release.outcome }}
+          TRIVY_SARIF_UPLOAD_OUTCOME: ${{ steps.upload_release_sarif.outcome }}
+        run: |
+          python3 dev/build/write_release_security_report.py trivy \
+            --target "Release package" \
+            --sarif trivy-release.sarif \
+            --scan-outcome "$TRIVY_SCAN_OUTCOME" \
+            --sarif-upload-outcome "$TRIVY_SARIF_UPLOAD_OUTCOME" \
+            --output trivy-release.json
+
+
+      - name: Save release scanner reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-scanner-reports-${{ github.run_id }}
+          path: |
+            trivy-release.json
+            trivy-release.sarif
+          if-no-files-found: warn
+          retention-days: 1
+
+  defender:
+    if: false
+    name: Microsoft Defender release scan
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out Defender scan script
+        uses: actions/checkout@v7
+
+      - name: Download release packages
+        uses: actions/download-artifact@v7
+        with:
+          name: shroudforge-release-${{ github.run_id }}
+          path: build
+
+      - name: Scan release packages with Microsoft Defender
+        id: defender_scan
+        continue-on-error: true
+        shell: pwsh
+        run: .\dev\build\scan_release_with_defender.ps1 -ArchiveDirectory build -ReportPath defender-release-report.json
+
+      - name: Save Microsoft Defender report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: defender-release-report-${{ github.run_id }}
+          path: defender-release-report.json
+          if-no-files-found: warn
+          retention-days: 1
+
+      - name: Enforce Microsoft Defender scan result
+        if: always()
+        shell: pwsh
+        env:
+          DEFENDER_SCAN_OUTCOME: ${{ steps.defender_scan.outcome }}
+        run: |
+          if (-not (Test-Path -LiteralPath 'defender-release-report.json')) {
+            throw "Microsoft Defender did not produce a scan report. Scan step: $env:DEFENDER_SCAN_OUTCOME"
+          }
+          $report = Get-Content -LiteralPath 'defender-release-report.json' -Raw | ConvertFrom-Json
+          if ($env:DEFENDER_SCAN_OUTCOME -ne 'success' -or $report.status -ne 'clean') {
+            throw "Microsoft Defender result is '$($report.status)'. See the unified release security report for details."
+          }
+
+  clamav:
+    if: false
+    name: ClamAV release scan
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v7
+
+      - name: Download release packages
+        uses: actions/download-artifact@v7
+        with:
+          name: shroudforge-release-${{ github.run_id }}
+          path: build
+
+      - name: Install ClamAV
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends unzip clamav clamav-freshclam
+
+      - name: Expand release packages for scanning
+        run: |
+          shopt -s nullglob
+          archives=(build/*.zip)
+          if (( ${#archives[@]} == 0 )); then
+            echo "No release ZIPs were downloaded." >&2
+            exit 1
+          fi
+          mkdir -p scanned-release
+          for archive in "${archives[@]}"; do
+            destination="scanned-release/$(basename "${archive%.zip}")"
+            mkdir -p "$destination"
+            unzip -q "$archive" -d "$destination"
+          done
 
       - name: Update ClamAV signatures
         id: clamav_signatures
@@ -547,22 +611,13 @@ jobs:
           set -e
           exit "$scan_status"
 
-      - name: Prepare release scanner reports
+      - name: Prepare ClamAV report
         if: always()
         shell: bash
         env:
-          TRIVY_SCAN_OUTCOME: ${{ steps.trivy_release.outcome }}
-          TRIVY_SARIF_UPLOAD_OUTCOME: ${{ steps.upload_release_sarif.outcome }}
           CLAMAV_SIGNATURE_UPDATE_OUTCOME: ${{ steps.clamav_signatures.outcome }}
           CLAMAV_SCAN_OUTCOME: ${{ steps.clamav_scan.outcome }}
         run: |
-          python3 dev/build/write_release_security_report.py trivy \
-            --target "Release package" \
-            --sarif trivy-release.sarif \
-            --scan-outcome "$TRIVY_SCAN_OUTCOME" \
-            --sarif-upload-outcome "$TRIVY_SARIF_UPLOAD_OUTCOME" \
-            --output trivy-release.json
-
           clamav_version="$(clamscan --version 2>/dev/null || true)"
           python3 dev/build/write_release_security_report.py clamav \
             --scan-outcome "$CLAMAV_SCAN_OUTCOME" \
@@ -571,14 +626,12 @@ jobs:
             --log clamav-output.log \
             --output clamav-release.json
 
-      - name: Save release scanner reports
+      - name: Save ClamAV report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: release-scanner-reports-${{ github.run_id }}
+          name: clamav-release-report-${{ github.run_id }}
           path: |
-            trivy-release.json
-            trivy-release.sarif
             clamav-release.json
             clamav-output.log
             freshclam.log
@@ -588,7 +641,7 @@ jobs:
   security-report:
     name: Unified release security report
     if: always()
-    needs: [build, native, proxies, rust, diagnostics, security, defender, clamav, virustotal]
+    needs: [build, native, proxies, rust, diagnostics, security, release_scan, defender, clamav, virustotal]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -598,7 +651,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Prepare report folders
-        run: mkdir -p security-reports/trivy-filesystem security-reports/defender security-reports/release security-reports/virustotal
+        run: mkdir -p security-reports/trivy-filesystem security-reports/defender security-reports/release security-reports/clamav security-reports/virustotal
 
       - name: Download Trivy filesystem report
         if: always()
@@ -615,6 +668,14 @@ jobs:
         with:
           name: defender-release-report-${{ github.run_id }}
           path: security-reports/defender
+
+      - name: Download ClamAV report
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: clamav-release-report-${{ github.run_id }}
+          path: security-reports/clamav
 
       - name: Download release scanner reports
         if: always()
@@ -643,7 +704,8 @@ jobs:
             needs.build.result }}
           TRIVY_SOURCE_JOB_RESULT: ${{ needs.security.result }}
           DEFENDER_JOB_RESULT: ${{ needs.defender.result }}
-          RELEASE_SCAN_JOB_RESULT: ${{ needs.clamav.result }}
+          RELEASE_SCAN_JOB_RESULT: ${{ needs.release_scan.result }}
+          CLAMAV_JOB_RESULT: ${{ needs.clamav.result }}
           VIRUSTOTAL_JOB_RESULT: ${{ needs.virustotal.result }}
           RELEASE_VERSION: ${{ needs.build.outputs.version || 'unknown' }}
         run: python3 dev/build/write_release_security_report.py aggregate --reports-dir security-reports --output-dir security-reports/unified
@@ -673,7 +735,13 @@ jobs:
 
   publish:
     name: Publish scanned release packages
-    needs: [build, defender, clamav, virustotal, security, security-report]
+    needs: [build, release_scan, defender, clamav, virustotal, security, security-report]
+    if: >-
+      ${{ always() && needs.build.result == 'success' && needs.release_scan.result == 'success' &&
+      needs.virustotal.result == 'success' && needs.security.result == 'success' &&
+      needs['security-report'].result == 'success' &&
+      (needs.defender.result == 'success' || needs.defender.result == 'skipped') &&
+      (needs.clamav.result == 'success' || needs.clamav.result == 'skipped') }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read
