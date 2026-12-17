@@ -3,6 +3,7 @@ import { useI18n, type TranslationKey } from '../../ui-resources/i18n'
 import type { Release, UpdateQueue, UpdateQueueItem, UpdaterCommand } from './update-types'
 import { Card } from '../../ui-resources/show-card'
 import { Icon } from '../../ui-resources/show-icon'
+import { completedUpdateFilter } from './list-available-updates'
 import { UpdateProgress } from './show-update-progress'
 
 export const updateStateLabels: Record<string, TranslationKey> = {
@@ -76,13 +77,7 @@ export function UpdateQueuePanel({
     return !latest || !['error', 'cancelled'].includes(item.state) || latest === item.payload?.versionId
   })
   const queuedIds = new Set(currentItems.map((item) => item.id))
-  const completed = [...(queue.history || []), ...queue.items].filter((item) => item.state === 'complete')
-  const completedSystemIds = new Set(completed.filter((item) => item.kind === 'system').map((item) => item.id))
-  const completedVersions = new Set(completed.filter((item) => item.kind !== 'system')
-    .map((item) => `${item.id}:${item.payload?.versionId || item.version}`))
-  const wasCompleted = (item: UpdateQueueItem) => item.kind === 'system'
-    ? completedSystemIds.has(item.id)
-    : completedVersions.has(`${item.id}:${item.payload?.versionId || item.version}`)
+  const wasCompleted = completedUpdateFilter(queue)
   const items = (history
     ? (queue.history || queue.items.filter((item) => item.finishedAt))
     : [...currentItems, ...available.filter(({ item }) => !queuedIds.has(item.id) && !wasCompleted(item)).map(({ item }) => item)])
