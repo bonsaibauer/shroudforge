@@ -145,7 +145,9 @@ pub(crate) fn fetch_for_package(
         cached_checksum,
         cached_download_url,
         None,
+        None,
     )
+    .map(|selected| selected.map(|(release, _)| release))
 }
 
 pub(crate) fn fetch_for_installation(
@@ -156,7 +158,8 @@ pub(crate) fn fetch_for_installation(
     cached_checksum: Option<&str>,
     cached_download_url: Option<&str>,
     installed_build: Option<u64>,
-) -> Result<Option<Release>, String> {
+    client_check: Option<shroudforge_release_feed::ClientCheck<'_>>,
+) -> Result<Option<(Release, shroudforge_release_feed::UpdateTarget)>, String> {
     if provider.kind != "github-releases" {
         return Err(format!("unsupported update provider: {}", provider.kind));
     }
@@ -171,6 +174,7 @@ pub(crate) fn fetch_for_installation(
         cached_checksum,
         cached_download_url,
         installed_build,
+        client_check,
     )?
     else {
         return Ok(None);
@@ -179,19 +183,22 @@ pub(crate) fn fetch_for_installation(
         .checksum
         .ok_or("GitHub release checksum was not fetched")?;
     let (mandatory, notes) = crate::parse_release_notes(&release.body);
-    Ok(Some(Release {
-        version: release.version,
-        base_version: release.base_version,
-        build: release.build,
-        download_url: release.download_url,
-        checksum,
-        release_url: Some(release.release_url),
-        prerelease: release.prerelease,
-        mandatory,
-        message: if notes.trim().is_empty() {
-            "A new ShroudForge version is available on GitHub.".into()
-        } else {
-            notes
+    Ok(Some((
+        Release {
+            version: release.version,
+            base_version: release.base_version,
+            build: release.build,
+            download_url: release.download_url,
+            checksum,
+            release_url: Some(release.release_url),
+            prerelease: release.prerelease,
+            mandatory,
+            message: if notes.trim().is_empty() {
+                "A new ShroudForge version is available on GitHub.".into()
+            } else {
+                notes
+            },
         },
-    }))
+        release.target,
+    )))
 }

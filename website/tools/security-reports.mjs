@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { unzipSync } from "fflate";
-import { releasePackages, releasePackageLabel, validateRepository } from "./github-releases.mjs";
+import { platformDefinitions, releasePackages, releasePackageLabel, validateRepository } from "./github-releases.mjs";
 
 const maximumReportBytes = 10 * 1024 * 1024;
 const maximumUnifiedReportBytes = 16 * 1024 * 1024;
@@ -135,7 +135,7 @@ function normalizeVirusTotalFile(file, asset, expectedHash) {
     if (attributes.status !== undefined) requireValid(attributes.status === "completed", "VirusTotal analysis has not completed.");
     const metadata = response.meta?.file_info;
     if (metadata?.sha256 !== undefined) requireValid(sha256(metadata.sha256) === expectedHash, "VirusTotal analysis identifies a different package checksum.");
-    if (metadata?.size !== undefined) requireValid(count(metadata.size) && metadata.size === asset.size, "VirusTotal analysis identifies a different package size.");
+    if (metadata?.size !== undefined) requireValid(count(metadata.size) && (asset.size === undefined || metadata.size === asset.size), "VirusTotal analysis identifies a different package size.");
     const rawStats = attributes.last_analysis_stats ?? attributes.stats;
     if (rawStats !== undefined) {
       requireValid(object(rawStats));
@@ -154,18 +154,51 @@ function normalizeVirusTotal(report, release, hashes) {
   const inventory = new Map(packages.map(file => [file.name, file]));
   requireValid(inventory.size === packages.length, "Published package names are ambiguous.");
   const evidence = new Map();
+  const withheld = new Map();
+  const blocked = report?.policy?.blocked_platforms ?? [];
+  requireValid(Array.isArray(blocked));
+  if (blocked.length) {
+    const policy = report.policy;
+    requireValid(release.prerelease && policy.partial_publication_allowed === true && !policy.malicious_blocks_publication,
+      "A platform hold cannot be published as a stable release.");
+    const definitions = platformDefinitions(release.version, release.build);
+    for (const target of blocked) {
+      const entries = definitions.filter(file => file.platform === target);
+      requireValid(entries.length && count(policy.malicious_blocking_threshold) && policy.malicious_blocking_threshold > 0);
+      for (const file of entries) {
+        requireValid(!inventory.has(file.name) && !withheld.has(file.name), "Blocked package appears in downloads.");
+        withheld.set(file.name, file);
+      }
+    }
+    requireValid(Array.isArray(policy.withheld_packages) && policy.withheld_packages.length === withheld.size &&
+      [...withheld.keys()].every(name => policy.withheld_packages.includes(name)));
+  }
+  requireValid(release.asset || blocked.includes("windows-x64"), "Missing standalone ZIP without a release hold.");
   if (report) {
     requireValid(Array.isArray(report.files) || ["error", "skipped", "unknown"].includes(report.status), "VirusTotal package evidence is missing.");
     for (const file of report.files || []) {
-      requireValid(object(file) && inventory.has(file.archive), "VirusTotal evidence belongs to a different release package.");
+      requireValid(object(file) && (inventory.has(file.archive) || withheld.has(file.archive)), "VirusTotal evidence belongs to a different release package.");
       requireValid(!evidence.has(file.archive), "VirusTotal package evidence is duplicated.");
       evidence.set(file.archive, file);
     }
     if (report.archive_count !== undefined) requireValid(report.archive_count === evidence.size, "VirusTotal package count conflicts with its evidence.");
   }
   const files = packages.map(asset => normalizeVirusTotalFile(evidence.get(asset.name), asset, sha256(hashes[asset.name])));
-  if (report && [...evidence.keys()].every(name => sha256(hashes[name]))) {
-    const sums = Object.fromEntries(statKeys.map(key => [key, files.reduce((total, file) => total + (file.stats?.[key] || 0), 0)]));
+  // Withheld files participate in the original totals but never produce download or lookup links.
+  const heldResults = [...withheld.values()].map(asset => {
+    const file = evidence.get(asset.name);
+    const result = normalizeVirusTotalFile(file, asset, sha256(file?.sha256));
+    requireValid(result.stats);
+    return result;
+  });
+  for (const target of blocked) {
+    const total = heldResults.filter(file => withheld.get(file.archive).platform === target)
+      .reduce((sum, file) => sum + file.stats.malicious, 0);
+    requireValid(total >= report.policy.malicious_blocking_threshold && total === report.policy.malicious_by_platform[target]);
+  }
+  if (report && [...evidence.keys()].every(name => withheld.has(name) || sha256(hashes[name]))) {
+    const allResults = [...files, ...heldResults];
+    const sums = Object.fromEntries(statKeys.map(key => [key, allResults.reduce((total, file) => total + (file.stats?.[key] || 0), 0)]));
     for (const [key, expected] of [["finding_count", sums.malicious + sums.suspicious], ["malicious_count", sums.malicious], ["suspicious_count", sums.suspicious], ["undetected_count", sums.undetected], ["harmless_count", sums.harmless]]) {
       if (report[key] !== undefined && report[key] !== null) requireValid(count(report[key]) && report[key] === expected, "VirusTotal totals conflict with the package analyses.");
     }
@@ -175,17 +208,17 @@ function normalizeVirusTotal(report, release, hashes) {
       requireValid(report.status === expectedStatus, "VirusTotal summary conflicts with its package statistics.");
     }
   }
-  return { files };
+  return { files, blocked };
 }
 
 export function normalizeSecurityReport(report, release, repository, checksums = {}) {
   const context = {
     archiveSha256: sha256(checksums.archiveSha256), bundleSha256: sha256(checksums.bundleSha256),
-    packageSha256: Object.fromEntries(releasePackages(release).map(file => [file.name, sha256(file.name === release.asset.name ? checksums.archiveSha256 : checksums.packageSha256?.[file.name])])),
+    packageSha256: Object.fromEntries(releasePackages(release).map(file => [file.name, sha256(file.name === release.asset?.name ? checksums.archiveSha256 : checksums.packageSha256?.[file.name])])),
   };
   if (!release.securityReport) return summary("missing", "No security report was published for this release.", context);
   try {
-    requireValid(context.archiveSha256 && context.bundleSha256, "The release security checksums are missing or invalid.");
+    requireValid((!release.asset || context.archiveSha256) && context.bundleSha256, "The release security checksums are missing or invalid.");
     requireValid(object(report) && Array.isArray(report.scanners) && object(report.job_results));
     requireValid(report.repository === repository && report.version === release.version && report.run_id === release.build,
       "The security report does not belong to this repository, version and build.");
@@ -216,7 +249,8 @@ export function normalizeSecurityReport(report, release, repository, checksums =
       warning: "The published scan report contains advisory warnings. Review the individual results.",
       clean: "No findings reported.",
     }[status];
-    return { ...summary("available", message, context), status, scanners, virusTotal, workflowUrl };
+    const notice = virusTotal.blocked.length ? ` Withheld after scanning: ${virusTotal.blocked.join(", ")}.` : "";
+    return { ...summary("available", message + notice, context), status, scanners, virusTotal, workflowUrl };
   } catch (error) {
     return summary("invalid", error instanceof EvidenceError ? error.message : "The published security report is malformed.", context);
   }
@@ -312,14 +346,16 @@ function readUnifiedReport(bytes) {
 
 async function readReleaseReport(release, repository) {
   const context = { archiveSha256: null, bundleSha256: null, packageSha256: {} };
-  try {
-    requireValid(release.checksum?.name === `${release.asset.name}.sha256` && validDownloadUrl(release.checksum.url, repository, release, release.checksum.name),
-      "The release checksum URL is invalid.");
-    context.archiveSha256 = parseChecksum(await fetchBytes(release.checksum.url, maximumChecksumBytes), release.asset.name);
-    context.packageSha256[release.asset.name] = context.archiveSha256;
-  } catch (error) {
-    if (!release.securityReport) return summary("missing", "No security report was published and the release checksum could not be verified.");
-    return summary(error instanceof EvidenceError ? error.state : "unavailable", error instanceof EvidenceError ? error.message : "Published security evidence could not be read.");
+  if (release.asset) {
+    try {
+      requireValid(release.checksum?.name === `${release.asset.name}.sha256` && validDownloadUrl(release.checksum.url, repository, release, release.checksum.name),
+        "The release checksum URL is invalid.");
+      context.archiveSha256 = parseChecksum(await fetchBytes(release.checksum.url, maximumChecksumBytes), release.asset.name);
+      context.packageSha256[release.asset.name] = context.archiveSha256;
+    } catch (error) {
+      if (!release.securityReport) return summary("missing", "No security report was published and the release checksum could not be verified.");
+      return summary(error instanceof EvidenceError ? error.state : "unavailable", error instanceof EvidenceError ? error.message : "Published security evidence could not be read.");
+    }
   }
   for (const file of release.downloads || []) {
     context.packageSha256[file.name] = null;

@@ -10,14 +10,19 @@ permissions:
 
 jobs:
   platform:
+    name: ${{ matrix.platform }} ${{ matrix.phase }}
     strategy:
       fail-fast: false
       matrix:
+        # Windows ARM64 is paused. Keep the release inventory in sync.
+        platform: [windows-x64, linux-x64, linux-arm64]
+        phase: [checks, package]
         include:
           - { runner: windows-latest, platform: windows-x64, bundles: nsis }
-          - { runner: windows-11-arm, platform: windows-arm64, bundles: nsis }
           - { runner: ubuntu-24.04, platform: linux-x64, bundles: 'appimage,deb' }
           - { runner: ubuntu-24.04-arm, platform: linux-arm64, bundles: 'appimage,deb' }
+          # Both macOS compilers use the same host. Run its native tests once.
+          - { runner: macos-latest, platform: macos-universal, phase: checks, bundles: dmg }
     runs-on: ${{ matrix.runner }}
     env:
       CARGO_INCREMENTAL: "0"
@@ -26,6 +31,7 @@ jobs:
       - uses: ./.github/actions/build-platform
         with:
           platform: ${{ matrix.platform }}
+          phase: ${{ matrix.phase }}
           bundles: ${{ matrix.bundles }}
           sentry-dsn: ${{ secrets.SHROUDFORGE_SENTRY_DSN }}
 
@@ -42,6 +48,7 @@ jobs:
       - uses: ./.github/actions/build-platform
         with:
           platform: macos-universal
+          phase: package
           bundles: dmg
           mac-target: ${{ matrix.target }}
           sentry-dsn: ${{ secrets.SHROUDFORGE_SENTRY_DSN }}

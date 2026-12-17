@@ -497,8 +497,6 @@ jobs:
           fi
 
       - name: Submit release packages and collect VirusTotal analyses
-        id: virustotal_scan
-        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -511,23 +509,8 @@ jobs:
         with:
           name: virustotal-release-report-${{ github.run_id }}
           path: virustotal-release.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 1
-
-      - name: Enforce VirusTotal release scan result
-        if: always()
-        shell: pwsh
-        env:
-          VIRUSTOTAL_SCAN_OUTCOME: ${{ steps.virustotal_scan.outcome }}
-        run: |
-          if (-not (Test-Path -LiteralPath 'virustotal-release.json')) {
-            throw "VirusTotal did not produce a scan report. Scan step: $env:VIRUSTOTAL_SCAN_OUTCOME"
-          }
-          $report = Get-Content -LiteralPath 'virustotal-release.json' -Raw | ConvertFrom-Json
-          $maliciousCount = [int]$report.malicious_count
-          if ($env:VIRUSTOTAL_SCAN_OUTCOME -ne 'success' -or $report.status -notin @('clean', 'warning', 'findings') -or $maliciousCount -ge 2) {
-            throw "VirusTotal result is '$($report.status)' with $($report.malicious_count) malicious detection(s). See the unified release security report for details."
-          }
 
   clamav:
     name: Scan built release with Trivy and ClamAV
@@ -803,6 +786,7 @@ jobs:
           python3 -m zipfile -e "$archive" release-security-report/unpacked
           test -s release-security-report/unpacked/release-body.md
           python3 dev/build/receive_release_artifacts.py --directory build \
+            --publish-directory publish-packages \
             --verify-report release-security-report/unpacked/virustotal/virustotal-release.json
 
       - name: Prepare release changelog
@@ -830,14 +814,7 @@ jobs:
           name: ShroudForge v${{ needs.build.outputs.version }} build ${{ github.run_id }}
           target_commitish: ${{ github.sha }}
           files: |
-            build/shroudforge-*.zip
-            build/shroudforge-*.zip.sha256
-            build/client-shroudforge-*.zip
-            build/client-shroudforge-*.zip.sha256
-            build/server-shroudforge-*.zip
-            build/server-shroudforge-*.zip.sha256
-            build/desktop-shroudforge-*
-            build/cli-shroudforge-*
+            publish-packages/*
             release-security-report/*.zip
             release-security-report/*.zip.sha256
           body_path: release-notes.md

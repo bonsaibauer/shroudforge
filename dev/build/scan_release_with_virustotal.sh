@@ -10,12 +10,17 @@ minimum_request_interval_seconds=16
 maximum_file_size_bytes=$((650 * 1000 * 1000))
 upload_url_threshold_bytes=$((32 * 1000 * 1000))
 receive_artifacts=false
+policy_args=()
 receiving_complete=true
 max_artifact_wait_seconds=3600
 script_directory="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 while (($#)); do
   case "$1" in
+    --allow-partial)
+      policy_args+=(--allow-partial)
+      shift
+      ;;
     --receive-artifacts)
       receive_artifacts=true
       receiving_complete=false
@@ -172,6 +177,9 @@ make_scan_result() {
       | ($attributes.last_analysis_stats // $attributes.stats // null) as $raw_stats
       | if ($raw_stats | type) != "object" or ($raw_stats | length) == 0 then
           error("VirusTotal completed without last_analysis_stats.")
+        elif ($raw_stats | has("malicious")) and
+             ($raw_stats.malicious | type != "number" or . < 0 or . != floor) then
+          error("Invalid VirusTotal malicious count.")
         else
           ($attributes.last_analysis_results // $attributes.results // {}) as $results
           | {
@@ -373,13 +381,7 @@ write_report() {
           findings: [ $files[].findings[]? ],
           errors: ($global_errors + [ $files[] | select(.status == "error") | .error ]),
           error: (if (($global_errors | length) + $file_errors) > 0 then (($global_errors + [ $files[] | select(.status == "error") | .error ]) | join(" ")) else null end),
-          scan_completed_at: $completed_at,
-          policy: {
-            malicious_blocks_publication: ($malicious >= 2),
-            malicious_blocking_threshold: 2,
-            single_malicious_detection_is_advisory: true,
-            suspicious_is_advisory: true
-          }
+          scan_completed_at: $completed_at
         }
     ' >"$report_path.tmp"
   mv -f -- "$report_path.tmp" "$report_path"
@@ -486,8 +488,4 @@ fi
 write_report
 report_finalized=true
 
-report_status="$(jq -r '.status' "$report_path")"
-malicious_count="$(jq -r '.malicious_count' "$report_path")"
-if [[ "$report_status" == 'error' ]] || ((malicious_count >= 2)); then
-  exit 1
-fi
+python3 "$script_directory/receive_release_artifacts.py" --finalize-report "$report_path" "${policy_args[@]}"

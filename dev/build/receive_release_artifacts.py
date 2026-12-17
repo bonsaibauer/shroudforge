@@ -15,6 +15,64 @@ import tempfile
 import zipfile
 
 
+def platform_policy(report, allow_partial=False):
+    """Count engine verdicts per target, across all of its release files."""
+    threshold = 2
+    counts = {}
+    targets = {}
+    for entry in report["files"]:
+        name = entry["archive"]
+        if re.fullmatch(r"(?:client-|server-)?shroudforge-[\w.-]+\.zip", name):
+            # All three runtime packages ship the Windows x64 game loader.
+            platform = "windows-x64"
+        else:
+            match = re.fullmatch(
+                r"(?:desktop|cli)-shroudforge-[\w.-]+-((?:windows|linux)-(?:x64|arm64)|macos-universal)"
+                r"(?:\.(?:exe|appimage|deb|dmg))?", name)
+            if not match:
+                raise ValueError(f"Unknown scan target: {name}")
+            platform = match[1]
+        targets[name] = platform
+        if entry["status"] == "error" and report["status"] == "error":
+            continue
+        stats = entry.get("stats")
+        count = stats.get("malicious") if isinstance(stats, dict) else None
+        if (type(count) is not int or count < 0 or
+                entry["status"] not in ("clean", "warning", "findings") or
+                (count > 0) != (entry["status"] == "findings")):
+            raise ValueError(f"Invalid VirusTotal count: {name}")
+        counts[platform] = counts.get(platform, 0) + count
+    if sum(counts.values()) != report["malicious_count"]:
+        raise ValueError("VirusTotal totals differ from the package results.")
+    blocked = sorted(key for key, count in counts.items() if count >= threshold)
+    withheld = sorted(name for name, platform in targets.items() if platform in blocked)
+    return {
+        "malicious_by_platform": counts,
+        "blocked_platforms": blocked,
+        "withheld_packages": withheld,
+        "partial_publication_allowed": allow_partial,
+        "malicious_blocks_publication": bool(blocked) and (not allow_partial or len(withheld) == len(targets)),
+        "malicious_blocking_threshold": threshold,
+        "single_malicious_detection_is_advisory": True,
+        "suspicious_is_advisory": True,
+    }
+
+
+def finalize_report(path, allow_partial=False):
+    report = json.loads(path.read_text(encoding="utf-8"))
+    policy = report["policy"] = platform_policy(report, allow_partial)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+    if report["status"] not in ("clean", "warning", "findings") or not report["files"]:
+        raise ValueError(report.get("error") or "VirusTotal scan incomplete.")
+    if policy["malicious_blocks_publication"]:
+        raise ValueError("VirusTotal blocked publication. Affected platforms: " + ", ".join(policy["blocked_platforms"]))
+    if policy["blocked_platforms"]:
+        print("::warning::VirusTotal withheld " + ", ".join(policy["blocked_platforms"]))
+    return policy
+
+
 def github(path, output=None):
     result = subprocess.run(
         ["gh", "api", path], stdout=output or subprocess.PIPE,
@@ -44,7 +102,7 @@ def verified_sha256(path):
     return digest
 
 
-def verify_report(directory, report_path):
+def verify_report(directory, report_path, publish_directory=None, allow_partial=False):
     """Bind publication to the exact bytes that the early scanner received."""
     report = json.loads(report_path.read_text(encoding="utf-8"))
     files = report["files"]
@@ -54,13 +112,23 @@ def verify_report(directory, report_path):
                 re.match(r"(?:client-|server-|desktop-|cli-)?shroudforge-", path.name)}
     if not packages or len(names) != len(set(names)) or set(names) != set(packages):
         raise ValueError("Published packages do not match the scanned inventory.")
-    if report["status"] not in ("clean", "warning", "findings") or report["malicious_count"] >= 2:
+    policy = platform_policy(report, allow_partial)
+    if (report["status"] not in ("clean", "warning", "findings") or
+            report.get("policy") != policy or policy["malicious_blocks_publication"]):
         raise ValueError("VirusTotal report does not permit publication.")
     for entry in files:
         package = packages[entry["archive"]]
         digest = verified_sha256(package)
-        if entry["status"] not in ("clean", "warning", "findings") or digest != entry["sha256"]:
+        if digest != entry["sha256"]:
             raise ValueError(f"Package differs from completed scan: {entry['archive']}")
+    if publish_directory is not None:
+        # Stage only verified, permitted pairs. Never upload from the incoming directory.
+        publish_directory.mkdir()
+        for name in sorted(set(names) - set(policy["withheld_packages"])):
+            for member in (name, name + ".sha256"):
+                os.link(directory / member, publish_directory / member)
+        if policy["blocked_platforms"]:
+            print("::warning::Publishing a partial release. Withheld " + ", ".join(policy["blocked_platforms"]))
 
 
 def receive(destination, state_directory):
@@ -80,7 +148,7 @@ def receive(destination, state_directory):
         ]
     }
     for platform, extensions in (
-        ("windows-x64", ("exe",)), ("windows-arm64", ("exe",)),
+        ("windows-x64", ("exe",)),
         ("linux-x64", ("appimage", "deb")), ("linux-arm64", ("appimage", "deb")),
         ("macos-universal", ("dmg",)),
     ):
@@ -159,13 +227,20 @@ def receive(destination, state_directory):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--directory", type=Path, required=True)
+    parser.add_argument("--directory", type=Path)
+    parser.add_argument("--finalize-report", type=Path)
     parser.add_argument("--state-directory", type=Path)
     parser.add_argument("--verify-report", type=Path)
+    parser.add_argument("--publish-directory", type=Path)
+    parser.add_argument("--allow-partial", action="store_true", help="Allow eligible platforms in development builds only.")
     args = parser.parse_args()
     try:
-        if args.verify_report:
-            verify_report(args.directory, args.verify_report)
+        if args.finalize_report:
+            result = finalize_report(args.finalize_report, args.allow_partial)
+        elif not args.directory:
+            parser.error("--directory is required for receipt and verification.")
+        elif args.verify_report:
+            verify_report(args.directory, args.verify_report, args.publish_directory, args.allow_partial)
             result = {"verified": True}
         elif args.state_directory:
             result = receive(args.directory, args.state_directory)

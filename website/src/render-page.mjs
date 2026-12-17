@@ -86,13 +86,13 @@ function downloadCard(release, { title, description, kind, anchorGroups }, secur
 
 function releaseRow(release, securityReport) {
 	const escapedVersion = escapeHtml(release.version)
-	const search = [release.tag, release.version, release.build, release.asset.name, ...release.downloads.map((file) => file.name)].join(' ')
+	const search = [release.tag, release.version, release.build, ...releasePackages(release).map((file) => file.name)].join(' ')
 	return `<tr id="${releaseId(release)}" data-release data-version="${escapedVersion}" data-channel="${release.prerelease ? 'development' : 'stable'}" data-search="${escapeHtml(search.toLowerCase())}">
 		<td class="release-version-cell"><div class="release-version"><a class="version-link" href="${escapeHtml(release.releaseUrl)}">${escapedVersion}</a>${badge(release.prerelease)}</div><span class="release-build">Build ${escapeHtml(release.build)}</span></td>
 		<td class="release-date"><time datetime="${escapeHtml(release.publishedAt)}">${formatDate(release.publishedAt)}</time></td>
 		<td class="release-downloads"><div class="release-actions">${release.downloads.length ? '' : `<a class="button button-small" download href="${escapeHtml(release.asset.url)}" aria-label="Download ${escapeHtml(release.asset.name)}">${icon('download')} Download</a>`}<a class="notes-link" href="${escapeHtml(release.releaseUrl)}">Release notes ${icon('external')}</a></div>
 			${release.downloads.length ? downloadPicker(release, 'button-small', [], securityReport) : ''}
-			<details class="file-details"><summary>Files &amp; verification ${icon('chevron')}</summary><div class="file-details-content"><span class="asset-name">${escapeHtml(release.asset.name)}</span><span>${formatSize(release.asset.size)}${Number.isFinite(release.asset.downloadCount) ? ` · ${new Intl.NumberFormat('en').format(release.asset.downloadCount)} downloads` : ''}</span><div class="verification-links">${release.checksum ? `<a href="${escapeHtml(release.checksum.url)}">${icon('check')} SHA-256 checksums</a>` : ''}${release.securityReport ? `<a href="${escapeHtml(release.securityReport.url)}">${icon('shield')} Security report</a>` : ''}</div></div></details>
+			<details class="file-details"><summary>Files &amp; verification ${icon('chevron')}</summary><div class="file-details-content">${release.asset ? `<span class="asset-name">${escapeHtml(release.asset.name)}</span><span>${formatSize(release.asset.size)}${Number.isFinite(release.asset.downloadCount) ? ` · ${new Intl.NumberFormat('en').format(release.asset.downloadCount)} downloads` : ''}</span>` : ''}<div class="verification-links">${release.checksum ? `<a href="${escapeHtml(release.checksum.url)}">${icon('check')} SHA-256 checksums</a>` : ''}${release.securityReport ? `<a href="${escapeHtml(release.securityReport.url)}">${icon('shield')} Security report</a>` : ''}</div></div></details>
 		</td>
 	</tr>${renderSecurityRow(release, securityReport, releaseId(release))}`
 }
@@ -137,7 +137,7 @@ export function renderPage({ releases, generatedAt, siteUrl, config, securityRep
 			applicationCategory: 'GameApplication',
 			operatingSystem: 'Windows',
 			image: new URL('/assets/hammer.png', siteUrl).href,
-			...(stable ? { softwareVersion: stable.version, downloadUrl: stable.asset.url, datePublished: stable.publishedAt } : {}),
+			...(stable ? { softwareVersion: stable.version, downloadUrl: stable.asset?.url ?? stable.releaseUrl, datePublished: stable.publishedAt } : {}),
 			isAccessibleForFree: true,
 			offers: { '@type': 'Offer', price: 0 },
 			sameAs: repositoryUrl,

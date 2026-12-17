@@ -28,7 +28,8 @@ export function validateSecurityCatalog({ releases, securityReports, links, tags
     }
     if (summary.state === "available") {
       available++;
-      assert(release.securityReport && isHash(summary.bundleSha256) && isHash(summary.archiveSha256), "Available security evidence must identify its verified archives.");
+      assert(release.securityReport && isHash(summary.bundleSha256) &&
+        (release.asset ? isHash(summary.archiveSha256) : summary.virusTotal?.blocked?.includes("windows-x64")), "Available security evidence must identify its verified archives.");
       assert(summary.workflowUrl === `https://github.com/${repository}/actions/runs/${release.build}`, "Security workflow must match the release build.");
       assert(links.has(summary.workflowUrl), `Security workflow is not linked: ${release.tag}`);
       assert(Array.isArray(summary.scanners) && summary.scanners.length === scannerIds.length, "Security summary must distinguish all five scanner scopes.");

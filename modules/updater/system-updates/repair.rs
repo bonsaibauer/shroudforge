@@ -82,8 +82,12 @@ pub fn refresh_cached_repair_status(root: &std::path::Path) -> Result<bool, Stri
     {
         shroudforge_loader_config::config::update_loader(root, |config| {
             let latest = &mut config["modules"]["updates"]["system"]["latestRelease"];
+            // An app-only check stores an installer, never a repair ZIP.
+            if latest["desktopOnly"] == true {
+                *latest = serde_json::Value::Null;
+                return Ok(());
+            }
             if let Some(latest) = latest.as_object_mut() {
-                latest.remove("desktopOnly");
                 latest.insert("repairRequired".into(), true.into());
                 latest.insert("mandatory".into(), true.into());
                 latest.insert("updateAvailable".into(), true.into());

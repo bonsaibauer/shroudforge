@@ -346,6 +346,17 @@ def virus_total_package_table(report: dict[str, Any]) -> list[str]:
     files = report.get("files") or []
     if not files:
         return lines + ["| Result | Details |", "|---|---|", "| ⚠️ No package results | Individual package analyses are not available. |"]
+    policy = report.get("policy") or {}
+    if policy.get("malicious_by_platform"):
+        threshold = policy["malicious_blocking_threshold"]
+        scope = "the affected platforms" if policy["partial_publication_allowed"] else "the entire release"
+        lines.append(f"At {threshold} malicious detections on one platform, VirusTotal blocks {scope}. "
+                     "Runtime ZIPs count towards Windows x64.")
+        lines.extend(["", "| Platform | Malicious | Threshold reached |", "|---|---:|---|"])
+        for platform, count in sorted(policy["malicious_by_platform"].items()):
+            reached = "Yes" if platform in policy["blocked_platforms"] else "No"
+            lines.append(f"| {markdown_cell(platform)} | {count} | {reached} |")
+        lines.append("")
     lines.extend([
         "| Package | Result | Malicious | Suspicious | VirusTotal | SHA-256 |",
         "|---|---|---:|---:|---|---|",

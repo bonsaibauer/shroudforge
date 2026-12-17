@@ -69,9 +69,18 @@ jobs:
             .[][]
             | select(.draft == false and .prerelease == true)
             | (.tag_name | strings | capture("^v(?<major>0|[1-9][0-9]*)\\.(?<minor>0|[1-9][0-9]*)\\.(?<patch>0|[1-9][0-9]*)-dev\\.(?<build>0|[1-9][0-9]*)$")) as $version
-            | "shroudforge-\($version.major).\($version.minor).\($version.patch)-\($version.build).zip" as $archive
-            | select(uploaded_asset($archive; $repository; .tag_name)
+            | "\($version.major).\($version.minor).\($version.patch)-\($version.build)" as $suffix
+            | "shroudforge-\($suffix).zip" as $archive
+            | . as $release
+            | select((uploaded_asset($archive; $repository; .tag_name)
                 and uploaded_asset("\($archive).sha256"; $repository; .tag_name))
+              or ((all(.assets[]?; .name != $archive and .name != "\($archive).sha256"))
+                and uploaded_asset("security-report-\($suffix).zip"; $repository; .tag_name)
+                and uploaded_asset("security-report-\($suffix).zip.sha256"; $repository; .tag_name)
+                and any(.assets[]?.name; . as $name
+                  | (startswith("desktop-shroudforge-\($suffix)-") or startswith("cli-shroudforge-\($suffix)-"))
+                  and ($release | uploaded_asset($name; $repository; .tag_name)
+                    and uploaded_asset("\($name).sha256"; $repository; .tag_name)))))
             | select(.html_url == "https://github.com/\($repository)/releases/tag/\(.tag_name)")
             | select((.published_at | type) == "string" and .published_at != "")
             | {

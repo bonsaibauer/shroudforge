@@ -69,26 +69,43 @@ pub type DesktopHandoff = Box<dyn FnOnce() -> Result<(), String>>;
 pub type PrepareDesktop =
     fn(&std::path::Path, &serde_json::Value) -> Result<Option<DesktopHandoff>, String>;
 static DESKTOP_UPDATE: std::sync::OnceLock<PrepareDesktop> = std::sync::OnceLock::new();
-static DESKTOP_VERSION: std::sync::OnceLock<(&'static str, u64)> = std::sync::OnceLock::new();
-pub fn register_desktop_update(prepare: PrepareDesktop, version: &'static str, build: u64) {
+static DESKTOP_VERSION: std::sync::OnceLock<(&'static str, u64, Platform)> =
+    std::sync::OnceLock::new();
+pub fn register_desktop_update(
+    prepare: PrepareDesktop,
+    version: &'static str,
+    build: u64,
+    platform: Platform,
+) {
     let _ = DESKTOP_UPDATE.set(prepare);
-    let _ = DESKTOP_VERSION.set((version, build));
+    let _ = DESKTOP_VERSION.set((version, build, platform));
 }
 
 pub fn platform_release(
     package: ReleasePackage,
     prerelease: bool,
+    version: &str,
+    build: u64,
 ) -> Result<Option<release::Release>, String> {
     let mut provider = provider_config::default_system_provider();
     provider.include_prereleases = prerelease;
-    fetch_system_release::fetch_for_package(
+    fetch_system_release::fetch_for_installation(
         package,
         &provider,
-        env!("CARGO_PKG_VERSION"),
+        version,
         None,
         None,
+        None,
+        Some(build),
         None,
     )
+    .map(|selected| {
+        selected.map(|(release, _)| release).filter(|release| {
+            release.base_version == version
+                && release.build == build
+                && release.prerelease == prerelease
+        })
+    })
 }
 
 #[cfg(not(windows))]
