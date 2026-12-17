@@ -31,11 +31,14 @@ pub fn register() {
         option_env!("SHROUDFORGE_DESKTOP_VERSION"),
         option_env!("SHROUDFORGE_DESKTOP_BUILD").and_then(|value| value.parse::<u64>().ok()),
     ) {
-        updater::register_desktop_update(prepare, version, build);
+        updater::register_desktop_update(prepare, version, build, platform());
     }
 }
 
 fn prepare(root: &Path, request: &serde_json::Value) -> Result<Option<DesktopHandoff>, String> {
+    if request["desktopUpdate"] == false {
+        return Ok(None);
+    }
     let (Some(version), Some(build)) = (
         option_env!("SHROUDFORGE_DESKTOP_VERSION"),
         option_env!("SHROUDFORGE_DESKTOP_BUILD"),
@@ -60,9 +63,12 @@ fn prepare(root: &Path, request: &serde_json::Value) -> Result<Option<DesktopHan
         return Ok(None);
     };
     let package = ReleasePackage::Desktop(platform());
-    let release = updater::platform_release(package, request["prerelease"] == true)?
-        .filter(|r| r.base_version == base && r.build == number)
-        .ok_or("No matching desktop package. Check for updates again.")?;
+    let Some(release) =
+        updater::platform_release(package, request["prerelease"] == true, base, number)?
+    else {
+        // A missing app installer must never prevent an independent client ZIP update.
+        return Ok(None);
+    };
     let dir = dirs::data_local_dir()
         .ok_or("Missing application data directory")?
         .join(ID)

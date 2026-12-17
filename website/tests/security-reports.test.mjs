@@ -4,6 +4,9 @@ import test from "node:test";
 import { zipSync, strToU8 } from "fflate";
 import { normalizeSecurityReport, readSecurityReports } from "../tools/security-reports.mjs";
 import { renderSecurityRow, renderVirusTotalLink } from "../src/render-security.mjs";
+import { normalizeReleases, releasePackages } from "../tools/github-releases.mjs";
+import { renderPage } from "../src/render-page.mjs";
+import config from "../config.mjs";
 
 const repository = "example/shroudforge";
 const archiveSha256 = "a".repeat(64);
@@ -83,6 +86,47 @@ function multiPackageFixture() {
   });
   report.scanners[4].archive_count = 15;
   return { release, report, hashes };
+}
+
+for (const target of ["windows-x64", "linux-x64"]) {
+  test(`partial release keeps verified evidence without publishing ${target}`, () => {
+    const { release, report, hashes } = multiPackageFixture();
+    const vt = report.scanners[4];
+    const held = vt.files.filter(file => file.archive.includes(target) ||
+      (target === "windows-x64" && file.archive.endsWith(".zip")));
+    const names = held.map(file => file.archive);
+    for (const file of held.slice(0, 2)) {
+      file.stats.malicious = file.finding_count = 1;
+      file.status = "findings";
+    }
+    vt.status = "findings";
+    vt.finding_count = vt.malicious_count = 2;
+    vt.policy = { partial_publication_allowed: true, malicious_blocks_publication: false,
+      withheld_packages: names, blocked_platforms: [target], malicious_blocking_threshold: 2,
+      malicious_by_platform: { [target]: 2 } };
+    const assets = [...releasePackages(release), release.securityReport].filter(file => !names.includes(file.name))
+      .flatMap(file => ["", ".sha256"].map(suffix => ({ name: file.name + suffix, state: "uploaded",
+        browser_download_url: file.url + suffix, size: 1234, download_count: 0 })));
+    const tag = release.tag.replace("-build.", "-dev.");
+    for (const asset of assets) asset.browser_download_url = asset.browser_download_url.replace(release.tag, tag);
+    const raw = { tag_name: tag, assets, prerelease: true, draft: false,
+      html_url: `https://github.com/${repository}/releases/tag/${tag}`, published_at: "2026-12-17T00:00:00Z" };
+    const [partial] = normalizeReleases([raw], repository);
+    if (target === "windows-x64") hashes.archiveSha256 = null;
+    const result = normalize(report, partial, hashes);
+    assert.equal(result.state, "available", result.message);
+    assert.equal(result.status, "findings");
+    assert.ok(result.message.includes(target));
+    assert.equal(result.virusTotal.files.length, vt.files.length - names.length);
+    const html = renderPage({ releases: [partial], config, generatedAt: raw.published_at, siteUrl: config.siteUrl,
+      securityReports: { [partial.tag]: result } });
+    for (const name of names) assert.ok(!html.includes(name));
+    for (const file of releasePackages(partial)) assert.ok(html.includes(file.url));
+    assert.equal(normalize(report, release, checksums).state, "invalid");
+    assert.equal(normalize(report, { ...partial, prerelease: false }, hashes).state, "invalid");
+    vt.policy.withheld_packages.pop();
+    assert.equal(normalize(report, partial, hashes).state, "invalid");
+  });
 }
 
 test("all platform, CLI and runtime packages retain their own verified results and rendered links", () => {

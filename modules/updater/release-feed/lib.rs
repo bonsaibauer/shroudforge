@@ -7,6 +7,7 @@ pub const SHROUDFORGE_PROJECT_ID: &str = "bonsaibauer/shroudforge";
 
 #[derive(Clone, Debug)]
 pub struct ReleaseMetadata {
+    pub target: UpdateTarget,
     pub version: String,
     pub base_version: String,
     pub build: u64,
@@ -15,6 +16,21 @@ pub struct ReleaseMetadata {
     pub release_url: String,
     pub body: String,
     pub prerelease: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateTarget {
+    Package,
+    ClientAndDesktop,
+    DesktopOnly,
+}
+
+#[derive(Clone, Copy)]
+pub struct ClientCheck<'a> {
+    pub client_build: u64,
+    pub platform: Platform,
+    pub desktop_version: &'a str,
+    pub desktop_build: u64,
 }
 
 #[derive(Deserialize)]
@@ -161,6 +177,7 @@ pub fn fetch_package(
         cached_checksum,
         cached_download_url,
         None,
+        None,
     )
 }
 
@@ -175,6 +192,7 @@ pub fn fetch_package_preferring_build(
     cached_checksum: Option<&str>,
     cached_download_url: Option<&str>,
     installed_build: Option<u64>,
+    client_check: Option<ClientCheck<'_>>,
 ) -> Result<Option<ReleaseMetadata>, String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(15))
@@ -191,20 +209,34 @@ pub fn fetch_package_preferring_build(
         .filter(|(version, _)| Version::parse(version).is_ok());
     let mut selected = None;
     if let Some((version, build)) = installed {
+        // A queued desktop handoff is pinned to one tag. Only repairs may
+        // fall back to another compatible build when the tag is missing.
+        let desktop = matches!(package, Package::Desktop(_));
         for kind in ["build", "dev"] {
+            if desktop && (kind == "dev") != include_prereleases {
+                continue;
+            }
             let tag_url = format!("{url}/tags/v{version}-{kind}.{build}");
             let release = github_release_json::<GithubRelease>(&client, &tag_url)?;
-            selected = select_release(release.into_iter().collect(), package, true, installed)
+            selected = select_release(release.as_slice(), package, true, installed)
                 .filter(|(release, _)| release.base_version == version && release.build == build);
             if selected.is_some() {
                 break;
             }
         }
+        if desktop && selected.is_none() {
+            return Ok(None);
+        }
     }
     if selected.is_none() {
-        let releases =
+        let releases: Vec<GithubRelease> =
             github_release_json(&client, &format!("{url}?per_page=100"))?.unwrap_or_default();
-        selected = select_release(releases, package, include_prereleases, installed);
+        selected = match (package, client_check, installed) {
+            (Package::Client, Some(check), None) => {
+                select_client_update(&releases, include_prereleases, current_version, check)
+            }
+            _ => select_release(&releases, package, include_prereleases, installed),
+        };
     }
     let Some((mut release, checksum_url)) = selected else {
         return Ok(None);
@@ -248,14 +280,60 @@ fn github_release_json<T: serde::de::DeserializeOwned>(
         .map_err(|error| format!("Invalid GitHub response: {error}"))
 }
 
+// A development build can publish either component independently. Keep one
+// queue item and one metadata request. Never derive app availability from a ZIP.
+fn select_client_update(
+    releases: &[GithubRelease],
+    prereleases: bool,
+    client_version: &str,
+    check: ClientCheck<'_>,
+) -> Option<(ReleaseMetadata, String)> {
+    let mut client = select_release(releases, Package::Client, prereleases, None);
+    let desktop = select_release(
+        releases,
+        Package::Desktop(check.platform),
+        prereleases,
+        None,
+    )
+    .filter(|(app, _)| {
+        is_update_available(
+            check.desktop_version,
+            check.desktop_build,
+            &app.base_version,
+            app.build,
+        )
+    });
+    if let Some((game, _)) = &mut client
+        && is_update_available(
+            client_version,
+            check.client_build,
+            &game.base_version,
+            game.build,
+        )
+    {
+        if desktop
+            .as_ref()
+            .is_some_and(|(app, _)| app.version == game.version)
+        {
+            game.target = UpdateTarget::ClientAndDesktop;
+        }
+        return client;
+    }
+    if let Some((mut app, checksum)) = desktop {
+        app.target = UpdateTarget::DesktopOnly;
+        return Some((app, checksum));
+    }
+    client
+}
+
 fn select_release(
-    releases: Vec<GithubRelease>,
+    releases: &[GithubRelease],
     package: Package,
     include_prereleases: bool,
     installed: Option<(&str, u64)>,
 ) -> Option<(ReleaseMetadata, String)> {
     releases
-        .into_iter()
+        .iter()
         .filter(|release| !release.draft)
         .filter_map(|release| {
             let version = release.tag_name.trim_start_matches('v').to_owned();
@@ -268,13 +346,14 @@ fn select_release(
             let (download_url, checksum_url) =
                 package.assets(&release.assets, &base_version, build)?;
             let metadata = ReleaseMetadata {
+                target: UpdateTarget::Package,
                 version,
                 base_version,
                 build,
                 download_url,
                 checksum: None,
-                release_url: release.html_url,
-                body: release.body,
+                release_url: release.html_url.clone(),
+                body: release.body.clone(),
                 prerelease: release.prerelease,
             };
             Some(((exact, parsed, build), (metadata, checksum_url)))
@@ -345,6 +424,87 @@ mod tests {
     use super::*;
 
     #[test]
+    fn partial_dev_builds_only_offer_existing_packages_on_each_platform() {
+        for version in ["1.9.0", "2.10.3"] {
+            for platform in [
+                Platform::WindowsX64,
+                Platform::WindowsArm64,
+                Platform::LinuxX64,
+                Platform::LinuxArm64,
+                Platform::MacUniversal,
+            ] {
+                let check = ClientCheck {
+                    platform,
+                    client_build: 11,
+                    desktop_version: version,
+                    desktop_build: 11,
+                };
+                let release = |build, packages: &[Package]| {
+                    let prerelease = build != 11;
+                    let kind = if prerelease { "dev" } else { "build" };
+                    GithubRelease {
+                        tag_name: format!("v{version}-{kind}.{build}"),
+                        draft: false,
+                        prerelease,
+                        body: String::new(),
+                        html_url: String::new(),
+                        assets: packages
+                            .iter()
+                            .flat_map(|package| {
+                                let name = package.file_name(version, build);
+                                [name.clone(), format!("{name}.sha256")]
+                            })
+                            .map(|name| GithubAsset {
+                                browser_download_url: name.clone(),
+                                name,
+                            })
+                            .collect(),
+                    }
+                };
+                let app = Package::Desktop(platform);
+                let mut releases = vec![
+                    release(11, &[Package::Client, Package::Server, app]),
+                    release(12, &[Package::Client, app]),
+                ];
+                let choose = |releases: &[GithubRelease], dev, check| {
+                    let (selected, _) =
+                        select_client_update(releases, dev, version, check).unwrap();
+                    (selected.build, selected.target)
+                };
+                assert_eq!(choose(&releases, false, check), (11, UpdateTarget::Package));
+                assert_eq!(
+                    choose(&releases, true, check),
+                    (12, UpdateTarget::ClientAndDesktop)
+                );
+                // Removing only the installer checksum also disqualifies the installer.
+                releases[1].assets.pop();
+                assert_eq!(choose(&releases, true, check), (12, UpdateTarget::Package));
+                let installed = ClientCheck {
+                    client_build: 12,
+                    ..check
+                };
+                assert_eq!(
+                    choose(&releases, true, installed),
+                    (12, UpdateTarget::Package)
+                );
+                releases.push(release(13, &[app]));
+                assert_eq!(
+                    choose(&releases, true, installed),
+                    (13, UpdateTarget::DesktopOnly)
+                );
+                assert_eq!(
+                    select_release(&releases, Package::Server, true, None)
+                        .unwrap()
+                        .0
+                        .build,
+                    11
+                );
+                assert!(select_release(&releases, Package::Cli(platform), true, None).is_none());
+            }
+        }
+    }
+
+    #[test]
     fn repair_prefers_the_installed_package_even_when_a_newer_release_exists() {
         let fixtures = || {
             [
@@ -372,15 +532,15 @@ mod tests {
                         .collect(),
                 }
             })
-            .collect()
+            .collect::<Vec<_>>()
         };
         let (exact, _) =
-            select_release(fixtures(), Package::Server, false, Some(("1.9.0", 10))).unwrap();
+            select_release(&fixtures(), Package::Server, false, Some(("1.9.0", 10))).unwrap();
         assert_eq!(exact.build, 10);
         let (fallback, _) =
-            select_release(fixtures(), Package::Server, false, Some(("1.9.0", 11))).unwrap();
+            select_release(&fixtures(), Package::Server, false, Some(("1.9.0", 11))).unwrap();
         assert_eq!(fallback.build, 12);
-        let (update, _) = select_release(fixtures(), Package::Server, true, None).unwrap();
+        let (update, _) = select_release(&fixtures(), Package::Server, true, None).unwrap();
         assert_eq!(update.build, 13);
     }
 

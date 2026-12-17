@@ -40,7 +40,7 @@ try {
         if ($BundleOnly) {
             lipo -create "$env:CARGO_TARGET_DIR/aarch64-apple-darwin/release/shroudforge-desktop" "$env:CARGO_TARGET_DIR/x86_64-apple-darwin/release/shroudforge-desktop" -output "$release/shroudforge-desktop"
             foreach ($binary in $cli, 'shroudforge-desktop') {
-                lipo -verify_arch arm64 x86_64 "$release/$binary"
+                lipo "$release/$binary" -verify_arch arm64 x86_64
             }
         }
     } else {

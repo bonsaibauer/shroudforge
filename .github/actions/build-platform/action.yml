@@ -1,6 +1,9 @@
 name: Build and verify a ShroudForge platform
 description: Shared dependency setup, checks, compilation and artifact transfer for all platforms.
 inputs:
+  phase:
+    required: true
+    description: Run host checks or build release packages.
   platform:
     required: true
     description: Published platform identifier.
@@ -31,7 +34,7 @@ runs:
         sudo apt-get update
         sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libdbus-1-dev libxdo-dev libfuse2t64
     - name: macOS architecture toolchain
-      if: runner.os == 'macOS'
+      if: inputs.mac-target != ''
       shell: bash
       env:
         MAC_TARGET: ${{ inputs.mac-target }}
@@ -39,8 +42,8 @@ runs:
     - name: Restore platform dependency caches
       uses: ./.github/actions/restore-build-caches
       with:
-        scope: platform-${{ inputs.platform }}-${{ inputs.mac-target }}
-        toolchain-key: ${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ hashFiles('Cargo.toml', '.cargo/config*', 'rust-toolchain*', 'dev/build/package_platform.ps1', '.github/workflows/platform-packages.yml', '.github/actions/build-platform/action.yml') }}
+        scope: platform-${{ inputs.platform }}-${{ inputs.phase }}-${{ inputs.mac-target }}
+        toolchain-key: ${{ runner.os }}-${{ runner.arch }}-${{ env.ImageOS }}-${{ env.ImageVersion }}-${{ hashFiles('Cargo.toml', '.cargo/config*', 'rust-toolchain*') }}
     - name: Build existing Modloader frontend
       working-directory: modules/modloader/ui
       shell: bash
@@ -48,16 +51,18 @@ runs:
         npm ci
         npm run build
     - name: Check platform-specific desktop and server code
+      if: inputs.phase == 'checks'
       shell: pwsh
       run: |
         $PSNativeCommandUseErrorActionPreference = $true
-        cargo check --locked -p shroudforge-desktop --features desktop -p shroudforge-cli
+        cargo check --locked --timings -p shroudforge-desktop --features desktop -p shroudforge-cli
         cargo test --locked -p shroudforge-release-feed --lib
         cargo test --locked -p shroudforge-logging --lib
         cargo test --locked -p shroudforge-updater --lib installation::tests
         cargo test --locked -p shroudforge-updater --lib installation_availability_tests
         cargo test --locked -p shroudforge-modloader-ui --lib host::desktop::tests
     - name: Bundle desktop and CLI
+      if: inputs.phase == 'package'
       env:
         PLATFORM: ${{ inputs.platform }}
         BUNDLES: ${{ inputs.bundles }}
@@ -69,7 +74,7 @@ runs:
         if ($env:MAC_TARGET) { $options.MacTarget = $env:MAC_TARGET }
         ./dev/build/package_platform.ps1 -Platform $env:PLATFORM -Bundles $env:BUNDLES -Version $env:GITHUB_REF_NAME -BuildNumber $env:GITHUB_RUN_ID @options
     - uses: actions/upload-artifact@v7
-      if: runner.os != 'macOS'
+      if: inputs.phase == 'package' && runner.os != 'macOS'
       with:
         name: platform-${{ inputs.platform }}-${{ github.run_id }}
         path: build/platform-packages/*
@@ -77,7 +82,7 @@ runs:
         retention-days: 1
         compression-level: 0
     - name: Save macOS architecture binaries
-      if: runner.os == 'macOS'
+      if: inputs.phase == 'package' && runner.os == 'macOS'
       uses: actions/upload-artifact@v7
       with:
         name: macos-${{ inputs.mac-target }}-${{ github.run_id }}
@@ -89,7 +94,7 @@ runs:
       if: always()
       uses: actions/upload-artifact@v7
       with:
-        name: cargo-timings-${{ inputs.platform }}-${{ inputs.mac-target }}-${{ github.run_id }}
+        name: cargo-timings-${{ inputs.platform }}-${{ inputs.phase }}-${{ inputs.mac-target }}-${{ github.run_id }}
         path: target/cargo-timings/*.html
         if-no-files-found: warn
         retention-days: 7

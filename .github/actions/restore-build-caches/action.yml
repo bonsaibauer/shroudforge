@@ -48,5 +48,5 @@ runs:
         CACHE_SCOPE: ${{ inputs.scope }}
         CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
       run: |
-        $result = if ($env:CACHE_HIT -eq 'true') { 'exact hit' } else { 'partial restore or cold cache' }
-        "| Dependency cache | Result |`n| --- | --- |`n| $env:CACHE_SCOPE | $result |" >> $env:GITHUB_STEP_SUMMARY
+        $result = if ($env:CACHE_HIT -eq 'true') { '✅ Exact hit. Dependencies are ready from cache.' } else { '🔄 Partial restore or cold cache. Missing dependencies will be downloaded.' }
+        "| ⚡ Dependency cache | Result |`n| --- | --- |`n| $env:CACHE_SCOPE | $result |" >> $env:GITHUB_STEP_SUMMARY

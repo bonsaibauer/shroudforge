@@ -83,19 +83,33 @@ fn check_target(
         })
         .unwrap_or(0);
     let cached_release = config.pointer("/modules/updates/system/latestRelease");
-    let result = crate::fetch_system_release::fetch_for_package(
-        if remote.is_some() {
-            crate::ReleasePackage::Server
-        } else {
-            crate::fetch_system_release::installation_package(root)?
-        },
+    let package = if remote.is_some() {
+        crate::ReleasePackage::Server
+    } else {
+        crate::fetch_system_release::installation_package(root)?
+    };
+    let client_check = crate::DESKTOP_VERSION
+        .get()
+        .filter(|_| package == crate::ReleasePackage::Client && !local_repair_required)
+        .map(
+            |&(desktop_version, desktop_build, platform)| shroudforge_release_feed::ClientCheck {
+                client_build: current_build,
+                platform,
+                desktop_version,
+                desktop_build,
+            },
+        );
+    let result = crate::fetch_system_release::fetch_for_installation(
+        package,
         &provider,
         current_version,
         cached_release.and_then(|release| release["version"].as_str()),
         cached_release.and_then(|release| release["checksum"].as_str()),
         cached_release.and_then(|release| release["downloadUrl"].as_str()),
+        None,
+        client_check,
     )?;
-    let Some(release) = result else {
+    let Some((release, target)) = result else {
         let checked_at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
@@ -112,22 +126,15 @@ fn check_target(
     } else {
         local_repair_required
     };
-    let game_update = repair_required
+    let desktop_only = target == shroudforge_release_feed::UpdateTarget::DesktopOnly;
+    let update_available = desktop_only
+        || repair_required
         || crate::is_update_available(
             current_version,
             current_build,
             &release.base_version,
             release.build,
         );
-    let desktop_update = remote.is_none()
-        && crate::fetch_system_release::installation_package(root)?
-            == crate::ReleasePackage::Client
-        && crate::DESKTOP_VERSION
-            .get()
-            .is_some_and(|(version, build)| {
-                crate::is_update_available(version, *build, &release.base_version, release.build)
-            });
-    let update_available = game_update || desktop_update;
     let mandatory = release.mandatory || repair_required;
     let checked_at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -149,7 +156,11 @@ fn check_target(
             "updateAvailable": update_available,
             "checkedAt": checked_at
         });
-        if desktop_update && !game_update {
+        if client_check.is_some() {
+            latest["desktopUpdate"] =
+                (target != shroudforge_release_feed::UpdateTarget::Package).into();
+        }
+        if desktop_only {
             latest["desktopOnly"] = true.into();
         }
         if let Some(installed) = &remote {

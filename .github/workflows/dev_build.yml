@@ -1,4 +1,4 @@
-name: ShroudForge Dev Build
+name: "Build: ShroudForge Dev"
 
 on:
   push:
@@ -491,13 +491,11 @@ jobs:
           fi
 
       - name: Submit release packages and collect VirusTotal analyses
-        id: virustotal_scan
-        continue-on-error: true
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
-        run: bash dev/build/scan_release_with_virustotal.sh --receive-artifacts --archive-directory build --report-path virustotal-release.json
+        run: bash dev/build/scan_release_with_virustotal.sh --allow-partial --receive-artifacts --archive-directory build --report-path virustotal-release.json
 
       - name: Save VirusTotal report
         if: always()
@@ -505,23 +503,8 @@ jobs:
         with:
           name: virustotal-release-report-${{ github.run_id }}
           path: virustotal-release.json
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 1
-
-      - name: Enforce VirusTotal release scan result
-        if: always()
-        shell: pwsh
-        env:
-          VIRUSTOTAL_SCAN_OUTCOME: ${{ steps.virustotal_scan.outcome }}
-        run: |
-          if (-not (Test-Path -LiteralPath 'virustotal-release.json')) {
-            throw "VirusTotal did not produce a scan report. Scan step: $env:VIRUSTOTAL_SCAN_OUTCOME"
-          }
-          $report = Get-Content -LiteralPath 'virustotal-release.json' -Raw | ConvertFrom-Json
-          $maliciousCount = [int]$report.malicious_count
-          if ($env:VIRUSTOTAL_SCAN_OUTCOME -ne 'success' -or $report.status -notin @('clean', 'warning', 'findings') -or $maliciousCount -ge 2) {
-            throw "VirusTotal result is '$($report.status)' with $($report.malicious_count) malicious detection(s). See the unified release security report for details."
-          }
 
   clamav:
     name: Scan built release with Trivy and ClamAV
@@ -652,7 +635,7 @@ jobs:
           retention-days: 1
 
   security-report:
-    name: Unified release security report
+    name: Security, performance and status reports
     if: always()
     needs: [build, native-inputs, native, proxies, rust, diagnostics, platforms, security, defender, clamav, virustotal]
     runs-on: ubuntu-24.04
@@ -663,16 +646,16 @@ jobs:
       - name: Check out report generator
         uses: actions/checkout@v7
 
-      - name: Record measured workflow timings
+      - name: Prepare report folders
+        run: mkdir -p security-reports/performance security-reports/trivy-filesystem security-reports/defender security-reports/release security-reports/virustotal
+
+      - name: Collect measured workflow timings
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" |
-            python3 dev/build/write_build_timing_summary.py
-
-      - name: Prepare report folders
-        run: mkdir -p security-reports/trivy-filesystem security-reports/defender security-reports/release security-reports/virustotal
+            python3 dev/build/write_build_timing_summary.py --output security-reports/performance/build-performance.json
 
       - name: Download Trivy filesystem report
         if: always()
@@ -706,7 +689,7 @@ jobs:
           name: virustotal-release-report-${{ github.run_id }}
           path: security-reports/virustotal
 
-      - name: Write unified release security report
+      - name: Write unified workflow report
         if: always()
         env:
           BUILD_JOB_RESULT: >-
@@ -722,7 +705,7 @@ jobs:
           RELEASE_SCAN_JOB_RESULT: ${{ needs.clamav.result }}
           VIRUSTOTAL_JOB_RESULT: ${{ needs.virustotal.result }}
           RELEASE_VERSION: ${{ needs.build.outputs.version || 'unknown' }}
-        run: python3 dev/build/write_release_security_report.py aggregate --reports-dir security-reports --output-dir security-reports/unified
+        run: python3 dev/build/write_release_security_report.py aggregate --reports-dir security-reports --output-dir security-reports/unified --performance-report security-reports/performance/build-performance.json
 
       - name: Package security reports for the release
         if: always()
@@ -791,6 +774,7 @@ jobs:
           python3 -m zipfile -e "$archive" release-security-report/unpacked
           test -s release-security-report/unpacked/release-body.md
           python3 dev/build/receive_release_artifacts.py --directory build \
+            --allow-partial --publish-directory publish-packages \
             --verify-report release-security-report/unpacked/virustotal/virustotal-release.json
 
       - name: Publish development prerelease
@@ -801,14 +785,7 @@ jobs:
           name: Dev v${{ needs.build.outputs.version }}
           target_commitish: ${{ github.sha }}
           files: |
-            build/shroudforge-*.zip
-            build/shroudforge-*.zip.sha256
-            build/client-shroudforge-*.zip
-            build/client-shroudforge-*.zip.sha256
-            build/server-shroudforge-*.zip
-            build/server-shroudforge-*.zip.sha256
-            build/desktop-shroudforge-*
-            build/cli-shroudforge-*
+            publish-packages/*
             release-security-report/*.zip
             release-security-report/*.zip.sha256
           body_path: changelog/${{ needs.build.outputs.version }}.md
@@ -817,7 +794,7 @@ jobs:
           make_latest: false
 
   website:
-    name: Deploy development download website after prerelease
+    name: "Deploy: Website Dev"
     if: github.event_name == 'push'
     needs: [build, publish]
     permissions:

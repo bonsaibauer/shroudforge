@@ -191,39 +191,44 @@ def markdown_cell(value: Any) -> str:
 def status_label(report: dict[str, Any]) -> str:
     status = report.get("status", "error")
     return {
-        "clean": "Clean",
-        "warning": "Warning",
-        "findings": "Findings",
-        "skipped": "Skipped",
-        "error": "Error",
+        "clean": "✅ Clean",
+        "warning": "⚠️ Review recommended",
+        "findings": "🔎 Findings to review",
+        "skipped": "⏭️ Skipped",
+        "error": "❌ Scan incomplete",
     }.get(str(status).lower(), str(status))
 
 
 def job_result_label(value: Any) -> str:
     return {
-        "success": "Succeeded",
-        "failure": "Failed",
-        "cancelled": "Cancelled",
-        "skipped": "Skipped",
-    }.get(str(value).lower(), "Unknown")
+        "success": "✅ Passed",
+        "failure": "❌ Failed",
+        "cancelled": "⏹️ Cancelled",
+        "skipped": "⏭️ Skipped",
+        "completed": "✅ Passed",
+        "in_progress": "⏳ Running",
+        "queued": "🕒 Waiting",
+        "pending": "🕒 Waiting",
+        "requested": "🕒 Waiting",
+    }.get(str(value).lower(), "❔ Unknown")
 
 
 def sarif_status_label(value: Any) -> str:
     return {
-        "success": "Uploaded",
-        "failure": "Failed",
-        "skipped": "Skipped",
-        "cancelled": "Cancelled",
-    }.get(str(value).lower(), "Unknown")
+        "success": "✅ Uploaded",
+        "failure": "❌ Failed",
+        "skipped": "⏭️ Skipped",
+        "cancelled": "⏹️ Cancelled",
+    }.get(str(value).lower(), "❔ Unknown")
 
 
 def signature_status_label(value: Any) -> str:
     return {
-        "success": "updated",
-        "warning": "Warning, using existing signatures",
-        "failure": "failed",
-        "skipped": "skipped",
-        "not_attempted": "not started",
+        "success": "✅ Updated",
+        "warning": "⚠️ Using existing signatures",
+        "failure": "❌ Failed",
+        "skipped": "⏭️ Skipped",
+        "not_attempted": "🕒 Not started",
     }.get(str(value).lower(), str(value))
 
 
@@ -337,10 +342,21 @@ def collect_details(reports: list[dict[str, Any]]) -> list[dict[str, str]]:
 
 
 def virus_total_package_table(report: dict[str, Any]) -> list[str]:
-    lines = ["", "## VirusTotal package results", ""]
+    lines = ["", "### 📦 VirusTotal package results", ""]
     files = report.get("files") or []
     if not files:
-        return lines + ["No individual package analyses are available."]
+        return lines + ["| Result | Details |", "|---|---|", "| ⚠️ No package results | Individual package analyses are not available. |"]
+    policy = report.get("policy") or {}
+    if policy.get("malicious_by_platform"):
+        threshold = policy["malicious_blocking_threshold"]
+        scope = "the affected platforms" if policy["partial_publication_allowed"] else "the entire release"
+        lines.append(f"At {threshold} malicious detections on one platform, VirusTotal blocks {scope}. "
+                     "Runtime ZIPs count towards Windows x64.")
+        lines.extend(["", "| Platform | Malicious | Threshold reached |", "|---|---:|---|"])
+        for platform, count in sorted(policy["malicious_by_platform"].items()):
+            reached = "Yes" if platform in policy["blocked_platforms"] else "No"
+            lines.append(f"| {markdown_cell(platform)} | {count} | {reached} |")
+        lines.append("")
     lines.extend([
         "| Package | Result | Malicious | Suspicious | VirusTotal | SHA-256 |",
         "|---|---|---:|---:|---|---|",
@@ -359,8 +375,111 @@ def virus_total_package_table(report: dict[str, Any]) -> list[str]:
             f"{markdown_cell(stats.get('suspicious') if completed else None)} | "
             f"{link} | {digest if valid_hash else 'Not available'} |"
         )
-    lines.extend(["", "Counts belong to each package separately. A checksum lookup is not evidence of a completed scan."])
+    lines.extend([
+        "",
+        "| ℹ️ How to read this table | Counts belong to each package. A checksum lookup does not mean a scan completed. |",
+    ])
     return lines
+
+
+def load_performance_report(path: Path | None) -> dict[str, Any]:
+    if path is None or not path.is_file():
+        return {"jobs": [], "error": "Performance timing data was not collected."}
+    try:
+        report = json.loads(read_text(path))
+    except json.JSONDecodeError as error:
+        return {"jobs": [], "error": f"Performance timing data is invalid: {error}"}
+    if not isinstance(report, dict) or not isinstance(report.get("jobs"), list):
+        return {"jobs": [], "error": "Performance timing data has an unexpected format."}
+    return report
+
+
+def security_overview(reports: list[dict[str, Any]]) -> tuple[str, str]:
+    statuses = {str(report.get("status", "error")).lower() for report in reports}
+    if "error" in statuses:
+        return "❌ Attention needed", "At least one scan could not finish. Check the scanner details below."
+    if "skipped" in statuses:
+        return "⚠️ Incomplete", "One or more scans did not run. Review the available results below."
+    if statuses & {"findings", "warning"}:
+        return "⚠️ Review results", "Scans found items to review. Open the findings table for details."
+    return "✅ Checks complete", "All available scans completed without reported findings."
+
+
+def performance_overview(report: dict[str, Any]) -> tuple[str, str, list[dict[str, Any]]]:
+    jobs = [job for job in report.get("jobs", []) if isinstance(job, dict)]
+    timed_jobs = [job for job in jobs if isinstance(job.get("duration_seconds"), (int, float))]
+    if timed_jobs:
+        return "✅ Data collected", f"Measured {len(timed_jobs)} jobs so far. Durations are listed below.", timed_jobs
+    error = str(report.get("error") or "No job timing data was available.")
+    return "⚠️ Data unavailable", error, []
+
+
+def workflow_overview(jobs: list[dict[str, Any]]) -> tuple[str, str]:
+    if not jobs:
+        return "❔ Unknown", "GitHub did not return job status information."
+    statuses = [str(job.get("status", "unknown")).lower() for job in jobs]
+    failed = sum(status == "failure" for status in statuses)
+    waiting = sum(status in {"queued", "pending", "requested"} for status in statuses)
+    running = sum(status in {"in_progress", "waiting"} for status in statuses)
+    cancelled = sum(status == "cancelled" for status in statuses)
+    skipped = sum(status == "skipped" for status in statuses)
+    if failed:
+        noun = "job" if failed == 1 else "jobs"
+        return "❌ Failed", f"{failed} {noun} failed. See the status table for their names."
+    if running or waiting:
+        activity = []
+        if running:
+            noun = "job is" if running == 1 else "jobs are"
+            activity.append(f"{running} {noun} running")
+        if waiting:
+            noun = "job is" if waiting == 1 else "jobs are"
+            activity.append(f"{waiting} {noun} waiting to start")
+        return "⏳ In progress", " and ".join(activity) + "."
+    if cancelled:
+        noun = "job was" if cancelled == 1 else "jobs were"
+        return "⏹️ Cancelled", f"{cancelled} {noun} cancelled before completion."
+    if skipped:
+        noun = "job was" if skipped == 1 else "jobs were"
+        return "⚠️ Completed with skipped jobs", f"All started jobs finished. {skipped} {noun} skipped by workflow conditions."
+    return "✅ Completed", "All reported jobs completed successfully."
+
+
+def job_status_description(job: dict[str, Any]) -> str:
+    value = str(job.get("status", "unknown")).lower()
+    if value == "failure":
+        failed_steps = [str(step) for step in job.get("failed_steps", []) if step]
+        if failed_steps:
+            return f"Failed at {', '.join(failed_steps)}. Open the linked job for the exact error."
+    return {
+        "success": "Finished successfully.",
+        "completed": "Finished successfully.",
+        "failure": "A command failed. Open this job's log for the exact error.",
+        "cancelled": "Stopped before the job completed.",
+        "skipped": "Not run because the workflow conditions did not match.",
+        "in_progress": "Still running when this snapshot was collected.",
+        "queued": "Waiting for required jobs to finish.",
+        "pending": "Waiting for required jobs to finish.",
+        "requested": "Waiting for a runner to start the job.",
+        "waiting": "Waiting for required jobs to finish.",
+    }.get(str(value).lower(), "GitHub did not provide a result.")
+
+
+def duration_label(seconds: Any) -> str:
+    if not isinstance(seconds, (int, float)):
+        return "—"
+    return f"{seconds / 60:.1f} min"
+
+
+def finding_level_label(value: Any) -> str:
+    level = str(value).lower()
+    return {
+        "error": "🔴 Error",
+        "warning": "⚠️ Warning",
+        "note": "ℹ️ Note",
+        "malware": "🦠 Malware",
+        "malicious": "🦠 Malicious",
+        "suspicious": "⚠️ Suspicious",
+    }.get(level, f"🔎 {level.title()}")
 
 
 def write_aggregate(args: argparse.Namespace) -> None:
@@ -378,8 +497,16 @@ def write_aggregate(args: argparse.Namespace) -> None:
     release_trivy = load_report(report_root / "release" / "trivy-release.json", "Trivy", "Release package", release_job)
     clamav = load_report(report_root / "release" / "clamav-release.json", "ClamAV", "ZIP and extracted release files", release_job)
     virustotal = load_report(report_root / "virustotal" / "virustotal-release.json", "VirusTotal", "Release packages (runtime, desktop and CLI)", virustotal_job)
+    performance = load_performance_report(Path(args.performance_report) if args.performance_report else None)
 
     reports = [source, defender, release_trivy, clamav, virustotal]
+    security_status, security_summary = security_overview(reports)
+    performance_status, performance_summary, timed_jobs = performance_overview(performance)
+    workflow_jobs = [
+        job for job in performance.get("jobs", [])
+        if isinstance(job, dict) and job.get("name") != "Security, performance and status reports"
+    ]
+    workflow_status, workflow_summary = workflow_overview(workflow_jobs)
     job_results = {
         "build_and_package": build_result,
         "trivy_filesystem": source_job,
@@ -395,6 +522,12 @@ def write_aggregate(args: argparse.Namespace) -> None:
         "version": os.environ.get("RELEASE_VERSION") or None,
         "commit_sha": os.environ.get("GITHUB_SHA") or None,
         "job_results": job_results,
+        "status_report": {
+            "status": workflow_status,
+            "summary": workflow_summary,
+            "jobs": workflow_jobs,
+        },
+        "performance_report": performance,
         "scanners": reports,
         "report_artifact_url": artifact_url,
     }
@@ -404,16 +537,26 @@ def write_aggregate(args: argparse.Namespace) -> None:
     write_json(output_dir / "release-security-report.json", aggregate)
 
     lines = [
-        "# Release security scan results",
+        "# 📊 Workflow reports",
         "",
-        f"**Run:** {run_id or 'unknown'}",
-        f"**Version:** {os.environ.get('RELEASE_VERSION') or 'unknown'}",
-        f"**Commit:** {os.environ.get('GITHUB_SHA') or 'unknown'}",
+        "| 🧾 Run details | Value |",
+        "|---|---|",
+        f"| Run | {markdown_cell(run_id or 'unknown')} |",
+        f"| Version | {markdown_cell(os.environ.get('RELEASE_VERSION') or 'unknown')} |",
+        f"| Commit | {markdown_cell(os.environ.get('GITHUB_SHA') or 'unknown')} |",
         "",
-        "## Scanner results",
+        "## 📊 Overview",
         "",
-        "| Scanner | Scope | Result | Findings | Errors | Warnings | Notes | SARIF upload | Scanner details |",
-        "|---|---|---|---:|---:|---:|---:|---|---|",
+        "| Report | Result | Summary |",
+        "|---|---|---|",
+        f"| 🔐 Security report | {security_status} | {security_summary} |",
+        f"| ⚡ Performance report | {performance_status} | {performance_summary} |",
+        f"| 📋 Status report | {workflow_status} | {workflow_summary} |",
+        "",
+        "## 🔐 Security report",
+        "",
+        "| Scanner | What it checks | Result | Findings | Errors | Warnings | Details |",
+        "|---|---|---|---:|---:|---:|---|",
     ]
     for report in reports:
         notes = report_notes(report)
@@ -421,27 +564,11 @@ def write_aggregate(args: argparse.Namespace) -> None:
             f"| {markdown_cell(report.get('scanner'))} | {markdown_cell(report.get('target'))} | "
             f"{markdown_cell(status_label(report))} | {markdown_cell(finding_count(report))} | "
             f"{markdown_cell(count_cell(report, 'error'))} | {markdown_cell(count_cell(report, 'warning'))} | "
-            f"{markdown_cell(count_cell(report, 'note'))} | {markdown_cell(report.get('sarif_upload_status', '—'))} | "
             f"{markdown_cell(notes)} |"
         )
-    lines.extend(
-        [
-            "",
-            "## Workflow job results",
-            "",
-            "| Job | Result |",
-            "|---|---|",
-            f"| Build and packaging | {markdown_cell(job_result_label(build_result))} |",
-            f"| Trivy filesystem scan | {markdown_cell(job_result_label(source_job))} |",
-            f"| Microsoft Defender | {markdown_cell(job_result_label(defender_job))} |",
-            f"| Trivy package scan and ClamAV | {markdown_cell(job_result_label(release_job))} |",
-            f"| VirusTotal release scan | {markdown_cell(job_result_label(virustotal_job))} |",
-        ]
-    )
-
     lines.extend(virus_total_package_table(virustotal))
     details = collect_details(reports)
-    lines.extend(["", "## Findings", ""])
+    lines.extend(["", "### 🔎 Findings to review", ""])
     if details:
         lines.extend(
             [
@@ -451,23 +578,74 @@ def write_aggregate(args: argparse.Namespace) -> None:
         )
         for item in details:
             lines.append(
-                f"| {markdown_cell(item['scanner'])} | {markdown_cell(item['level'])} | "
+                f"| {markdown_cell(item['scanner'])} | {markdown_cell(finding_level_label(item['level']))} | "
                 f"{markdown_cell(item['finding'])} | {markdown_cell(item['message'])} | "
                 f"{markdown_cell(item['location'])} |"
             )
     else:
-        lines.append("No individual findings were included in the available scanner reports.")
+        lines.append("| Result | Details |\n|---|---|\n| ℹ️ No findings listed | No individual finding details were returned by the available scanner reports. |")
 
-    lines.extend(
-        [
+    lines.extend([
+        "",
+        "## ⚡ Performance report",
+        "",
+        "| Measurement | Result |",
+        "|---|---|",
+    ])
+    if timed_jobs:
+        elapsed = performance.get("elapsed_seconds")
+        runner_seconds = performance.get("runner_seconds")
+        slowest = max(timed_jobs, key=lambda job: job.get("duration_seconds", 0))
+        lines.extend([
+            f"| ⏱️ Workflow elapsed time so far | {markdown_cell(duration_label(elapsed))} |",
+            f"| 🧮 Total runner time | {markdown_cell(duration_label(runner_seconds))} across {len(timed_jobs)} measured jobs |",
+            f"| 🐢 Longest job so far | {markdown_cell(slowest.get('name'))} ({markdown_cell(duration_label(slowest.get('duration_seconds')))}) |",
+            "| ℹ️ Snapshot scope | Captured before this report and any later publication jobs finish. |",
+            "| ℹ️ How to read runner time | It adds durations of parallel jobs. It is not the workflow's elapsed time. |",
+        ])
+        lines.extend([
             "",
-            "## Included reports",
+            "### ⏱️ Job durations",
             "",
-            "This bundle contains this Markdown report, the unified JSON report, available scanner JSON reports, SARIF files, raw logs, and the full VirusTotal Analysis API response.",
-        ]
-    )
+            "| Job | Time |",
+            "|---|---:|",
+        ])
+        for job in sorted(timed_jobs, key=lambda item: item.get("duration_seconds", 0), reverse=True):
+            lines.append(f"| {markdown_cell(job.get('name'))} | ⏱️ {markdown_cell(duration_label(job.get('duration_seconds')))} |")
+    else:
+        lines.append(f"| ⚠️ Timing data | {markdown_cell(performance_summary)} |")
+
+    lines.extend([
+        "",
+        "## 📋 Status report",
+        "",
+        "| Job | Result | What it means |",
+        "|---|---|---|",
+    ])
+    if workflow_jobs:
+        for job in workflow_jobs:
+            result = job.get("status", "unknown")
+            name = markdown_cell(job.get("name"))
+            job_url = job.get("html_url")
+            if isinstance(job_url, str) and job_url.startswith("https://github.com/") and ")" not in job_url:
+                name = f"[{name}]({job_url})"
+            lines.append(
+                f"| {name} | {markdown_cell(job_result_label(result))} | "
+                f"{markdown_cell(job_status_description(job))} |"
+            )
+    else:
+        lines.append("| Workflow jobs | ❔ Unknown | GitHub did not return job status information. |")
+
+    lines.extend([
+        "",
+        "## 📁 Detailed evidence",
+        "",
+        "| Item | Details |",
+        "|---|---|",
+        "| 📦 Report bundle | This bundle includes the Markdown report, unified JSON, performance timings, scanner JSON, SARIF files, raw logs, and VirusTotal analysis responses. |",
+    ])
     if artifact_url:
-        lines.append(f"[Open workflow run and its artifacts]({artifact_url})")
+        lines.append(f"| 🔗 Workflow run and artifacts | [Open run details and downloads]({artifact_url}) |")
     markdown = "\n".join(lines) + "\n"
     (output_dir / "release-security-report.md").write_text(markdown, encoding="utf-8")
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -500,6 +678,7 @@ def main() -> None:
     aggregate = subparsers.add_parser("aggregate")
     aggregate.add_argument("--reports-dir", required=True)
     aggregate.add_argument("--output-dir", required=True)
+    aggregate.add_argument("--performance-report")
     aggregate.set_defaults(function=write_aggregate)
 
     args = parser.parse_args()
