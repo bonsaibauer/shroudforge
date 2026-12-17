@@ -583,10 +583,7 @@ fn installed_root() -> Option<PathBuf> {
 }
 
 pub(crate) fn is_game_root(root: &Path) -> bool {
-    root.join("enshrouded.exe").is_file()
-        || root.join("enshrouded_server.exe").is_file()
-        || root.join("enshrouded_server").is_file()
-        || root.join("enshrouded_server.x86_64").is_file()
+    shroudforge_loader_config::paths::is_game_root(root)
 }
 
 fn default_game_root() -> PathBuf {

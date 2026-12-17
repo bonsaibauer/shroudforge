@@ -13,6 +13,7 @@ path = "bin.rs"
 path = "lib.rs"
 
 [dependencies]
+tempfile = "3"
 shroudforge-loader-config.workspace = true
 shroudforge-logging.workspace = true
 shroudforge-game-assets.workspace = true
@@ -36,9 +37,6 @@ zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
 winres.workspace = true
-
-[dev-dependencies]
-tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = [
