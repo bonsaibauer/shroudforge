@@ -12,6 +12,10 @@ pub(crate) fn read_release_status(
         .lock()
         .map(|value| value.clone())
         .unwrap_or_else(|_| idle_release_status(root));
+    snapshot["desktopInstallers"] = serde_json::json!(shroudforge_release_feed::desktop_installer_choices(
+        &shroudforge_loader_config::paths::updates_dir(root),
+        central["modules"]["updates"]["system"]["includePrereleases"] == true,
+    ));
     snapshot["updaterAvailable"] = shroudforge_loader_config::paths::updater_available(root).into();
     snapshot["installationDetected"] =
         shroudforge_loader_config::paths::shroudforge_program_files_present(root).into();

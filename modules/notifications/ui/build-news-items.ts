@@ -73,6 +73,22 @@ export function buildNewsItems(
   const updatesEnabled = data.updatesEnabled === true
   const standardUpdateAvailable =
     updaterAvailable && updatesEnabled && data.release.updateAvailable
+  const desktopTransitionAvailable = updaterAvailable && updatesEnabled
+    && data.release.currentVersion === '1.8.6' && Boolean(data.release.desktopInstallers?.length)
+  if (desktopTransitionAvailable) {
+    const kind = 'system.update'
+    const template = data.newsTemplates?.[kind]
+    const englishOnly = englishOnlyFor(kind)
+    items.push({
+      id: 'system-desktop-1.9.0',
+      kind,
+      englishOnly,
+      level: 'info',
+      ...translateCard(kind, template?.title || '', template?.message || '', { version: '1.9.0' }, englishOnly),
+      actions: [{ id: 'open-updates', kind: 'open-updates' }],
+      updatedAt: 0,
+    })
+  }
   const fallbackUpdateAvailable =
     !standardUpdateAvailable &&
     (data.releaseAnnouncement?.updateAvailable === true ||

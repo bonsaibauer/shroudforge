@@ -1,8 +1,9 @@
+use serde_json::{Value, json};
+use shroudforge_release_feed::DesktopInstaller;
 use std::path::Path;
 
-const RELEASES_URL: &str = "https://github.com/bonsaibauer/shroudforge/releases";
-
-pub(crate) fn prepare_desktop_migration(root: &Path) -> Result<serde_json::Value, String> {
+#[cfg(windows)]
+fn write_handoff(root: &Path) -> Result<(), String> {
     let root = std::fs::canonicalize(root).map_err(|error| error.to_string())?;
     if !is_migratable_legacy_installation(&root) {
         return Err("This folder is not a supported legacy ShroudForge installation".into());
@@ -15,16 +16,9 @@ pub(crate) fn prepare_desktop_migration(root: &Path) -> Result<serde_json::Value
         .to_str()
         .ok_or("The selected installation path cannot be represented in the handoff")?;
     if !roots.iter().any(|entry| {
-        entry.as_str().is_some_and(|entry| {
-            #[cfg(windows)]
-            {
-                entry.eq_ignore_ascii_case(root_string)
-            }
-            #[cfg(not(windows))]
-            {
-                entry == root_string
-            }
-        })
+        entry
+            .as_str()
+            .is_some_and(|entry| entry.eq_ignore_ascii_case(root_string))
     }) {
         roots.push(root_string.into());
     }
@@ -44,41 +38,19 @@ pub(crate) fn prepare_desktop_migration(root: &Path) -> Result<serde_json::Value
         .map_err(|error| error.to_string())?;
     temp.persist(&handoff_path)
         .map_err(|error| error.error.to_string())?;
-    open_release_page()?;
-    Ok(serde_json::json!({"successMessage":"updater.installation.desktopMigrationOpened"}))
+    Ok(())
 }
 
+#[cfg(windows)]
 fn migration_app_data_dir() -> Result<std::path::PathBuf, String> {
-    #[cfg(windows)]
     let base = std::env::var_os("LOCALAPPDATA")
         .map(std::path::PathBuf::from)
         .filter(|path| path.is_absolute())
         .ok_or("Windows local application data folder is unavailable")?;
-    #[cfg(target_os = "linux")]
-    let base = std::env::var_os("XDG_DATA_HOME")
-        .map(std::path::PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| {
-            std::env::var_os("HOME")
-                .map(std::path::PathBuf::from)
-                .filter(|path| path.is_absolute())
-                .map(|home| home.join(".local/share"))
-        })
-        .ok_or("Linux local application data folder is unavailable")?;
-    #[cfg(target_os = "macos")]
-    let base = std::env::var_os("HOME")
-        .map(std::path::PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .map(|home| home.join("Library/Application Support"))
-        .ok_or("macOS application support folder is unavailable")?;
-    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-    return Err("The desktop installer handoff is unsupported on this platform".into());
-
-    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
     Ok(base.join("com.shroudforge.modloader"))
 }
 
-fn is_migratable_legacy_installation(root: &Path) -> bool {
+pub(crate) fn is_migratable_legacy_installation(root: &Path) -> bool {
     if !shroudforge_loader_config::paths::is_game_root(root) {
         return false;
     }
@@ -220,6 +192,7 @@ fn handoff_reader_rejects_unsupported_or_oversized_handoffs() {
     assert!(read_handoff_roots(&handoff_path).is_err());
 }
 
+#[cfg(any(windows, test))]
 fn read_handoff_roots(path: &Path) -> Result<Vec<serde_json::Value>, String> {
     let metadata = match std::fs::metadata(path) {
         Ok(metadata) => metadata,
@@ -257,49 +230,155 @@ fn read_handoff_roots(path: &Path) -> Result<Vec<serde_json::Value>, String> {
     Ok(roots)
 }
 
-fn open_release_page() -> Result<(), String> {
+#[cfg(windows)]
+fn open_target(target: &std::ffi::OsStr) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+
+    let operation = std::ffi::OsStr::new("open")
+        .encode_wide()
+        .chain(Some(0))
+        .collect::<Vec<_>>();
+    let target = target.encode_wide().chain(Some(0)).collect::<Vec<_>>();
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            operation.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        )
+    } as isize;
+    if result <= 32 {
+        return Err(format!(
+            "Windows could not open the target (ShellExecuteW returned {result})"
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn save_desktop_installers(
+    root: &Path,
+    installers: &[DesktopInstaller],
+) -> Result<(), String> {
+    let updates = shroudforge_loader_config::paths::updates_dir(root);
+    let path = shroudforge_release_feed::desktop_installer_cache(&updates);
+    shroudforge_loader_config::config::write_json(&path, &json!(installers))
+}
+
+pub(crate) fn queue_desktop_installer(root: &Path, request: &Value) -> Result<Value, String> {
+    if !cfg!(windows) || !crate::update_check::updates_enabled(root) {
+        return Err("Desktop installer updates are unavailable".into());
+    }
+    if crate::installed_release(root).version != "1.8.6" || !is_migratable_legacy_installation(root)
+    {
+        return Err("This folder is not a supported ShroudForge 1.8.6 installation".into());
+    }
+    let config = shroudforge_loader_config::config::read_loader(root)?;
+    let name = request["id"].as_str().ok_or("Select a desktop installer")?;
+    let updates = shroudforge_loader_config::paths::updates_dir(root);
+    let prereleases = config["modules"]["updates"]["system"]["includePrereleases"] == true;
+    let installer = shroudforge_release_feed::read_desktop_installers(&updates, prereleases)
+        .into_iter()
+        .find(|installer| installer.name == name)
+        .ok_or("The selected desktop installer is no longer available. Check for updates again.")?;
+    let start = request["start"] == true;
+    if start && !installer.can_install() {
+        return Err("This installer can only be downloaded on this computer".into());
+    }
+    let id = "installer:desktop-transition:1.9.0";
+    if !crate::enqueue_update_item(
+        root,
+        json!({
+            "id": id, "kind": "installer",
+            "operation": if start { "desktop-install" } else { "desktop-download" },
+            "title": "ShroudForge Desktop",
+            "version": installer.version,
+            "prerelease": installer.prerelease,
+            "state": "queued", "selected": true,
+            "payload": { "versionId": installer.name, "desktopInstaller": installer },
+        }),
+    )? {
+        return Err(
+            "A desktop installer is already queued. Remove it before changing your selection."
+                .into(),
+        );
+    }
+    Ok(json!({"queued":true,"id":id,"successMessage":"updates.queue.added"}))
+}
+
+#[cfg(windows)]
+pub(crate) struct PreparedInstaller {
+    path: std::path::PathBuf,
+    file: Option<tempfile::NamedTempFile>,
+    start: bool,
+}
+
+#[cfg(windows)]
+impl PreparedInstaller {
+    pub(crate) fn prepare(root: &Path, item: &Value) -> Result<Self, String> {
+        let installer: DesktopInstaller =
+            serde_json::from_value(item["payload"]["desktopInstaller"].clone())
+                .map_err(|error| error.to_string())?;
+        let start = item["operation"] == "desktop-install";
+        if start && !installer.can_install() {
+            return Err("This installer cannot run on this computer".into());
+        }
+        let url = installer.download_url(shroudforge_release_feed::SHROUDFORGE_PROJECT_ID)?;
+        let client = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(30))
+            .user_agent("ShroudForge desktop migration")
+            .build()
+            .map_err(|error| error.to_string())?;
+        let checksum = shroudforge_release_feed::fetch_checksum(&client, &format!("{url}.sha256"))?;
+        let folder = download_folder()?;
+        std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let file = tempfile::NamedTempFile::new_in(&folder).map_err(|error| error.to_string())?;
+        crate::system_stage::download_verified(
+            root,
+            &installer.version,
+            &url,
+            &checksum,
+            file.path(),
+        )?;
+        let path = folder.join(&installer.name);
+        Ok(Self {
+            path,
+            file: Some(file),
+            start,
+        })
+    }
+
+    pub(crate) fn install(&mut self, root: &Path) -> Result<String, String> {
+        self.file
+            .take()
+            .ok_or("The desktop installer was already processed")?
+            .persist(&self.path)
+            .map_err(|error| error.error.to_string())?;
+        if self.start {
+            write_handoff(root)?;
+            open_target(self.path.as_os_str())?;
+        }
+        Ok(self.path.to_string_lossy().into_owned())
+    }
+}
+
+#[cfg(windows)]
+fn download_folder() -> Result<std::path::PathBuf, String> {
+    Ok(migration_app_data_dir()?.join("downloads"))
+}
+
+pub(crate) fn reveal_desktop_download() -> Result<Value, String> {
     #[cfg(windows)]
     {
-        use std::os::windows::ffi::OsStrExt;
-        use windows_sys::Win32::UI::Shell::ShellExecuteW;
-
-        let operation = std::ffi::OsStr::new("open")
-            .encode_wide()
-            .chain(Some(0))
-            .collect::<Vec<_>>();
-        let target = std::ffi::OsStr::new(RELEASES_URL)
-            .encode_wide()
-            .chain(Some(0))
-            .collect::<Vec<_>>();
-        let result = unsafe {
-            ShellExecuteW(
-                std::ptr::null_mut(),
-                operation.as_ptr(),
-                target.as_ptr(),
-                std::ptr::null(),
-                std::ptr::null(),
-                1,
-            ) as isize
-        };
-        if result <= 32 {
-            return Err(format!(
-                "Windows could not open the ShroudForge release page (ShellExecuteW returned {result})"
-            ));
+        let folder = download_folder()?;
+        if !folder.is_dir() {
+            return Err("The installer download folder does not exist yet".into());
         }
-        return Ok(());
+        open_target(folder.as_os_str())?;
+        Ok(json!({"opened":true}))
     }
-    #[cfg(target_os = "linux")]
-    let opener = "xdg-open";
-    #[cfg(target_os = "macos")]
-    let opener = "open";
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    {
-        std::process::Command::new(opener)
-            .arg(RELEASES_URL)
-            .spawn()
-            .map(|_| ())
-            .map_err(|error| format!("Could not open the ShroudForge release page: {error}"))
-    }
-    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-    Err("Opening the ShroudForge release page is unsupported on this platform".into())
+    #[cfg(not(windows))]
+    Err("Desktop installer downloads are unavailable".into())
 }

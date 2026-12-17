@@ -89,6 +89,8 @@ export type NewsDisplaySource = {
   release: {
     updaterAvailable?: boolean
     updateAvailable: boolean
+    currentVersion?: string
+    desktopInstallers?: ReadonlyArray<unknown>
     latestVersion?: string
     message?: string
     releaseUrl?: string

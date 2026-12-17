@@ -8,6 +8,7 @@ use crate::{
 #[cfg(windows)]
 enum PreparedItem {
     System,
+    Desktop(crate::prepare_desktop_migration::PreparedInstaller),
     Mod(crate::install_catalog_mod::PreparedModInstall),
     Pack(crate::install_modpack::PreparedPackInstall),
     Complete,
@@ -20,19 +21,21 @@ impl PreparedItem {
             Self::System => Ok(!scheduled::running_game_processes(root)?.is_empty()),
             Self::Mod(package) => package.needs_game_exit(root),
             Self::Pack(package) => package.needs_game_exit(root),
-            Self::Complete => Ok(false),
+            Self::Desktop(_) | Self::Complete => Ok(false),
         }
     }
 
-    fn install(&self, root: &std::path::Path) -> Result<(), String> {
+    fn install(&mut self, root: &std::path::Path) -> Result<Option<String>, String> {
         match self {
             Self::System => crate::system_install::install_staged(
                 root,
                 &shroudforge_loader_config::paths::updates_dir(root).join("pending"),
-            ),
-            Self::Mod(package) => package.install(root).map(|_| ()),
-            Self::Pack(package) => package.install(root).map(|_| ()),
-            Self::Complete => Ok(()),
+            )
+            .map(|_| None),
+            Self::Mod(package) => package.install(root).map(|_| None),
+            Self::Pack(package) => package.install(root).map(|_| None),
+            Self::Desktop(package) => package.install(root).map(Some),
+            Self::Complete => Ok(None),
         }
     }
 }
@@ -48,6 +51,15 @@ fn prepare_item(
             set_update_item_state(root, id, "installing", None)?;
             crate::maintenance_jobs::execute(root, item)?;
             Ok(PreparedItem::Complete)
+        }
+        Some("installer")
+            if matches!(
+                item["operation"].as_str(),
+                Some("desktop-install" | "desktop-download")
+            ) =>
+        {
+            crate::prepare_desktop_migration::PreparedInstaller::prepare(root, item)
+                .map(PreparedItem::Desktop)
         }
         Some("system") | Some("installer") if item["operation"] != "uninstall" => {
             if item["operation"] != "install-staged" {
@@ -198,6 +210,7 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
                 queue["run"]["cancelable"] = true.into();
                 Ok(())
             })?;
+            let mut saved_file = None;
             let result: Result<bool, String> = (|| {
                 if !prepared.contains_key(id) {
                     let _ = shroudforge_logging::append(
@@ -247,8 +260,8 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
                     Ok(())
                 })?;
                 set_update_item_state(root, id, "installing", None)?;
-                prepared
-                    .get(id)
+                saved_file = prepared
+                    .get_mut(id)
                     .expect("prepared item exists")
                     .install(root)?;
                 prepared.remove(id);
@@ -256,7 +269,7 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
             })();
             match result {
                 Ok(true) => {
-                    set_update_item_state(root, id, "complete", None)?;
+                    set_update_item_state(root, id, "complete", saved_file.as_deref())?;
                     made_progress = true;
                 }
                 Ok(false) => {}

@@ -545,11 +545,18 @@ fn read_snapshot(
     {
         release.message = Some(notes.to_owned());
     }
+    let version = release.current_version.clone();
+    let mut release = serde_json::json!(release);
+    release["desktopInstallers"] =
+        serde_json::json!(shroudforge_release_feed::desktop_installer_choices(
+            &shroudforge_loader_config::paths::updates_dir(root),
+            config["modules"]["updates"]["system"]["includePrereleases"] == true,
+        ));
     serde_json::json!({
         "root": root.to_string_lossy(),
         "suggestedRoot": default_game_root().to_string_lossy(),
         "installationRootSelected": true,
-        "version": release.current_version,
+        "version": version,
         "release": release,
         "queue": crate::read_update_queue(root),
         "backupManagement": shroudforge_game_assets::originals::management_status(

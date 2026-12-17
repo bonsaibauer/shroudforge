@@ -46,63 +46,7 @@ pub(crate) fn stage_system_update(root: &Path, request: &serde_json::Value) -> R
     let extraction = updates.join("pending-download");
     let pending = updates.join("pending");
     reset_extraction_directory(&extraction)?;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .connect_timeout(std::time::Duration::from_secs(15))
-        .user_agent(format!("ShroudForge/{version} updater"))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let mut file = fs::File::create(&download).map_err(|e| e.to_string())?;
-    let mut hasher = sha2::Sha256::new();
-    use sha2::Digest;
-    let mut total = 0u64;
-    let mut last_progress = std::time::Instant::now();
-    let mut last_bytes = 0u64;
-    write_download_progress(root, version, 0, None, Some(0));
-    let (_, content_length) = crate::download_response_body::download_response_body(
-        root,
-        None,
-        client.get(url),
-        MAX_UPDATE_BYTES,
-        std::time::Duration::from_secs(30),
-        "release download",
-        "update package exceeds 2 GiB",
-        |reported_length| {
-            write_download_progress(root, version, 0, reported_length, Some(0));
-            Ok(())
-        },
-        |chunk, content_length| {
-            total = total.saturating_add(chunk.len() as u64);
-            file.write_all(chunk).map_err(|error| error.to_string())?;
-            hasher.update(chunk);
-            if last_progress.elapsed() >= std::time::Duration::from_millis(300) {
-                let elapsed = last_progress.elapsed().as_secs_f64().max(0.001);
-                let speed = ((total - last_bytes) as f64 / elapsed) as u64;
-                write_download_progress(root, version, total, content_length, Some(speed));
-                last_progress = std::time::Instant::now();
-                last_bytes = total;
-            }
-            Ok(())
-        },
-    )?;
-    file.flush().map_err(|e| e.to_string())?;
-    write_download_progress(
-        root,
-        version,
-        total,
-        content_length.or(Some(total)),
-        Some(0),
-    );
-    write_status(
-        root,
-        "verifying",
-        "Verifying the downloaded package checksum",
-    );
-    check_update_cancelled(root)?;
-    if format!("{:x}", hasher.finalize()) != checksum {
-        return Err("update package SHA-256 checksum does not match".into());
-    }
-    check_update_cancelled(root)?;
+    download_verified(root, version, url, &checksum, &download)?;
     write_status(root, "extracting", "Extracting and validating update files");
     let source = fs::File::open(&download).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(source).map_err(|e| e.to_string())?;
@@ -258,4 +202,72 @@ fn reset_extraction_directory(path: &Path) -> Result<(), String> {
             path.display()
         )
     })
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn download_verified(
+    root: &Path,
+    version: &str,
+    url: &str,
+    checksum: &str,
+    download: &Path,
+) -> Result<(), String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(120))
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .user_agent(format!("ShroudForge/{version} updater"))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut file = fs::File::create(download).map_err(|e| e.to_string())?;
+    let mut hasher = sha2::Sha256::new();
+    use sha2::Digest;
+    let mut total = 0u64;
+    let mut last_progress = std::time::Instant::now();
+    let mut last_bytes = 0u64;
+    write_download_progress(root, version, 0, None, Some(0));
+    let (_, content_length) = crate::download_response_body::download_response_body(
+        root,
+        None,
+        client.get(url),
+        MAX_UPDATE_BYTES,
+        std::time::Duration::from_secs(30),
+        "release download",
+        "update package exceeds 2 GiB",
+        |reported_length| {
+            write_download_progress(root, version, 0, reported_length, Some(0));
+            Ok(())
+        },
+        |chunk, content_length| {
+            total = total.saturating_add(chunk.len() as u64);
+            file.write_all(chunk).map_err(|error| error.to_string())?;
+            hasher.update(chunk);
+            if last_progress.elapsed() >= std::time::Duration::from_millis(300) {
+                let elapsed = last_progress.elapsed().as_secs_f64().max(0.001);
+                let speed = ((total - last_bytes) as f64 / elapsed) as u64;
+                write_download_progress(root, version, total, content_length, Some(speed));
+                last_progress = std::time::Instant::now();
+                last_bytes = total;
+            }
+            Ok(())
+        },
+    )?;
+    file.flush().map_err(|e| e.to_string())?;
+    write_download_progress(
+        root,
+        version,
+        total,
+        content_length.or(Some(total)),
+        Some(0),
+    );
+    write_status(
+        root,
+        "verifying",
+        "Verifying the downloaded package checksum",
+    );
+    check_update_cancelled(root)?;
+    if format!("{:x}", hasher.finalize()) != checksum {
+        return Err("update package SHA-256 checksum does not match".into());
+    }
+    check_update_cancelled(root)?;
+    Ok(())
 }

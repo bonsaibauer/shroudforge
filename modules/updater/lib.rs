@@ -162,7 +162,8 @@ pub fn run_request(
     if !matches!(
         command,
         "queue-latest-installation"
-            | "prepare-desktop-migration"
+            | "queue-desktop-installer"
+            | "reveal-desktop-download"
             | "queue-uninstall"
             | "start-update-queue"
             | "cancel-update"
@@ -194,14 +195,13 @@ pub fn run_request(
                     update_check::SystemUpdateCheckMode::Automatic
                 };
                 headless_check_system_updates(root, mode).map(|message| {
-                    let release = shroudforge_loader_config::config::read_loader(root)
-                        .ok()
-                        .and_then(|config| {
-                            config
-                                .pointer("/modules/updates/system/latestRelease")
-                                .cloned()
-                        });
+                    let config =
+                        shroudforge_loader_config::config::read_loader(root).unwrap_or_default();
+                    let release = config.pointer("/modules/updates/system/latestRelease");
                     let success_message = match release {
+                        _ if message == "ShroudForge desktop update 1.9.0 is available" => {
+                            "updates.check.available"
+                        }
                         Some(value) if value["updateAvailable"].as_bool() == Some(true) => {
                             "updates.check.available"
                         }
@@ -493,7 +493,10 @@ pub fn run_request(
             .and_then(|release| enqueue_system_update(root, release))
             .map(|()| serde_json::json!({"queued":true})),
         "queue-latest-installation" => queue_latest_installation(root),
-        "prepare-desktop-migration" => prepare_desktop_migration::prepare_desktop_migration(root),
+        "queue-desktop-installer" => {
+            prepare_desktop_migration::queue_desktop_installer(root, request)
+        }
+        "reveal-desktop-download" => prepare_desktop_migration::reveal_desktop_download(),
         "queue-uninstall" => queue_uninstall(
             root,
             request["restoreGamefiles"].as_bool() == Some(true),

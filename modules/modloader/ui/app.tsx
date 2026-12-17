@@ -14,6 +14,7 @@ import type { ModInfo } from './mod-types'
 import { logUiEvent } from '../../logging/ui/log-ui-event'
 import { Chirper } from '../../notifications/ui/show-notice-popup'
 import { useNotifications } from '../../notifications/ui/read-notifications'
+import { countAvailableUpdates } from '../../updater/ui/list-available-updates'
 import { useUpdateQueueToasts } from '../../updater/ui/use-update-queue-toasts'
 import { Toasts, useCommandToasts } from '../../notifications/ui/show-toasts'
 import { Nav, NavGroup } from '../../ui-resources/show-navigation'
@@ -333,7 +334,7 @@ export function App() {
         dllChainEntries: serverAdminAuthenticated ? serverView?.dllChainEntries ?? [] : [],
         hotkeyConflicts: serverAdminAuthenticated ? serverView?.hotkeyConflicts ?? [] : [],
         release: remoteTarget === 'server'
-          ? { ...data.release, updateAvailable: false, staged: false }
+          ? { ...data.release, updateAvailable: false, desktopInstallers: [], staged: false }
           : data.release,
         releaseAnnouncement: remoteTarget === 'server'
           ? { updateAvailable: false }
@@ -806,7 +807,12 @@ export function App() {
               {pageVisible('updates') && <Nav
                 icon="updates"
                 label={t('nav.updates')}
-                badge={activeData.release.updateAvailable ? 1 : undefined}
+                badge={countAvailableUpdates({
+                  release: activeData.release,
+                  modUpdates: activeData.settings.modulePreferences?.updates?.mods?.latestUpdates,
+                  schematicUpdates: activeData.settings.modulePreferences?.updates?.schematics?.latestUpdates,
+                  modpackUpdates: activeData.settings.modulePreferences?.updates?.modpacks?.latestUpdates,
+                }, activeData.updateQueue, t) || undefined}
                 active={!activeMod && page === 'updates'}
                 onClick={() => navigate('updates')}
               />}

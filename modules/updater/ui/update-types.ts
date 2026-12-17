@@ -1,4 +1,16 @@
+export type DesktopInstaller = {
+  version: string
+  name: string
+  platform: 'windows' | 'linux' | 'macos'
+  architecture: 'x64' | 'arm64' | 'universal'
+  format: 'exe' | 'appimage' | 'deb' | 'dmg'
+  prerelease: boolean
+  canInstall: boolean
+  recommended: boolean
+}
+
 export type Release = {
+  desktopInstallers?: DesktopInstaller[]
   currentVersion: string
   installationDetected?: boolean
   updaterAvailable?: boolean
@@ -38,6 +50,7 @@ export type UpdateQueueItem = {
   payload?: {
     projectId?: string
     versionId?: string
+    desktopInstaller?: DesktopInstaller
     removeMods?: boolean
     resetUserSettings?: boolean
     purgeData?: boolean

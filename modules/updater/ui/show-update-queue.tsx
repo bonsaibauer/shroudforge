@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useI18n, type TranslationKey } from '../../ui-resources/i18n'
 import type { Release, UpdateQueue, UpdateQueueItem, UpdaterCommand } from './update-types'
 import { Card } from '../../ui-resources/show-card'
 import { Icon } from '../../ui-resources/show-icon'
+import { completedUpdate } from './list-available-updates'
+import { DesktopInstallerLabel } from './choose-desktop-installer'
 import { UpdateProgress } from './show-update-progress'
 
 export const updateStateLabels: Record<string, TranslationKey> = {
@@ -19,6 +21,7 @@ export type AvailableUpdate = {
   command: string
   payload?: Record<string, unknown>
   blocked?: string
+  options?: ReactNode
 }
 
 const completedVisibilityMs = 20_000
@@ -74,15 +77,9 @@ export function UpdateQueuePanel({
   })
   const queuedIds = new Set(currentItems.map((item) => item.id))
   const completed = [...(queue.history || []), ...queue.items].filter((item) => item.state === 'complete')
-  const completedSystemIds = new Set(completed.filter((item) => item.kind === 'system').map((item) => item.id))
-  const completedVersions = new Set(completed.filter((item) => item.kind !== 'system')
-    .map((item) => `${item.id}:${item.payload?.versionId || item.version}`))
-  const wasCompleted = (item: UpdateQueueItem) => item.kind === 'system'
-    ? completedSystemIds.has(item.id)
-    : completedVersions.has(`${item.id}:${item.payload?.versionId || item.version}`)
   const items = (history
     ? (queue.history || queue.items.filter((item) => item.finishedAt))
-    : [...currentItems, ...available.filter(({ item }) => !queuedIds.has(item.id) && !wasCompleted(item)).map(({ item }) => item)])
+    : [...currentItems, ...available.filter(({ item }) => !queuedIds.has(item.id) && !completedUpdate(item, completed)).map(({ item }) => item)])
     .filter(matchesTab)
     .sort((a, b) => history
       ? (b.finishedAt || 0) - (a.finishedAt || 0)
@@ -114,6 +111,8 @@ export function UpdateQueuePanel({
   const selected = items.filter((item) => item.selected && !activeIds.has(item.id) &&
     item.state !== 'complete' && !candidates.get(item.id)?.blocked &&
     (item.required || selectable.includes(item))).map((item) => item.id)
+  const downloadOnly = selected.length > 0 && selected.every((id) =>
+    items.find((item) => item.id === id)?.operation === 'desktop-download')
   const allSelected = selectable.length > 0 && selectable.every((item) => item.selected)
   const select = (selection: UpdateQueueItem[], value: boolean) => {
     const existing = selection.filter((item) => queuedIds.has(item.id))
@@ -151,7 +150,7 @@ export function UpdateQueuePanel({
               ? item.payload?.removeMods ? 'updater.uninstall.queuePurgeModsTitle' : 'updater.uninstall.queuePurgeTitle'
               : item.payload?.removeMods ? item.payload?.resetUserSettings ? 'updater.uninstall.queueAllTitle' : 'updater.uninstall.queueModsTitle'
               : item.payload?.resetUserSettings ? 'updater.uninstall.queueSettingsTitle' : 'updater.uninstall.queueTitle'
-            const title = item.kind === 'system' ? 'ShroudForge' : item.kind === 'installer'
+            const title = item.payload?.desktopInstaller ? item.title : item.kind === 'system' ? 'ShroudForge' : item.kind === 'installer'
               ? t(item.operation === 'uninstall' ? uninstallTitle : 'updater.installation.queueTitle') : item.title
             const version = candidate && (!item.payload?.versionId || candidate.item.payload?.versionId === item.payload.versionId)
               ? candidate.item.version || item.version : item.version
@@ -160,7 +159,7 @@ export function UpdateQueuePanel({
                 {!history && <input type="checkbox" aria-label={title} checked={item.selected || active}
                   disabled={disabled || !selectable.includes(item)}
                   onChange={(event) => select([item], event.target.checked)} />}
-                <span>
+                <div className="update-queue-content">
                   <span className="update-queue-heading">
                     <strong title={title}>{title}{item.prerelease && <em className="release-channel-chip">{t('updates.prerelease.badge')}</em>}</strong>
                     {version && <small className="update-queue-version">{version}</small>}
@@ -169,15 +168,24 @@ export function UpdateQueuePanel({
                     </span>}
                     <span className={`compatibility-status ${waiting ? 'restart-required' : failed ? 'error' : completed ? 'ok' : 'waiting'}`} role="status">
                       <Icon name={waiting ? 'refresh' : failed ? 'warning' : completed ? 'check' : active ? 'download' : 'updates'} />
-                      {t(failed ? 'updater.failed' : completed && ['installer', 'maintenance'].includes(item.kind) && item.operation !== 'install-latest'
+                      {t(failed ? 'updater.failed' : completed && item.payload?.desktopInstaller
+                        ? item.operation === 'desktop-download' ? 'updates.desktop.downloaded' : 'updates.desktop.started'
+                        : completed && ['installer', 'maintenance'].includes(item.kind) && item.operation !== 'install-latest'
                         ? 'updates.queue.state.complete' : waiting && item.operation === 'uninstall'
                         ? 'updater.step.waitingForGame' : updateStateLabels[item.state] || 'updates.queue.state.queued')}
                     </span>
                   </span>
+                  {item.payload?.desktopInstaller && (item.state === 'available' ? candidate?.options
+                    : <DesktopInstallerLabel installer={item.payload.desktopInstaller} />)}
+                  {completed && item.payload?.desktopInstaller && item.message && <small title={item.message}>
+                    <button className="button ghost" type="button" onClick={() => onCommand('reveal-desktop-download')}>
+                      {t('updates.desktop.openDownloads')}
+                    </button>
+                  </small>}
                   {failed && (candidate?.blocked || item.message) && <small>{candidate?.blocked || item.message}</small>}
                   {item.operation === 'uninstall' && item.payload?.restoreGamefiles && <small>{t('updater.uninstall.queueRestoreLabel')}</small>}
                   {history && item.finishedAt && <small>{new Date(item.finishedAt * 1000).toLocaleString()}</small>}
-                </span>
+                </div>
               </div>
               {!history && !activeIds.has(item.id) && queuedIds.has(item.id) && !item.required && <button className="button ghost"
                 disabled={disabled} onClick={() => onCommand('remove-update-queue-item', { key: item.id })}>
@@ -195,7 +203,7 @@ export function UpdateQueuePanel({
         <div className="update-queue-action-buttons">
           <button className="button" disabled={disabled || !selected.length}
             onClick={() => onCommand('start-update-queue', { ids: selected, waitForGame: false, showWindow: false })}>
-            <Icon name="download" />{t('common.install')}
+            <Icon name="download" />{t(downloadOnly ? 'updates.desktop.download' : 'common.install')}
           </button>
           {running && <button className="button ghost" disabled={cancelDisabled || queue.run?.cancelRequested || (queue.run?.installing && !queue.run.cancelable)}
             onClick={() => onCommand('cancel-update')}>{t('updater.cancel')}</button>}

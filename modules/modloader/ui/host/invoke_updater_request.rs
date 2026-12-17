@@ -51,7 +51,8 @@ fn invoke(root: &Path, request: &serde_json::Value) -> Result<serde_json::Value,
             request["command"].as_str(),
             Some(
                 "queue-latest-installation"
-                    | "prepare-desktop-migration"
+                    | "queue-desktop-installer"
+                    | "reveal-desktop-download"
                     | "queue-uninstall"
                     | "start-update-queue"
                     | "cancel-update"

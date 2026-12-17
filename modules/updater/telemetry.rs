@@ -88,7 +88,8 @@ pub(crate) fn report_request_failure(
         "install-system-update"
         | "install-staged-update"
         | "queue-latest-installation"
-        | "prepare-desktop-migration" => (
+        | "queue-desktop-installer"
+        | "reveal-desktop-download" => (
             "system-updater",
             "shroudforge_update_request_failed",
             "queue",

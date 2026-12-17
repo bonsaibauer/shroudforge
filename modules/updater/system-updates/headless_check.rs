@@ -53,13 +53,17 @@ pub(crate) fn headless_check_system_updates(
         })
         .unwrap_or(0);
     let cached_release = config.pointer("/modules/updates/system/latestRelease");
-    let result = crate::fetch_system_release::fetch_latest_with_cached_checksum(
+    let (result, installers) = crate::fetch_system_release::fetch_with_desktop_installers(
         &provider,
         current_version,
         cached_release.and_then(|release| release["version"].as_str()),
         cached_release.and_then(|release| release["checksum"].as_str()),
         cached_release.and_then(|release| release["downloadUrl"].as_str()),
+        current_version == "1.8.6"
+            && crate::prepare_desktop_migration::is_migratable_legacy_installation(root),
     )?;
+    let desktop_available = !installers.is_empty();
+    crate::prepare_desktop_migration::save_desktop_installers(root, &installers)?;
     let Some(release) = result else {
         let checked_at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -70,7 +74,12 @@ pub(crate) fn headless_check_system_updates(
             value["modules"]["updates"]["system"]["lastCheckAt"] = serde_json::json!(checked_at);
             Ok(())
         })?;
-        return Ok("No compatible ShroudForge release was found".into());
+        return Ok(if desktop_available {
+            "ShroudForge desktop update 1.9.0 is available"
+        } else {
+            "No compatible ShroudForge release was found"
+        }
+        .into());
     };
     let repair_required = !super::missing_required_files(root).is_empty();
     let update_available = repair_required
@@ -128,6 +137,8 @@ pub(crate) fn headless_check_system_updates(
     }
     Ok(if update_available {
         format!("ShroudForge update {} is available", release.version)
+    } else if desktop_available {
+        "ShroudForge desktop update 1.9.0 is available".into()
     } else {
         "ShroudForge is up to date".into()
     })

@@ -45,9 +45,14 @@ export function useUpdateQueueToasts(queue: UpdateQueue | undefined, notify: (re
     const completed = fresh.filter((item) => item.state === 'complete')
     const waiting = fresh.filter((item) => item.state === 'waitingForGame')
     const describe = (items: UpdateQueueItem[], key: TranslationKey) => {
-      const installations = items.filter((item) => item.operation !== 'uninstall')
+      const installations = items.filter((item) => item.operation !== 'uninstall'
+        && !(item.state === 'complete' && item.payload?.desktopInstaller))
       const titles = installations.map((item) => ['system', 'installer'].includes(item.kind) ? 'ShroudForge' : item.title)
       const parts = titles.length ? [t(key, { title: new Intl.ListFormat(locale, { style: 'long', type: 'conjunction' }).format(titles) })] : []
+      for (const item of items.filter((item) => item.state === 'complete' && item.payload?.desktopInstaller)) {
+        const action = item.operation === 'desktop-download' ? 'updates.desktop.downloaded' : 'updates.desktop.started'
+        parts.push('ShroudForge Desktop · ' + t(action))
+      }
       for (const item of items.filter((item) => item.operation === 'uninstall')) {
         const state: TranslationKey = item.state === 'complete' ? 'updates.queue.state.complete'
           : item.state === 'waitingForGame' ? 'updater.step.waitingForGame'

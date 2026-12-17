@@ -1,6 +1,9 @@
 use semver::Version;
-use serde::Deserialize;
-use std::time::Duration;
+use serde::{Deserialize, Serialize};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 pub const GITHUB_API_BASE_URL: &str = "https://api.github.com";
 pub const SHROUDFORGE_PROJECT_ID: &str = "bonsaibauer/shroudforge";
@@ -35,6 +38,173 @@ pub struct GithubRelease {
 pub struct GithubAsset {
     pub name: String,
     pub browser_download_url: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopInstaller {
+    pub version: String,
+    pub name: String,
+    pub platform: String,
+    pub architecture: String,
+    pub format: String,
+    pub prerelease: bool,
+}
+
+const DESKTOP_FORMATS: &[(&str, &str, &str)] = &[
+    ("windows", "x64", "exe"),
+    ("windows", "arm64", "exe"),
+    ("linux", "x64", "appimage"),
+    ("linux", "x64", "deb"),
+    ("linux", "arm64", "appimage"),
+    ("linux", "arm64", "deb"),
+    ("macos", "universal", "dmg"),
+];
+
+impl DesktopInstaller {
+    fn new(
+        version: &str,
+        build: u64,
+        channel: &str,
+        platform: &str,
+        architecture: &str,
+        format: &str,
+    ) -> Self {
+        Self {
+            version: format!("{version}-{channel}.{build}"),
+            name: format!(
+                "desktop-shroudforge-{version}-{build}-{platform}-{architecture}.{format}"
+            ),
+            platform: platform.into(),
+            architecture: architecture.into(),
+            format: format.into(),
+            prerelease: channel == "dev",
+        }
+    }
+
+    pub fn can_install(&self) -> bool {
+        cfg!(windows) && self.platform == "windows" && self.format == "exe"
+    }
+
+    pub fn download_url(&self, repository: &str) -> Result<String, String> {
+        let (version, build) = parse_release_tag(&self.version)?;
+        let channel = if self.prerelease { "dev" } else { "build" };
+        if version != "1.9.0"
+            || !DESKTOP_FORMATS.contains(&(&self.platform, &self.architecture, &self.format))
+        {
+            return Err("Unsupported desktop installer".into());
+        }
+        let expected = Self::new(
+            &version,
+            build,
+            channel,
+            &self.platform,
+            &self.architecture,
+            &self.format,
+        );
+        if self.version != expected.version || self.name != expected.name {
+            return Err("Desktop installer does not match the selected release".into());
+        }
+        Ok(format!(
+            "https://github.com/{repository}/releases/download/v{}/{}",
+            self.version, self.name
+        ))
+    }
+}
+
+pub fn desktop_installer_cache(updates: &Path) -> PathBuf {
+    updates.join("desktop-installers.json")
+}
+
+pub fn read_desktop_installers(updates: &Path, prereleases: bool) -> Vec<DesktopInstaller> {
+    std::fs::read(desktop_installer_cache(updates))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Vec<DesktopInstaller>>(&bytes).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|installer| prereleases || !installer.prerelease)
+        .filter(|installer| installer.download_url(SHROUDFORGE_PROJECT_ID).is_ok())
+        .collect()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DesktopInstallerChoice {
+    #[serde(flatten)]
+    installer: DesktopInstaller,
+    can_install: bool,
+    recommended: bool,
+}
+
+pub fn desktop_installer_choices(updates: &Path, prereleases: bool) -> Vec<DesktopInstallerChoice> {
+    let architecture = match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        _ => "x64",
+    };
+    read_desktop_installers(updates, prereleases)
+        .into_iter()
+        .map(|installer| {
+            let can_install = installer.can_install();
+            let recommended = can_install && installer.architecture == architecture;
+            DesktopInstallerChoice {
+                installer,
+                can_install,
+                recommended,
+            }
+        })
+        .collect()
+}
+
+fn desktop_installers(
+    releases: &[GithubRelease],
+    repository: &str,
+    prereleases: bool,
+) -> Vec<DesktopInstaller> {
+    let mut matched = Vec::new();
+    for release in releases
+        .iter()
+        .filter(|release| !release.draft && (prereleases || !release.prerelease))
+    {
+        let Ok((version, build)) = parse_release_tag(&release.tag_name) else {
+            continue;
+        };
+        if version != "1.9.0" {
+            continue;
+        }
+        let channel = if release.prerelease { "dev" } else { "build" };
+        for &(platform, architecture, format) in DESKTOP_FORMATS {
+            let installer =
+                DesktopInstaller::new(&version, build, channel, platform, architecture, format);
+            if release.tag_name != format!("v{}", installer.version) {
+                continue;
+            }
+            let Ok(url) = installer.download_url(repository) else {
+                continue;
+            };
+            let has_asset = |name: &str, url: &str| {
+                let mut assets = release.assets.iter().filter(|asset| asset.name == name);
+                assets
+                    .next()
+                    .is_some_and(|asset| asset.browser_download_url == url)
+                    && assets.next().is_none()
+            };
+            if has_asset(&installer.name, &url)
+                && has_asset(
+                    &format!("{}.sha256", installer.name),
+                    &format!("{url}.sha256"),
+                )
+            {
+                matched.push((build, installer));
+            }
+        }
+    }
+    matched.sort_by_key(|(build, installer)| (installer.prerelease, std::cmp::Reverse(*build)));
+    let mut seen = std::collections::HashSet::new();
+    matched
+        .into_iter()
+        .map(|(_, installer)| installer)
+        .filter(|installer| seen.insert(installer.name.clone()))
+        .collect()
 }
 
 /// Find the newest compatible ShroudForge GitHub release.
@@ -73,6 +243,31 @@ pub fn fetch_latest_with_cached_checksum(
     cached_checksum: Option<&str>,
     cached_download_url: Option<&str>,
 ) -> Result<Option<ReleaseMetadata>, String> {
+    fetch_with_desktop_installers(
+        base_url,
+        project_id,
+        current_version,
+        include_prereleases,
+        include_checksum,
+        cached_version,
+        cached_checksum,
+        cached_download_url,
+        false,
+    )
+    .map(|(legacy, _)| legacy)
+}
+
+pub fn fetch_with_desktop_installers(
+    base_url: &str,
+    project_id: &str,
+    current_version: &str,
+    include_prereleases: bool,
+    include_checksum: bool,
+    cached_version: Option<&str>,
+    cached_checksum: Option<&str>,
+    cached_download_url: Option<&str>,
+    include_installers: bool,
+) -> Result<(Option<ReleaseMetadata>, Vec<DesktopInstaller>), String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(15))
         .user_agent(format!("ShroudForge/{current_version} (modloader-ui)"))
@@ -90,7 +285,7 @@ pub fn fetch_latest_with_cached_checksum(
         .send()
         .map_err(|error| format!("GitHub is unreachable: {error}"))?;
     if response.status() == reqwest::StatusCode::NOT_FOUND {
-        return Ok(None);
+        return Ok((None, Vec::new()));
     }
     if !response.status().is_success() {
         return Err(format!("GitHub returned HTTP {}", response.status()));
@@ -98,6 +293,11 @@ pub fn fetch_latest_with_cached_checksum(
     let releases: Vec<GithubRelease> = response
         .json()
         .map_err(|error| format!("Invalid GitHub response: {error}"))?;
+    let installers = if include_installers {
+        desktop_installers(&releases, project_id, include_prereleases)
+    } else {
+        Vec::new()
+    };
     let mut eligible = releases
         .into_iter()
         .filter(|release| !release.draft && (include_prereleases || !release.prerelease))
@@ -130,7 +330,7 @@ pub fn fetch_latest_with_cached_checksum(
     let Some((_, build, release, download_url, checksum_url, base_version, version)) =
         eligible.pop()
     else {
-        return Ok(None);
+        return Ok((None, installers));
     };
     let checksum = if include_checksum {
         let cached_checksum = cached_version
@@ -148,19 +348,22 @@ pub fn fetch_latest_with_cached_checksum(
     } else {
         None
     };
-    Ok(Some(ReleaseMetadata {
-        version,
-        base_version,
-        build,
-        download_url,
-        checksum,
-        release_url: release.html_url,
-        body: release.body,
-        prerelease: release.prerelease,
-    }))
+    Ok((
+        Some(ReleaseMetadata {
+            version,
+            base_version,
+            build,
+            download_url,
+            checksum,
+            release_url: release.html_url,
+            body: release.body,
+            prerelease: release.prerelease,
+        }),
+        installers,
+    ))
 }
 
-fn fetch_checksum(client: &reqwest::blocking::Client, url: &str) -> Result<String, String> {
+pub fn fetch_checksum(client: &reqwest::blocking::Client, url: &str) -> Result<String, String> {
     let response = client
         .get(url)
         .send()
