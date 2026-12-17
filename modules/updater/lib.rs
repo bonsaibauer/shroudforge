@@ -780,6 +780,9 @@ pub use read_installed_release::installed_version;
 mod fetch_system_release;
 pub use fetch_system_release::fetch_latest;
 pub use fetch_system_release::fetch_latest_github;
+pub use fetch_system_release::{
+    has_migratable_legacy_manifest, legacy_bridge_required, legacy_migration_required,
+};
 
 #[path = "system-updates/compare_release_versions.rs"]
 mod compare_release_versions;

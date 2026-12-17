@@ -73,14 +73,39 @@ pub fn queue_remote_server_installation(
 }
 
 pub fn queue_latest_installation(root: &Path) -> Result<serde_json::Value, String> {
+    if crate::legacy_bridge_required(root) {
+        return Err(
+            "This legacy installation has no verifiable ShroudForge ownership manifest. Use its installed updater to install or repair bridge release 1.8.6 before migrating with the desktop installer.".into(),
+        );
+    }
     let installed = crate::installed_release(root);
-    let item = latest_installation_item(
+    let migrate_legacy = crate::legacy_migration_required(root);
+    let package = if migrate_legacy {
+        if shroudforge_loader_config::paths::is_dedicated_server(root) {
+            crate::ReleasePackage::Server
+        } else {
+            crate::ReleasePackage::Client
+        }
+    } else {
+        crate::fetch_system_release::installation_package(root)?
+    };
+    let mut item = latest_installation_item(
         root,
-        crate::fetch_system_release::installation_package(root)?,
+        package,
         &installed.version,
         (installed.build > 0).then_some(installed.build),
         shroudforge_loader_config::paths::shroudforge_program_files_present(root),
     )?;
+    if migrate_legacy {
+        let version = item["version"]
+            .as_str()
+            .ok_or("Missing legacy migration release version")?;
+        item["id"] = format!("installer:migrate-legacy:{version}").into();
+        item["operation"] = "migrate-legacy".into();
+        item["title"] = "Migrate legacy ShroudForge installation".into();
+        item["payload"]["migrateLegacy"] = true.into();
+        item["payload"]["repairRequired"] = true.into();
+    }
     let id = item["id"].clone();
     if !crate::enqueue_update_item(root, item)? {
         return Err("A ShroudForge installation task for this release is already queued.".into());

@@ -360,7 +360,11 @@ fn start_update_queue_inner(
                     .any(|id| item["id"].as_str() == Some(id))
                     && item["state"] != "complete"
                     && (item["kind"] == "system"
-                        || (item["kind"] == "installer" && item["operation"] == "install-latest"))
+                        || (item["kind"] == "installer"
+                            && matches!(
+                                item["operation"].as_str(),
+                                Some("install-latest" | "migrate-legacy")
+                            )))
             })
             .count();
         if system_count > 1 {

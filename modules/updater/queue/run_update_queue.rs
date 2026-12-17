@@ -5,7 +5,10 @@ use crate::{
 };
 
 enum PreparedItem {
-    System(Option<crate::DesktopHandoff>),
+    System {
+        handoff: Option<crate::DesktopHandoff>,
+        migrate_legacy: bool,
+    },
     Desktop(Option<crate::DesktopHandoff>),
     Mod(crate::install_catalog_mod::PreparedModInstall),
     Pack(crate::install_modpack::PreparedPackInstall),
@@ -15,7 +18,7 @@ enum PreparedItem {
 impl PreparedItem {
     fn needs_game_exit(&self, root: &std::path::Path) -> Result<bool, String> {
         match self {
-            Self::System(_) => Ok(!scheduled::running_game_processes(root)?.is_empty()),
+            Self::System { .. } => Ok(!scheduled::running_game_processes(root)?.is_empty()),
             Self::Mod(package) => package.needs_game_exit(root),
             Self::Pack(package) => package.needs_game_exit(root),
             Self::Desktop(_) | Self::Complete => Ok(false),
@@ -24,10 +27,14 @@ impl PreparedItem {
 
     fn install(&mut self, root: &std::path::Path) -> Result<(), String> {
         match self {
-            Self::System(handoff) => {
-                crate::system_install::install_staged(
+            Self::System {
+                handoff,
+                migrate_legacy,
+            } => {
+                crate::system_install::install_staged_with_legacy_migration(
                     root,
                     &shroudforge_loader_config::paths::updates_dir(root).join("pending"),
+                    *migrate_legacy,
                 )?;
                 if let Some(launch) = handoff.take() {
                     launch()?
@@ -74,7 +81,10 @@ fn prepare_item(
             if item["operation"] != "install-staged" {
                 scheduled::stage_system_update(root, &item["payload"])?;
             }
-            Ok(PreparedItem::System(handoff))
+            Ok(PreparedItem::System {
+                handoff,
+                migrate_legacy: item["payload"]["migrateLegacy"] == true,
+            })
         }
         #[cfg(windows)]
         Some("installer") if item["operation"] == "uninstall" => {
@@ -424,7 +434,11 @@ pub(crate) fn run_with_transfer<'a>(
             });
             let system = selected.iter().any(|item| {
                 item["kind"] == "system"
-                    || (item["kind"] == "installer" && item["operation"] == "install-latest")
+                    || (item["kind"] == "installer"
+                        && matches!(
+                            item["operation"].as_str(),
+                            Some("install-latest" | "migrate-legacy")
+                        ))
             });
             let uninstall = selected
                 .iter()

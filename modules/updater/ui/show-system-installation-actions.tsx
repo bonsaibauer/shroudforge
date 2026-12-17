@@ -14,6 +14,7 @@ export function useSystemInstallationActions({
   rootSelected,
   updaterAvailable,
   installationDetected,
+  legacyMigrationRequired,
   latestVersion,
   backupManagement,
   queue,
@@ -23,6 +24,7 @@ export function useSystemInstallationActions({
   rootSelected: boolean
   updaterAvailable: boolean
   installationDetected: boolean
+  legacyMigrationRequired: boolean
   latestVersion?: string
   backupManagement?: BackupManagement
   queue: UpdateQueue
@@ -128,9 +130,11 @@ export function useSystemInstallationActions({
       onClick={queueInstallation}
     >
       {t(
-        installationDetected
-          ? 'updater.installation.repair'
-          : 'updater.installation.install',
+        legacyMigrationRequired
+          ? 'updater.installation.migrate'
+          : installationDetected
+            ? 'updater.installation.repair'
+            : 'updater.installation.install',
       )}
     </button>
   )

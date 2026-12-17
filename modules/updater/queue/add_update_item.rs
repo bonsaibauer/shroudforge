@@ -81,7 +81,11 @@ pub(crate) fn insert_update_item(
 
 fn is_release_task(item: &serde_json::Value) -> bool {
     item["kind"] == "system"
-        || (item["kind"] == "installer" && item["operation"] == "install-latest")
+        || (item["kind"] == "installer"
+            && matches!(
+                item["operation"].as_str(),
+                Some("install-latest" | "migrate-legacy")
+            ))
 }
 
 fn same_release(left: &serde_json::Value, right: &serde_json::Value) -> bool {
@@ -124,5 +128,36 @@ fn repair_and_update_for_the_same_build_share_the_queue_lock() {
         assert!(rejected.unwrap_err().contains("already queued"));
     });
     let queue = crate::update_queue_storage::try_read_update_queue_value(root).unwrap();
+    assert_eq!(queue["items"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn legacy_migration_and_installation_for_the_same_release_share_the_queue_lock() {
+    use serde_json::json;
+
+    let mut queue = json!({"items":[],"run":{"state":"idle"}});
+    let migration = json!({
+        "id":"installer:migrate-legacy:1.9.0-build.12",
+        "version":"1.9.0-build.12",
+        "kind":"installer",
+        "operation":"migrate-legacy",
+        "state":"queued",
+        "payload":{"baseVersion":"1.9.0","build":12,"migrateLegacy":true}
+    });
+    let installation = json!({
+        "id":"installer:install-latest:1.9.0-build.12",
+        "version":"1.9.0-build.12",
+        "kind":"installer",
+        "operation":"install-latest",
+        "state":"queued",
+        "payload":{"baseVersion":"1.9.0","build":12}
+    });
+
+    assert!(insert_update_item(&mut queue, migration).unwrap());
+    assert!(
+        insert_update_item(&mut queue, installation)
+            .unwrap_err()
+            .contains("already queued")
+    );
     assert_eq!(queue["items"].as_array().unwrap().len(), 1);
 }

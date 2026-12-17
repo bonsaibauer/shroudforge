@@ -78,6 +78,7 @@ export function Updates({
     rootSelected: data.installationRootSelected !== false,
     updaterAvailable,
     installationDetected: data.release.installationDetected === true,
+    legacyMigrationRequired: data.release.legacyMigrationRequired === true,
     latestVersion: data.release.latestVersion,
     backupManagement: data.backupManagement,
     queue,
