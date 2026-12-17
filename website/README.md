@@ -69,7 +69,7 @@ Die bisherigen Build-, Scan- und Publishfreigaben von `dev_build.yml` bleiben er
 
 Der Websitebuild liest die bereits veröffentlichten Assets `security-report-<VERSION>-<BUILD>.zip` und die zugehörige Datei `.zip.sha256` aus den GitHub Releases. Vor dem Lesen des ZIP-Inhalts wird die SHA-256-Prüfsumme des Archivs mit der veröffentlichten Sidecardatei verglichen. Die Website zeigt die überlieferten Ergebnisse im statischen HTML an, sie startet keine neuen Scans und lädt keine Dateien zu VirusTotal oder anderen Scannern hoch.
 
-Die Grafik unterscheidet fünf Prüfbereiche: Trivy für Quellcode und Abhängigkeiten, Microsoft Defender, Trivy für das Releasepaket, ClamAV und VirusTotal. Zwei davon sind unterschiedliche Trivy-Prüfungen. Die Darstellung benennt den jeweiligen Status und bietet vorhandene VirusTotal-Detailverweise sowie den vollständigen Bericht zum Nachlesen an.
+Die Grafik unterscheidet die drei aktuell ausgeführten Prüfbereiche: Trivy für Quellcode und Abhängigkeiten, Trivy für das Releasepaket und VirusTotal. Microsoft Defender und ClamAV sind in den Releaseworkflows vorübergehend deaktiviert. Ältere Releaseberichte mit diesen Ergebnissen werden weiterhin angezeigt. Die jeweiligen Berichtseinträge erscheinen bei neuen Releases wieder, sobald die Prüfjobs aktiviert werden. Die Darstellung benennt den Status und bietet vorhandene VirusTotal-Detailverweise sowie den vollständigen Bericht zum Nachlesen an.
 
 Bei VirusTotal werden schädliche und verdächtige Erkennungen von nicht abgeschlossenen oder nicht unterstützten Prüfungen getrennt ausgewiesen. Zeitüberschreitungen und Fehler zählen damit nicht als unauffällige Scannergebnisse. Die Anzahl fehlender Abschlüsse bleibt neben den Erkennungszahlen sichtbar.
 

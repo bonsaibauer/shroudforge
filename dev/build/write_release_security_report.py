@@ -350,6 +350,7 @@ def write_aggregate(args: argparse.Namespace) -> None:
     source_job = os.environ.get("TRIVY_SOURCE_JOB_RESULT", "unknown")
     defender_job = os.environ.get("DEFENDER_JOB_RESULT", "unknown")
     release_job = os.environ.get("RELEASE_SCAN_JOB_RESULT", "unknown")
+    clamav_job = os.environ.get("CLAMAV_JOB_RESULT", "unknown")
     virustotal_job = os.environ.get("VIRUSTOTAL_JOB_RESULT", "unknown")
     run_id = os.environ.get("GITHUB_RUN_ID", "")
     repository = os.environ.get("GITHUB_REPOSITORY", "")
@@ -357,17 +358,26 @@ def write_aggregate(args: argparse.Namespace) -> None:
     source = load_report(report_root / "trivy-filesystem" / "trivy-filesystem.json", "Trivy", "Source code and dependencies", source_job)
     defender = load_report(report_root / "defender" / "defender-release-report.json", "Microsoft Defender Antivirus", "Release package", defender_job)
     release_trivy = load_report(report_root / "release" / "trivy-release.json", "Trivy", "Release package", release_job)
-    clamav = load_report(report_root / "release" / "clamav-release.json", "ClamAV", "ZIP and extracted release files", release_job)
+    clamav = load_report(report_root / "clamav" / "clamav-release.json", "ClamAV", "ZIP and extracted release files", clamav_job)
     virustotal = load_report(report_root / "virustotal" / "virustotal-release.json", "VirusTotal", "Release ZIP files", virustotal_job)
 
-    reports = [source, defender, release_trivy, clamav, virustotal]
+    reports = [source]
+    if defender_job.lower() != "skipped":
+        reports.append(defender)
+    reports.append(release_trivy)
+    if clamav_job.lower() != "skipped":
+        reports.append(clamav)
+    reports.append(virustotal)
     job_results = {
         "build_and_package": build_result,
         "trivy_filesystem": source_job,
-        "defender": defender_job,
         "release_scanners": release_job,
         "virustotal": virustotal_job,
     }
+    if defender_job.lower() != "skipped":
+        job_results["defender"] = defender_job
+    if clamav_job.lower() != "skipped":
+        job_results["clamav"] = clamav_job
     artifact_url = f"https://github.com/{repository}/actions/runs/{run_id}" if repository and run_id else None
     aggregate = {
         "run_id": run_id or None,
