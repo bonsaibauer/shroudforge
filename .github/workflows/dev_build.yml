@@ -1,4 +1,4 @@
-name: ShroudForge Dev Build
+name: "Build: ShroudForge Dev"
 
 on:
   push:
@@ -817,7 +817,7 @@ jobs:
           make_latest: false
 
   website:
-    name: Deploy development download website after prerelease
+    name: "Deploy: Website Dev"
     if: github.event_name == 'push'
     needs: [build, publish]
     permissions:

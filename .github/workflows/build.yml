@@ -1,4 +1,4 @@
-name: ShroudForge Release Build
+name: "Build: ShroudForge Stable"
 
 on:
   workflow_dispatch:
@@ -846,12 +846,13 @@ jobs:
           make_latest: true
 
   website:
-    name: Deploy download website after stable release
+    name: "Deploy: Website Stable"
     needs: [build, publish]
     permissions:
       contents: read
     uses: ./.github/workflows/website-deploy.yml
     with:
+      channel: stable
       release_tag: v${{ needs.build.outputs.version }}-build.${{ github.run_id }}
       source_sha: ${{ github.sha }}
     secrets:

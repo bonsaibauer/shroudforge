@@ -1,23 +1,12 @@
-name: Deploy shroudforge.net website
+name: "Deploy: Website"
 
 on:
-  workflow_dispatch:
-    inputs:
-      channel:
-        description: Website channel to deploy
-        type: choice
-        required: true
-        default: stable
-        options:
-          - stable
-          - development
   workflow_call:
     inputs:
       channel:
         description: Website channel, stable or development
         type: string
-        required: false
-        default: stable
+        required: true
       release_tag:
         description: Release published by the calling workflow
         type: string
@@ -36,7 +25,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: shroudforge-download-website-${{ inputs.channel || 'stable' }}
+  group: shroudforge-download-website-${{ inputs.channel }}
   cancel-in-progress: false
   queue: max
 
@@ -47,7 +36,7 @@ jobs:
     timeout-minutes: 10
     env:
       GH_TOKEN: ${{ github.token }}
-      DEPLOYMENT_CHANNEL: ${{ inputs.channel || 'stable' }}
+      DEPLOYMENT_CHANNEL: ${{ inputs.channel }}
       DEPLOYMENT_SOURCE: ${{ inputs.release_tag && 'release' || 'branch' }}
       WEBSITE_ORIGIN: ${{ inputs.channel == 'development' && 'https://dev.shroudforge.net' || 'https://shroudforge.net' }}
     steps:
