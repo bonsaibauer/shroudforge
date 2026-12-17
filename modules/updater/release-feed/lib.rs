@@ -117,13 +117,37 @@ pub fn desktop_installer_cache(updates: &Path) -> PathBuf {
 }
 
 pub fn read_desktop_installers(updates: &Path, prereleases: bool) -> Vec<DesktopInstaller> {
-    std::fs::read(desktop_installer_cache(updates))
+    let installers = std::fs::read(desktop_installer_cache(updates))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Vec<DesktopInstaller>>(&bytes).ok())
         .unwrap_or_default()
         .into_iter()
         .filter(|installer| prereleases || !installer.prerelease)
         .filter(|installer| installer.download_url(SHROUDFORGE_PROJECT_ID).is_ok())
+        .collect();
+    latest_desktop_installers(installers)
+}
+
+fn latest_desktop_installers(installers: Vec<DesktopInstaller>) -> Vec<DesktopInstaller> {
+    let mut ranked = installers
+        .into_iter()
+        .filter_map(|installer| {
+            let (_, build) = parse_release_tag(&installer.version).ok()?;
+            Some((build, installer))
+        })
+        .collect::<Vec<_>>();
+    ranked.sort_by_key(|(build, installer)| (std::cmp::Reverse(*build), installer.prerelease));
+    let mut seen = std::collections::HashSet::new();
+    ranked
+        .into_iter()
+        .map(|(_, installer)| installer)
+        .filter(|installer| {
+            seen.insert((
+                installer.platform.clone(),
+                installer.architecture.clone(),
+                installer.format.clone(),
+            ))
+        })
         .collect()
 }
 
@@ -194,17 +218,72 @@ fn desktop_installers(
                     &format!("{url}.sha256"),
                 )
             {
-                matched.push((build, installer));
+                matched.push(installer);
             }
         }
     }
-    matched.sort_by_key(|(build, installer)| (installer.prerelease, std::cmp::Reverse(*build)));
-    let mut seen = std::collections::HashSet::new();
-    matched
+    latest_desktop_installers(matched)
+}
+
+#[test]
+fn desktop_choices_keep_latest_build_per_platform_and_format() {
+    let releases = [(10, "build"), (30, "dev"), (20, "build")]
         .into_iter()
-        .map(|(_, installer)| installer)
-        .filter(|installer| seen.insert(installer.name.clone()))
-        .collect()
+        .map(|(build, channel)| {
+            let assets = DESKTOP_FORMATS
+                .iter()
+                .flat_map(|&(platform, architecture, format)| {
+                    let installer = DesktopInstaller::new(
+                        "1.9.0",
+                        build,
+                        channel,
+                        platform,
+                        architecture,
+                        format,
+                    );
+                    let url = installer.download_url(SHROUDFORGE_PROJECT_ID).unwrap();
+                    [
+                        GithubAsset {
+                            name: installer.name.clone(),
+                            browser_download_url: url.clone(),
+                        },
+                        GithubAsset {
+                            name: format!("{}.sha256", installer.name),
+                            browser_download_url: format!("{url}.sha256"),
+                        },
+                    ]
+                })
+                .collect();
+            GithubRelease {
+                tag_name: format!("v1.9.0-{channel}.{build}"),
+                draft: false,
+                prerelease: channel == "dev",
+                body: String::new(),
+                html_url: String::new(),
+                assets,
+            }
+        })
+        .collect::<Vec<_>>();
+    for (prereleases, expected) in [(false, "1.9.0-build.20"), (true, "1.9.0-dev.30")] {
+        let choices = desktop_installers(&releases, SHROUDFORGE_PROJECT_ID, prereleases);
+        assert_eq!(choices.len(), DESKTOP_FORMATS.len());
+        assert!(
+            choices
+                .iter()
+                .all(|installer| installer.version == expected)
+        );
+    }
+}
+
+#[test]
+fn cached_desktop_choices_drop_older_builds_and_invalid_versions() {
+    let old = DesktopInstaller::new("1.9.0", 10, "dev", "windows", "x64", "exe");
+    let new = DesktopInstaller::new("1.9.0", 20, "dev", "windows", "x64", "exe");
+    let mut invalid = old.clone();
+    invalid.version = "invalid".into();
+    let choices = latest_desktop_installers(vec![old, new.clone(), invalid, new]);
+    assert_eq!(choices.len(), 1);
+    assert_eq!(choices[0].version, "1.9.0-dev.20");
 }
 
 /// Find the newest compatible ShroudForge GitHub release.
