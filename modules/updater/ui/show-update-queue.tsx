@@ -5,6 +5,7 @@ import { Card } from '../../ui-resources/show-card'
 import { Icon } from '../../ui-resources/show-icon'
 import { completedUpdateFilter } from './list-available-updates'
 import { UpdateProgress } from './show-update-progress'
+import { UpdatePackage } from './show-update-package'
 
 export const updateStateLabels: Record<string, TranslationKey> = {
   available: 'updates.mods.available', queued: 'updates.queue.state.queued',
@@ -101,9 +102,11 @@ export function UpdateQueuePanel({
     try { localStorage.setItem(dismissedCompletionsKey, JSON.stringify([...bounded])) }
     catch { /* The current view still hides completed items when storage is unavailable. */ }
   }
+  const hasCompleted = queue.items.some((item) => item.state === 'complete') ||
+    queue.history?.some((item) => item.state === 'complete')
   const emptyMessage: TranslationKey = history ? 'updates.history.empty.text'
     : release.state === 'checking' ? 'updates.checking'
-    : completed.length > 0 ? 'updates.queue.nonePending'
+    : hasCompleted ? 'updates.queue.nonePending'
     : release.state === 'idle' ? 'updates.none.notChecked' : 'updates.content.empty.text'
   const uninstallPending = queue.items.some((item) => item.kind === 'installer' && item.operation === 'uninstall' && !['complete', 'error', 'cancelled'].includes(item.state))
   const selectable = items.filter((item) => !history && !activeIds.has(item.id) && !item.required &&
@@ -151,7 +154,8 @@ export function UpdateQueuePanel({
               ? item.payload?.removeMods ? 'updater.uninstall.queuePurgeModsTitle' : 'updater.uninstall.queuePurgeTitle'
               : item.payload?.removeMods ? item.payload?.resetUserSettings ? 'updater.uninstall.queueAllTitle' : 'updater.uninstall.queueModsTitle'
               : item.payload?.resetUserSettings ? 'updater.uninstall.queueSettingsTitle' : 'updater.uninstall.queueTitle'
-            const title = item.kind === 'system' ? 'ShroudForge' : item.kind === 'installer'
+            const title = item.payload?.desktopOnly ? 'ShroudForge Desktop'
+              : item.kind === 'system' ? 'ShroudForge' : item.kind === 'installer'
               ? t(item.operation === 'uninstall' ? uninstallTitle : item.operation === 'migrate-legacy'
                 ? 'updater.installation.migrateTitle' : item.payload?.repairRequired
                   ? 'updater.installation.repair' : 'connection.installShroudForge') : item.title
@@ -180,6 +184,7 @@ export function UpdateQueuePanel({
                         ? 'updater.step.waitingForGame' : updateStateLabels[item.state] || 'updates.queue.state.queued')}
                     </span>
                   </span>
+                  <UpdatePackage downloadUrl={item.payload?.downloadUrl || candidate?.item.payload?.downloadUrl} />
                   {failed && (candidate?.blocked || item.message) && <small>{candidate?.blocked || item.message}</small>}
                   {item.operation === 'uninstall' && item.payload?.restoreGamefiles && <small>{t('updater.uninstall.queueRestoreLabel')}</small>}
                   {history && item.finishedAt && <small>{new Date(item.finishedAt * 1000).toLocaleString()}</small>}

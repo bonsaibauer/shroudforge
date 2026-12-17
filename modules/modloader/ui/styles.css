@@ -582,3 +582,4 @@ body.reduced-motion .modded-dragon-flight{display:none}
 .deck-mode .sidebar .nav-group-mods { display: none; }
 .deck-mode .sidebar button { min-height: 36px; }
 .deck-mode :focus-visible { outline: 2px solid var(--sf-gold-bright); outline-offset: -2px; }
+.update-package-label{display:inline-flex;align-items:center;gap:7px;color:var(--sf-text);font-size:12px}.update-package-label img{flex:none}.update-queue-heading{flex-wrap:wrap}

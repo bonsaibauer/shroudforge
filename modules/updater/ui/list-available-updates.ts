@@ -7,9 +7,10 @@ type AvailableData = Pick<UpdaterViewData, 'release' | 'modUpdates' | 'schematic
 export function listAvailableUpdates(data: AvailableData, t: (key: TranslationKey) => string): AvailableUpdate[] {
   const available: AvailableUpdate[] = []
   if (data.release.updateAvailable && !data.release.repairRequired && data.release.latestVersion) available.push({
-    item: { id: `system:${data.release.latestVersion}`, kind: 'system', title: 'ShroudForge',
+    item: { id: `system:${data.release.latestVersion}`, kind: 'system', title: data.release.desktopOnly ? 'ShroudForge Desktop' : 'ShroudForge',
       version: `${data.release.currentVersion} → ${data.release.latestVersion}`,
-      prerelease: data.release.prerelease, selected: false, state: 'available' },
+      prerelease: data.release.prerelease, selected: false, state: 'available',
+      payload: { downloadUrl: data.release.downloadUrl, desktopOnly: data.release.desktopOnly } },
     command: 'queue-system-update',
   })
   for (const update of data.modUpdates || []) available.push({

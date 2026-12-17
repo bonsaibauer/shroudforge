@@ -543,11 +543,15 @@ fn read_snapshot(
     {
         release.message = Some(notes.to_owned());
     }
+    let mut release = serde_json::to_value(release).unwrap_or_default();
+    let latest = &config["modules"]["updates"]["system"]["latestRelease"];
+    release["downloadUrl"] = latest["downloadUrl"].clone();
+    release["desktopOnly"] = latest["desktopOnly"].as_bool().unwrap_or(false).into();
     serde_json::json!({
         "root": root.to_string_lossy(),
         "suggestedRoot": root.to_string_lossy(),
         "installationRootSelected": true,
-        "version": release.current_version,
+        "version": release["currentVersion"],
         "release": release,
         "queue": crate::read_update_queue(root),
         "backupManagement": shroudforge_game_assets::originals::management_status(

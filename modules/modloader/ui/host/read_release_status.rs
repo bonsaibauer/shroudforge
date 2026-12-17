@@ -35,6 +35,8 @@ pub(crate) fn read_release_status(
                 };
             }
             snapshot["latestVersion"] = latest["version"].clone();
+            snapshot["downloadUrl"] = latest["downloadUrl"].clone();
+            snapshot["desktopOnly"] = latest["desktopOnly"].as_bool().unwrap_or(false).into();
             snapshot["updateAvailable"] = update_available.into();
             snapshot["repairRequired"] = latest["repairRequired"].as_bool().unwrap_or(false).into();
             snapshot["mandatory"] = latest["mandatory"].as_bool().unwrap_or(false).into();
