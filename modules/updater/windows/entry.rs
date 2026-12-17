@@ -195,7 +195,7 @@ pub fn run_scheduled_worker() -> Result<(), String> {
             );
         }
     }
-    if queue_result.is_ok() {
+    {
         let final_queue = read_update_queue_value(&root);
         if crate::update_queue_storage::update_queue_run_token(&final_queue["run"])
             == completed_token
@@ -247,7 +247,7 @@ fn restart_desktop_after_system_update(
                 })
         })
     });
-    if !completed_system_update {
+    if !completed_system_update && run["state"] != "error" && run["state"] != "cancelled" {
         return;
     }
     let executable = shroudforge_loader_config::paths::loader_executable(root);
@@ -430,7 +430,7 @@ pub(crate) fn record_queue_worker_failure(
             {
                 if matches!(
                     item["state"].as_str(),
-                    Some("complete" | "cancelled" | "error")
+                    Some("complete" | "cancelled" | "error" | "awaitingDesktop")
                 ) {
                     false
                 } else {

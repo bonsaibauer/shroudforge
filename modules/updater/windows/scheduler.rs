@@ -225,11 +225,24 @@ fn prepare_release_file_locks_with_shutdown(
                 processes.join(", ")
             ));
         }
-        let remaining = restart_manager_processes(session)?;
+        // Restart Manager can still report an exited process while Windows
+        // finishes releasing its resources. Allow that shutdown to settle.
+        let started = std::time::Instant::now();
+        let mut remaining = restart_manager_processes(session)?;
+        while !remaining.is_empty() && started.elapsed() < std::time::Duration::from_secs(5) {
+            check_update_cancelled(root)?;
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            remaining = restart_manager_processes(session)?;
+        }
         if !remaining.is_empty() {
+            let pids = remaining
+                .iter()
+                .map(|process| process.Process.dwProcessId.to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
             return Err(format!(
-                "Update files remain locked after closing ShroudForge processes ({} process(es) reported)",
-                remaining.len()
+                "Update files remain locked after closing ShroudForge processes ({} process(es) reported, PIDs: {pids})",
+                remaining.len(),
             ));
         }
         Ok(())
@@ -895,7 +908,16 @@ pub fn start_system_waiter(root: &Path, run_token: &str) -> Result<(), String> {
         ));
     }
     let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
-    Command::new(executable)
+    let worker = if DESKTOP_WORKER.get().is_some() {
+        crate::windows::prepare_independent_worker(root, &executable)?
+    } else {
+        executable.clone()
+    };
+    let mut command = Command::new(worker);
+    if DESKTOP_WORKER.get().is_some() {
+        command.env("SHROUDFORGE_DESKTOP_EXECUTABLE", &executable);
+    }
+    command
         .args(["--run-queue", "--root"])
         .arg(canonical_root)
         .arg("--run-id")
@@ -904,4 +926,23 @@ pub fn start_system_waiter(root: &Path, run_token: &str) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|error| format!("could not start the queued update waiter: {error}"))
+}
+
+pub fn reopen_desktop_after_failure(root: &Path) -> Result<(), String> {
+    let Some(executable) = std::env::var_os("SHROUDFORGE_DESKTOP_EXECUTABLE").map(PathBuf::from) else {
+        return Ok(());
+    };
+    let expected = executable.canonicalize().map_err(|e| e.to_string())?;
+    if process_parent_ids()?.keys().any(|pid| {
+        process_image_path(*pid).and_then(|path| path.canonicalize().map_err(|e| e.to_string()))
+            .is_ok_and(|path| path == expected)
+    }) {
+        return Ok(());
+    }
+    use std::os::windows::process::CommandExt;
+    Command::new(executable)
+        .args(["--update-result", "--root"]).arg(root)
+        .env_remove("SHROUDFORGE_DESKTOP_EXECUTABLE")
+        .creation_flags(0x08000000).spawn()
+        .map(|_| ()).map_err(|e| format!("Could not reopen ShroudForge Desktop: {e}"))
 }

@@ -38,7 +38,7 @@ pub(crate) fn finish_cancelled_queue(
                 continue;
             };
             let previous_state = item["state"].as_str().unwrap_or("unknown").to_owned();
-            if matches!(previous_state.as_str(), "complete" | "error") {
+            if matches!(previous_state.as_str(), "complete" | "error" | "awaitingDesktop") {
                 continue;
             }
             if previous_state != "cancelled" {

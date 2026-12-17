@@ -3,15 +3,22 @@ pub fn request_staged_install(root: &std::path::Path, pid: u32) -> Result<(), St
     if !crate::update_check::updates_enabled(root) {
         return Err(crate::UPDATE_MODULE_DISABLED_MESSAGE.into());
     }
-    let staged = shroudforge_loader_config::paths::updates_dir(root).join("pending");
+    let updates = shroudforge_loader_config::paths::updates_dir(root);
+    let staged = updates.join("pending");
     let release: serde_json::Value = serde_json::from_slice(
         &std::fs::read(staged.join("shroudforge/version.json"))
             .map_err(|error| format!("pending update manifest is unavailable: {error}"))?,
     )
     .map_err(|error| format!("pending update manifest is invalid: {error}"))?;
-    let version = release["version"]
+    let ready: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(updates.join("pending.ready"))
+            .map_err(|error| format!("pending update receipt is unavailable: {error}"))?,
+    )
+    .map_err(|error| format!("pending update receipt is invalid: {error}"))?;
+    let version = ready["version"]
         .as_str()
-        .ok_or("pending update manifest has no version")?;
+        .ok_or("pending update receipt has no version")?;
+    crate::system_stage::verify_manifest_target(&release, version)?;
     let id = format!("system:{version}");
     enqueue_update_item(
         root,

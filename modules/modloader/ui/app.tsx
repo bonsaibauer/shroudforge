@@ -375,7 +375,8 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const gameModeDisabled = !!remoteFiles || remoteTarget === 'server' && data.installationTarget !== 'server' &&
     (!serverAdminAuthenticated || data.vanillaSession === true)
   const localTarget = data.installationTarget === 'server' ? 'server' : 'client'
-  const localSentryConsentPending = data.version !== '' && data.sentryLocal.consentVersion < SENTRY_CONSENT_VERSION
+  const localSentryConsentPending = data.version !== '' && !data.release.legacyMigrationRequired &&
+    data.sentryLocal.consentVersion < SENTRY_CONSENT_VERSION
   const remoteSentryConsentPending = data.version !== '' &&
     data.installationTarget === 'client' &&
     remoteTarget === 'server' &&

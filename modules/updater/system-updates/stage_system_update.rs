@@ -7,6 +7,26 @@ use std::os::windows::fs::MetadataExt;
 const MAX_UPDATE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES: usize = 4096;
 
+pub(crate) fn verify_manifest_target(
+    manifest: &serde_json::Value,
+    tag: &str,
+) -> Result<(), String> {
+    let (version, build) = crate::parse_release_tag(tag)?;
+    let actual_version = manifest["version"].as_str().unwrap_or_default();
+    let actual_build = manifest["build"].as_u64().or_else(|| {
+        manifest["build"]
+            .as_str()
+            .and_then(|value| value.parse().ok())
+    });
+    if actual_version.trim_start_matches('v') != version || actual_build != Some(build) {
+        return Err(format!(
+            "Expected ShroudForge {tag}, found version {} build {}",
+            manifest["version"], manifest["build"]
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn stage_system_update(root: &Path, request: &serde_json::Value) -> Result<(), String> {
     if request["migrateLegacy"] == true && !crate::legacy_migration_required(root) {
         return Err("The selected installation is not eligible for legacy migration".into());
@@ -112,22 +132,7 @@ pub(crate) fn stage_system_update(root: &Path, request: &serde_json::Value) -> R
             .map_err(|error| format!("update package has no version manifest: {error}"))?,
     )
     .map_err(|error| format!("update version manifest is invalid: {error}"))?;
-    let manifest_version = manifest["version"]
-        .as_str()
-        .ok_or("update version manifest has no version")?;
-    let manifest_build = manifest["build"]
-        .as_u64()
-        .or_else(|| {
-            manifest["build"]
-                .as_str()
-                .and_then(|value| value.parse().ok())
-        })
-        .ok_or("update version manifest has no valid build number")?;
-    if manifest_version.trim_start_matches('v') != expected_base_version.trim_start_matches('v')
-        || manifest_build != expected_build
-    {
-        return Err("downloaded update version does not match the selected release".into());
-    }
+    verify_manifest_target(&manifest, version)?;
     crate::read_managed_release_files::managed_paths(&extraction)?;
     let updater_included = manifest["updaterIncluded"].as_bool().unwrap_or(true);
     if !updater_included

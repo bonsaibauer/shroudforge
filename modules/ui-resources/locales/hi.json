@@ -1121,6 +1121,8 @@
   "updater.installation.install": "स्थापित करना",
   "updater.installation.repair": "मरम्मत",
   "updater.installation.migrate": "माइग्रेट करें",
+  "updater.installation.awaitingDesktop": "इंस्टॉलेशन की पुष्टि के लिए सेटअप के बाद ShroudForge Desktop को फिर से शुरू करें।",
+  "updater.installation.migrationPending": "गेम अभी भी ShroudForge {version} का उपयोग कर रहा है। गेम के घटक को अपडेट करने के लिए पहले «{migrate}» और फिर «{install}» चुनें।",
   "updater.installation.desktopMigration": "डेस्कटॉप इंस्टॉलर खोलें",
   "updater.installation.queueTitle": "नवीनतम ShroudForge रिलीज की स्थापना या मरम्मत",
   "updater.installation.migrateTitle": "पुराने ShroudForge इंस्टॉलेशन को प्रबंधित संरचना में ले जाएँ",

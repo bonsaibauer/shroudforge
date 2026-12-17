@@ -109,6 +109,9 @@ fn import_migration_handoff(
             remaining.push(root);
             continue;
         }
+        if !is_dedicated_server(&root) {
+            shroudforge_updater::verify_desktop_update(&root, true)?;
+        }
         if entries
             .iter()
             .any(|entry| installation::same_path(&entry.root, &root))
@@ -201,7 +204,8 @@ async fn installations(
         None
     };
     let mut state = registry.lock().map_err(|e| e.to_string())?;
-    if state.entries.is_empty() {
+    let startup = state.entries.is_empty();
+    if startup {
         let saved: Vec<Installation> = if path.exists() {
             serde_json::from_slice(&std::fs::read(&path).map_err(|e| e.to_string())?)
                 .map_err(|e| e.to_string())?
@@ -227,7 +231,24 @@ async fn installations(
     if let Err(error) = import_migration_handoff(&path, &mut state.entries) {
         eprintln!("Could not import legacy ShroudForge installation handoff: {error}");
     }
-    let mut selected = None;
+    if startup {
+        for entry in state.entries.iter().filter(|entry| !entry.server) {
+            if let Err(error) = shroudforge_updater::verify_desktop_update(&entry.root, false) {
+                eprintln!("Could not verify ShroudForge Desktop update: {error}");
+            }
+        }
+    }
+    let args: Vec<_> = std::env::args_os().collect();
+    let update_result = args.iter().any(|arg| arg == "--update-result");
+    let mut selected =
+        args.windows(2)
+            .find(|pair| update_result && pair[0] == "--root")
+            .and_then(|pair| {
+                state.entries.iter().find(|entry| {
+                    installation::same_path(&entry.root, std::path::Path::new(&pair[1]))
+                })
+            })
+            .map(|entry| entry.id.clone());
     if let Some(root) = choice {
         if !installation::is_game_root(&root) {
             return Err("The selected folder is not an Enshrouded installation.".into());
@@ -254,7 +275,7 @@ async fn installations(
         entries
             .push(json!({"server":true,"id":server.id(),"root":server.directory,"profile":server}));
     }
-    Ok(json!({"entries":entries, "selected":selected}))
+    Ok(json!({"entries":entries, "selected":selected, "updates":update_result}))
 }
 
 #[tauri::command]
@@ -328,7 +349,28 @@ async fn host(
         DesktopAction::Maximize if window.is_maximized().unwrap_or(false) => window.unmaximize(),
         DesktopAction::Maximize => window.maximize(),
         DesktopAction::Drag => window.start_dragging(),
-        DesktopAction::Refresh => return session_snapshot(&registry, id),
+        DesktopAction::Refresh => {
+            #[cfg(target_os = "linux")]
+            if std::env::var_os("APPIMAGE").is_some() && {
+                let queue = shroudforge_updater::read_update_queue(session.root());
+                queue["run"]["state"] != "running"
+                    && queue["items"].as_array().is_some_and(|items| {
+                        items.iter().any(|item| item["state"] == "awaitingDesktop")
+                    })
+            } {
+                // Keep the current error view available if starting the replacement fails.
+                let mut child = std::process::Command::new(std::env::var_os("APPIMAGE").unwrap())
+                    .args(["--update-result", "--root"])
+                    .arg(session.root())
+                    .spawn()
+                    .map_err(|error| format!("Could not reopen ShroudForge Desktop: {error}"))?;
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                window.app_handle().exit(0);
+            }
+            return session_snapshot(&registry, id);
+        }
         DesktopAction::Event(event) => return Ok(event),
         DesktopAction::Complete(reply) => return Ok(json!({"reply":reply})),
         DesktopAction::BrowseFolder(key) => {
@@ -470,6 +512,22 @@ fn main() {
                 option_env!("SHROUDFORGE_DESKTOP_BUILD"),
             );
             let result = shroudforge_updater::run_scheduled_worker();
+            #[cfg(windows)]
+            if result.is_err()
+                || shroudforge_updater::read_update_queue(std::path::Path::new(&args[2]))["run"]["state"]
+                    == "error"
+            {
+                if let Err(error) = shroudforge_updater::reopen_desktop_after_failure(
+                    std::path::Path::new(&args[2]),
+                ) {
+                    let _ = shroudforge_logging::append(
+                        std::path::Path::new(&args[2]),
+                        'E',
+                        "updater",
+                        &error,
+                    );
+                }
+            }
             shroudforge_logging::flush_telemetry(std::time::Duration::from_secs(3));
             if result.is_err() {
                 std::process::exit(1);

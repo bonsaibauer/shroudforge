@@ -9,7 +9,9 @@ pub fn clear_update_queue(root: &std::path::Path) -> Result<(), String> {
             .as_array_mut()
             .ok_or("update queue has an invalid items list")?;
         items.retain(|item| {
-            item["kind"] == "maintenance" && crate::maintenance_jobs::is_required_migration(item)
+            item["state"] == "awaitingDesktop"
+                || (item["kind"] == "maintenance"
+                    && crate::maintenance_jobs::is_required_migration(item))
         });
         queue["run"] = serde_json::Value::Null;
         Ok(())

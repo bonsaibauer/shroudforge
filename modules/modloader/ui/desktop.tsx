@@ -6,7 +6,7 @@ import type { CommandResult } from '../../notifications/ui/notification-types'
 
 type Entry = { id: string; root: string; server: boolean; name?: string; profile?: Profile }
 const profileKey = (p: Profile) => JSON.stringify([p.profileId, p.protocol, p.host, p.port, p.user, p.directory, p.fingerprint, p.implicitTls, p.privateKey])
-type Registry = { entries: Entry[]; selected: string | null }
+type Registry = { entries: Entry[]; selected: string | null; updates?: boolean }
 type Invoke = <T>(name: string, args?: Record<string, unknown>) => Promise<T>
 const invoke = (window as Window & { __TAURI__?: { core: { invoke: Invoke } } }).__TAURI__?.core.invoke
 export const isDesktop = !!invoke
@@ -106,6 +106,9 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
       if (saved) await choose(saved.id)
       else if (data.selected !== null) await choose(data.selected)
       else if (add === undefined && data.entries.length) await choose(data.entries[0].id)
+      if (add === undefined && data.updates) {
+        window.setTimeout(() => window.dispatchEvent(new Event('shroudforge-open-updates')), 0)
+      }
     } catch (reason) { setError(String(reason)) }
     finally {
       setBusy(false)

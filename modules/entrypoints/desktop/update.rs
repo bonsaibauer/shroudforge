@@ -117,7 +117,20 @@ fn prepare(root: &Path, request: &serde_json::Value) -> Result<Option<DesktopHan
             tmp.persist(image).map_err(|e| e.to_string())?;
             Ok(())
         }
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(windows)]
+        {
+            let status = std::process::Command::new(path)
+                .args(["/P", "/UPDATE", "/R"])
+                .status()
+                .map_err(|e| format!("Could not start desktop installer: {e}"))?;
+            if !status.success() {
+                return Err(format!(
+                    "Desktop installer failed or was cancelled ({status})."
+                ));
+            }
+            Ok(())
+        }
+        #[cfg(target_os = "macos")]
         open::that_detached(path).map_err(|e| e.to_string())
     })))
 }

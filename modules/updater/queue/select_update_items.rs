@@ -38,7 +38,10 @@ pub fn select_update_queue_items(
                 {
                     return Err("a required updater migration cannot be deselected".into());
                 }
-                if matches!(item["state"].as_str(), Some("downloading" | "installing")) {
+                if matches!(
+                    item["state"].as_str(),
+                    Some("downloading" | "installing" | "awaitingDesktop")
+                ) {
                     return Err("an active update cannot change selection".into());
                 }
                 item["selected"] = serde_json::Value::Bool(selected);

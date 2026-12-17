@@ -1121,6 +1121,8 @@
   "updater.installation.install": "Installieren",
   "updater.installation.repair": "Reparieren",
   "updater.installation.migrate": "Migrieren",
+  "updater.installation.awaitingDesktop": "Starte ShroudForge Desktop nach dem Setup neu, um die Installation zu prüfen.",
+  "updater.installation.migrationPending": "Im Spiel ist noch ShroudForge {version} installiert. Wähle „{migrate}“ und dann „{install}“, um die Spielkomponente zu aktualisieren.",
   "updater.installation.desktopMigration": "Desktop-Installer öffnen",
   "updater.installation.queueTitle": "Neueste ShroudForge-Version installieren oder reparieren",
   "updater.installation.migrateTitle": "Alte ShroudForge-Installation in die verwaltete Installation überführen",

@@ -35,6 +35,10 @@ pub(crate) fn set_update_items_state(
                 changes.push((*id, current_state.to_owned()));
             }
             item["state"] = state.into();
+            if state == "awaitingDesktop" {
+                item["selected"] = false.into();
+                item["progress"] = serde_json::Value::Null;
+            }
             item["message"] = message.map_or(serde_json::Value::Null, serde_json::Value::from);
             if matches!(state, "complete" | "error" | "cancelled") {
                 record_finished_item(queue, id)?;

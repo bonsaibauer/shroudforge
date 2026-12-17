@@ -21,7 +21,10 @@ pub fn remove_update_queue_item(root: &std::path::Path, id: &str) -> Result<(), 
         }
         if items.iter().any(|item| {
             item["id"].as_str() == Some(id)
-                && matches!(item["state"].as_str(), Some("downloading" | "installing"))
+                && matches!(
+                    item["state"].as_str(),
+                    Some("downloading" | "installing" | "awaitingDesktop")
+                )
         }) {
             return Err("an active update cannot be removed".into());
         }

@@ -122,6 +122,8 @@ pub use scheduled::run_scheduled_worker;
 mod scheduled;
 #[cfg(windows)]
 pub use scheduled::use_desktop_worker;
+#[cfg(windows)]
+pub use scheduled::reopen_desktop_after_failure;
 
 #[path = "system-updates/check.rs"]
 pub mod configured_check;
@@ -820,6 +822,10 @@ pub(crate) use update_queue_storage::try_read_update_queue_value;
 #[path = "queue/read_update_queue.rs"]
 mod read_update_queue;
 pub use read_update_queue::read_update_queue;
+
+#[path = "queue/verify_desktop_update.rs"]
+mod verify_desktop_update;
+pub use verify_desktop_update::verify_desktop_update;
 
 #[path = "queue/set_update_item_state.rs"]
 mod set_update_item_state;

@@ -87,6 +87,13 @@ export function Updates({
         }
       />
       {!fileServer && installationActions.options}
+      {desktop && data.release.legacyMigrationRequired && <p className="hint" role="status">
+        {t('updater.installation.migrationPending', {
+          version: data.release.currentVersion,
+          migrate: t('updater.installation.migrate'),
+          install: t('common.install'),
+        })}
+      </p>}
       {preferences && <details>
         <summary>{t('settings.title')}</summary>
         {preferences}

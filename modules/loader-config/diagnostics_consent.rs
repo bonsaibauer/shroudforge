@@ -9,6 +9,19 @@ pub fn save_sentry_settings(
     remote_config: Option<&Path>,
 ) -> Result<(), String> {
     let value = normalize_sentry_settings(value)?;
+    if remote_config.is_none() {
+        match std::fs::read(crate::paths::version_file(root)) {
+            Ok(bytes) => {
+                let manifest: Value =
+                    serde_json::from_slice(&bytes).map_err(|error| error.to_string())?;
+                if manifest.get("package").is_none() && manifest["version"].is_string() {
+                    return Err("Migrate this installation to ShroudForge 1.9.0 before saving diagnostic consent. Its legacy programs cannot read the new consent format.".into());
+                }
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
+        }
+    }
     let update = |config: &mut Value| {
         config["modules"]["sentry"] = value.clone();
         Ok(())
@@ -49,4 +62,26 @@ pub fn normalize_sentry_settings(value: &Value) -> Result<Value, String> {
         "consentVersion": SENTRY_CONSENT_VERSION,
         "categories": categories
     }))
+}
+
+#[test]
+fn legacy_installation_rejects_new_consent_without_changing_configuration() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    std::fs::create_dir_all(root.join("shroudforge/config")).unwrap();
+    std::fs::write(crate::paths::version_file(root), br#"{"version":"1.8.6"}"#).unwrap();
+    let config = root.join("shroudforge/config/modloader-config.json");
+    let original = br#"{"modules":{"sentry":{"consentVersion":1}}}"#;
+    std::fs::write(&config, original).unwrap();
+    let consent = serde_json::json!({
+        "enabled": true, "consentVersion": 2,
+        "categories": {"applicationErrors":true, "modStartupErrors":true,
+            "updateFailures":true, "selectedWarnings":true}
+    });
+    assert!(
+        save_sentry_settings(root, &consent, None)
+            .unwrap_err()
+            .contains("Migrate")
+    );
+    assert_eq!(std::fs::read(config).unwrap(), original);
 }

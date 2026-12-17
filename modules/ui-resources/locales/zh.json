@@ -1121,6 +1121,8 @@
   "updater.installation.install": "安装",
   "updater.installation.repair": "修复",
   "updater.installation.migrate": "迁移",
+  "updater.installation.awaitingDesktop": "安装完成后，请重启 ShroudForge Desktop 以验证安装结果。",
+  "updater.installation.migrationPending": "游戏仍在使用 ShroudForge {version}。请选择“{migrate}”，然后选择“{install}”以更新游戏组件。",
   "updater.installation.desktopMigration": "打开桌面安装程序",
   "updater.installation.queueTitle": "安装或修复最新的 ShroudForge 版本",
   "updater.installation.migrateTitle": "将旧版 ShroudForge 安装迁移到受管理的布局",

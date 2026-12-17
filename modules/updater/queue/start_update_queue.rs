@@ -251,7 +251,9 @@ fn start_update_queue_inner(
         {
             return Err("The selected server updates changed. Review them again.".into());
         }
-        if scheduled && crate::update_queue_storage::approved_server_items(queue).as_deref() != reviewed {
+        if scheduled
+            && crate::update_queue_storage::approved_server_items(queue).as_deref() != reviewed
+        {
             return Err("The approved server maintenance changed".into());
         }
         if running && queue["run"]["cancelRequested"] == true {
@@ -388,7 +390,10 @@ fn start_update_queue_inner(
                 .iter_mut()
                 .find(|item| item["id"].as_str() == Some(id.as_str()))
                 .ok_or_else(|| format!("update queue item '{id}' was not found"))?;
-            if matches!(item["state"].as_str(), Some("downloading" | "installing")) {
+            if matches!(
+                item["state"].as_str(),
+                Some("downloading" | "installing" | "awaitingDesktop")
+            ) {
                 return Err(format!("update queue item '{id}' is already active"));
             }
             item["message"] = serde_json::Value::Null;

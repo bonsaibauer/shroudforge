@@ -512,6 +512,7 @@ fn read_snapshot(
                 | "verifying"
                 | "extracting"
                 | "waitingForGame"
+                | "awaitingDesktop"
                 | "installing"
                 | "restoring"
                 | "uninstalling"

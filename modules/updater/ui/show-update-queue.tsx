@@ -12,6 +12,7 @@ export const updateStateLabels: Record<string, TranslationKey> = {
   downloading: 'updates.queue.state.downloading', verifying: 'updater.verifying',
   extracting: 'updater.extracting', staged: 'updater.staged',
   waitingForGame: 'updates.queue.afterExit', installing: 'updater.installing',
+  awaitingDesktop: 'updater.installation.awaitingDesktop',
   restoring: 'updates.queue.state.restoring', uninstalling: 'updates.queue.state.uninstalling',
   complete: 'mod.installed', error: 'updater.failed', cancelled: 'updates.queue.state.cancelled',
 }
@@ -110,10 +111,10 @@ export function UpdateQueuePanel({
     : release.state === 'idle' ? 'updates.none.notChecked' : 'updates.content.empty.text'
   const uninstallPending = queue.items.some((item) => item.kind === 'installer' && item.operation === 'uninstall' && !['complete', 'error', 'cancelled'].includes(item.state))
   const selectable = items.filter((item) => !history && !activeIds.has(item.id) && !item.required &&
-    item.state !== 'complete' && !candidates.get(item.id)?.blocked &&
+    !['complete', 'awaitingDesktop'].includes(item.state) && !candidates.get(item.id)?.blocked &&
     (!uninstallPending || item.operation === 'uninstall'))
   const selected = items.filter((item) => item.selected && !activeIds.has(item.id) &&
-    item.state !== 'complete' && !candidates.get(item.id)?.blocked &&
+    !['complete', 'awaitingDesktop'].includes(item.state) && !candidates.get(item.id)?.blocked &&
     (item.required || selectable.includes(item))).map((item) => item.id)
   const allSelected = selectable.length > 0 && selectable.every((item) => item.selected)
   const approve = maintenanceWindow && !queue.items.some(item => item.kind === 'installer' && selected.includes(item.id))
@@ -148,13 +149,13 @@ export function UpdateQueuePanel({
             const waiting = item.state === 'waitingForGame'
             const failed = item.state === 'error' || Boolean(candidate?.blocked)
             const completed = item.state === 'complete'
-            const active = activeIds.has(item.id) && !['complete', 'error', 'cancelled'].includes(item.state)
+            const active = activeIds.has(item.id) && !['complete', 'error', 'cancelled', 'awaitingDesktop'].includes(item.state)
             const progress = item.progress || (active && queue.run?.activeItemId === item.id && ['system', 'installer'].includes(item.kind) ? release : undefined)
             const uninstallTitle = item.payload?.purgeData
               ? item.payload?.removeMods ? 'updater.uninstall.queuePurgeModsTitle' : 'updater.uninstall.queuePurgeTitle'
               : item.payload?.removeMods ? item.payload?.resetUserSettings ? 'updater.uninstall.queueAllTitle' : 'updater.uninstall.queueModsTitle'
               : item.payload?.resetUserSettings ? 'updater.uninstall.queueSettingsTitle' : 'updater.uninstall.queueTitle'
-            const title = item.payload?.desktopOnly ? 'ShroudForge Desktop'
+            const title = item.payload?.desktopOnly || item.operation === 'desktop-install' ? 'ShroudForge Desktop'
               : item.kind === 'system' ? 'ShroudForge' : item.kind === 'installer'
               ? t(item.operation === 'uninstall' ? uninstallTitle : item.operation === 'migrate-legacy'
                 ? 'updater.installation.migrateTitle' : item.payload?.repairRequired
@@ -190,7 +191,7 @@ export function UpdateQueuePanel({
                   {history && item.finishedAt && <small>{new Date(item.finishedAt * 1000).toLocaleString()}</small>}
                 </span>
               </div>
-              {!history && !activeIds.has(item.id) && queuedIds.has(item.id) && !item.required && <button className="button ghost"
+              {!history && item.state !== 'awaitingDesktop' && !activeIds.has(item.id) && queuedIds.has(item.id) && !item.required && <button className="button ghost"
                 disabled={disabled} onClick={() => onCommand('remove-update-queue-item', { key: item.id })}>
                 <Icon name="trash" />{t('updates.queue.remove')}
               </button>}

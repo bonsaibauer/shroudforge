@@ -77,13 +77,36 @@ pub(crate) fn run_install() -> Result<(), String> {
     install_staged(&arguments.root, &arguments.staged)
 }
 pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
-    install_staged_with_legacy_migration(root, staged, false)
+    install_staged_with_legacy_migration(root, staged, false, None)
+}
+
+fn verify_installed_release(root: &Path, expected: &serde_json::Value) -> Result<(), String> {
+    let installed: serde_json::Value = serde_json::from_slice(
+        &fs::read(root.join("shroudforge/version.json"))
+            .map_err(|error| format!("Cannot read installed version manifest: {error}"))?,
+    )
+    .map_err(|error| format!("Invalid installed version manifest: {error}"))?;
+    if installed != *expected {
+        return Err(format!(
+            "Installed manifest differs from the verified package. Expected {} build {}, found {} build {}",
+            expected["version"], expected["build"], installed["version"], installed["build"]
+        ));
+    }
+    let invalid = super::missing_required_files(root);
+    if !invalid.is_empty() {
+        return Err(format!(
+            "Installed release failed verification: {}",
+            invalid.join(", ")
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn install_staged_with_legacy_migration(
     root: &Path,
     staged: &Path,
     migrate_legacy: bool,
+    selected_tag: Option<&str>,
 ) -> Result<(), String> {
     super::scheduled::write_status(
         root,
@@ -118,6 +141,11 @@ pub(crate) fn install_staged_with_legacy_migration(
         &fs::read(source.join("shroudforge/version.json")).map_err(|error| error.to_string())?,
     )
     .map_err(|error| error.to_string())?;
+
+    // The pending folder can change while we wait for the game to exit.
+    if let Some(tag) = selected_tag {
+        crate::system_stage::verify_manifest_target(&release, tag)?;
+    }
 
     let stamp = SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -258,13 +286,7 @@ pub(crate) fn install_staged_with_legacy_migration(
                 remove_empty_mod_directories(root, &current)?;
             }
         }
-        let invalid = super::missing_required_files(root);
-        if !invalid.is_empty() {
-            return Err(format!(
-                "Installed release failed verification: {}",
-                invalid.join(", ")
-            ));
-        }
+        verify_installed_release(root, &release)?;
         crate::check_update_cancelled::check_update_cancelled(root)?;
         Ok(())
     });
@@ -393,6 +415,29 @@ fn rollback_failed_installation(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn valid_files_of_a_different_build_do_not_confirm_the_selected_release() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path();
+        fs::create_dir(root.join("shroudforge")).unwrap();
+        let path = root.join("shroudforge/version.json");
+        let expected = serde_json::json!({
+            "version":"2.4.0", "build":"73", "managedPaths":["shroudforge/version.json"]
+        });
+        let tag = "v2.4.0-build.73";
+        crate::system_stage::verify_manifest_target(&expected, tag).unwrap();
+        fs::write(&path, expected.to_string()).unwrap();
+        verify_installed_release(root, &expected).unwrap();
+        let mut other = expected.clone();
+        other["build"] = 72.into();
+        fs::write(&path, other.to_string()).unwrap();
+        assert!(crate::missing_required_files(root).is_empty());
+        assert!(crate::system_stage::verify_manifest_target(&other, tag).is_err());
+        assert!(verify_installed_release(root, &expected).is_err());
+        fs::remove_file(path).unwrap();
+        assert!(verify_installed_release(root, &expected).is_err());
+    }
 
     #[test]
     fn interrupted_installation_restores_its_backup_before_cancelling() {
