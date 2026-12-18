@@ -4,7 +4,6 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeSet,
     fs,
-    io::Read,
     path::{Path, PathBuf},
     sync::{Mutex, MutexGuard},
 };
@@ -188,14 +187,8 @@ fn inspect(
 
 fn input_digest(file: &mut fs::File) -> Result<[u8; 32], String> {
     let mut hash = Sha256::new();
-    let mut buffer = [0u8; 65536];
-    loop {
-        let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
-        if count == 0 {
-            return Ok(hash.finalize().into());
-        }
-        hash.update(&buffer[..count]);
-    }
+    std::io::copy(file, &mut hash).map_err(|e| e.to_string())?;
+    Ok(hash.finalize().into())
 }
 
 impl Admission {
@@ -365,6 +358,7 @@ pub fn after_create(success: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
     struct Fixture(PathBuf);
     impl Fixture {
         fn new(capabilities: &[&str]) -> Self {

@@ -166,7 +166,7 @@ impl NativePluginServiceLifetime for NoNativePluginServices {
 
 struct NativePluginHostContext {
     game_root: std::path::PathBuf,
-    package_id_utf8: Box<[u8]>,
+    package_id: String,
     package: Mod,
     package_generation: u64,
     process_target: u32,
@@ -179,11 +179,10 @@ struct NativePluginHostContext {
 
 impl NativePluginHostContext {
     fn new(metadata: NativePluginHostMetadata) -> Result<Self, String> {
-        let package_id_utf8 = metadata.package_id.into_bytes().into_boxed_slice();
-        if package_id_utf8.is_empty() || package_id_utf8.len() > MAX_PACKAGE_ID_BYTES {
+        if metadata.package_id.is_empty() || metadata.package_id.len() > MAX_PACKAGE_ID_BYTES {
             return Err("native plugin package ID exceeds the ABI bound".into());
         }
-        if metadata.package.info().id.as_bytes() != package_id_utf8.as_ref() {
+        if metadata.package.info().id != metadata.package_id {
             return Err("native plugin package identity does not match its package".into());
         }
         if metadata.settings_json.len() > NATIVE_MAX_SETTINGS_JSON_BYTES {
@@ -203,7 +202,7 @@ impl NativePluginHostContext {
 
         Ok(Self {
             game_root: metadata.game_root,
-            package_id_utf8,
+            package_id: metadata.package_id,
             package: metadata.package,
             package_generation: metadata.package_generation,
             process_target: if metadata.is_server {
@@ -223,8 +222,8 @@ impl NativePluginHostContext {
         SFNativeHostV1 {
             struct_size: size_of::<SFNativeHostV1>() as u32,
             abi_version: NATIVE_HOST_ABI_V1,
-            package_id_utf8: self.package_id_utf8.as_ptr(),
-            package_id_length: self.package_id_utf8.len() as u32,
+            package_id_utf8: self.package_id.as_ptr(),
+            package_id_length: self.package_id.len() as u32,
             package_generation: self.package_generation,
             process_target: self.process_target,
             reserved: 0,
@@ -250,15 +249,15 @@ impl NativePluginHostContext {
             .any(|setting| matches!(setting.control, Some(mod_loader::SettingControl::Keybind)))
     }
 
-    fn settings_service_available(&self) -> bool {
+    fn client_runtime_available(&self) -> bool {
+        let info = self.package.info();
         self.process_target == NATIVE_TARGET_CLIENT
-            && self.package.info().target.supports_process(false)
-            && self
-                .package
-                .info()
-                .capabilities
-                .contains(&mod_loader::Capability::Runtime)
-            && self.has_keybind_settings()
+            && info.target.supports_process(false)
+            && info.capabilities.contains(&mod_loader::Capability::Runtime)
+    }
+
+    fn settings_service_available(&self) -> bool {
+        self.client_runtime_available() && self.has_keybind_settings()
     }
 
     fn update_settings_json(&self, settings_json: Vec<u8>) -> Result<(), String> {
@@ -555,7 +554,7 @@ unsafe extern "C" fn host_log(
         unsafe { std::slice::from_raw_parts(message_utf8, length) }
     };
     let message = String::from_utf8_lossy(bytes);
-    let mod_id = std::str::from_utf8(&context.package_id_utf8).unwrap_or("<invalid>");
+    let mod_id = context.package_id.as_str();
     match level {
         1 => tracing::error!(target: "shroudforge::native_plugin", mod_id, message = %message),
         2 => tracing::warn!(target: "shroudforge::native_plugin", mod_id, message = %message),
@@ -720,15 +719,7 @@ unsafe extern "C" fn host_query_service(
     // The lifecycle owner has already revalidated enabled package identity
     // before initialization. Check this generation's immutable permissions here,
     // rather than a startup allowlist that would reject later enabled packages.
-    if !context.package.info().enabled
-        || context.process_target != NATIVE_TARGET_CLIENT
-        || !context.package.info().target.supports_process(false)
-        || !context
-            .package
-            .info()
-            .capabilities
-            .contains(&mod_loader::Capability::Runtime)
-    {
+    if !context.package.info().enabled || !context.client_runtime_available() {
         return NATIVE_STATUS_UNAVAILABLE;
     }
     let capability = match name {
@@ -757,7 +748,7 @@ unsafe extern "C" fn host_query_service(
         }
         return unsafe { keybinds::query_v1(package_context, out_capacity, out_table) };
     }
-    let package_id = std::str::from_utf8(&context.package_id_utf8).unwrap_or("");
+    let package_id = context.package_id.as_str();
     unsafe {
         context.services.query_service(
             package_id,
@@ -778,14 +769,8 @@ impl notifications::Owner for NativePluginHostContext {
         self.services_revoked.get()
     }
     fn available(&self) -> bool {
-        self.process_target == NATIVE_TARGET_CLIENT
+        self.client_runtime_available()
             && self.package.info().enabled
-            && self.package.info().target.supports_process(false)
-            && self
-                .package
-                .info()
-                .capabilities
-                .contains(&mod_loader::Capability::Runtime)
             && self
                 .package
                 .info()
@@ -793,26 +778,17 @@ impl notifications::Owner for NativePluginHostContext {
                 .contains(&mod_loader::Capability::RuntimeRegisterDll)
     }
     fn package(&self) -> &str {
-        std::str::from_utf8(&self.package_id_utf8).unwrap_or("")
+        &self.package_id
     }
-    fn persist(&self, id: &str, title: &str, message: &str, level: u32) -> i32 {
-        let Some(level) = notifications::level_name(level) else {
-            return 1;
-        };
+    fn persist(&self, notice: shroudforge_news::ModNotice<'_>) -> i32 {
         match shroudforge_news::publish_mod_notice(
             &self.game_root,
             self.package(),
-            shroudforge_news::ModNotice {
-                id,
-                title,
-                message,
-                level,
-                action_url: None,
-            },
+            notice,
             shroudforge_runtime_bridge::publish_notification,
         ) {
             Ok(()) => NATIVE_STATUS_OK,
-            Err(_) => 7,
+            Err(_) => NATIVE_STATUS_FAILED,
         }
     }
 }
@@ -832,7 +808,7 @@ unsafe extern "C" fn host_revoke_services(
     // Close the SDK table before delegating, even if durable native revoke
     // fails and teardown must retain this generation's module/context.
     context.services_revoked.set(true);
-    let package_id = std::str::from_utf8(&context.package_id_utf8).unwrap_or("");
+    let package_id = context.package_id.as_str();
     context.services.revoke(package_id, package_generation)
 }
 
@@ -850,7 +826,7 @@ unsafe extern "C" fn host_drain_services(
     if context.package_generation != package_generation || timeout_ms > NATIVE_DRAIN_TIMEOUT_MS {
         return NATIVE_STATUS_INVALID_ARGUMENT;
     }
-    let package_id = std::str::from_utf8(&context.package_id_utf8).unwrap_or("");
+    let package_id = context.package_id.as_str();
     context
         .services
         .drain(package_id, package_generation, timeout_ms)

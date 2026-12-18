@@ -1,16 +1,35 @@
+use super::{
+    NATIVE_STATUS_ABI_MISMATCH, NATIVE_STATUS_BUFFER_TOO_SMALL, NATIVE_STATUS_INVALID_ARGUMENT,
+    NATIVE_STATUS_OK, NATIVE_STATUS_UNAVAILABLE, NATIVE_STATUS_WRONG_THREAD,
+};
+use shroudforge_news::ModNotice;
 use std::{ffi::c_void, mem::size_of};
 pub(super) const SERVICE: &str = "shroudforge.notifications";
 
-pub(super) fn level_name(level: u32) -> Option<&'static str> {
-    ["info", "success", "warning", "error", "update"].get(level as usize).copied()
+fn level_name(level: u32) -> Option<&'static str> {
+    ["info", "success", "warning", "error", "update"]
+        .get(level as usize)
+        .copied()
 }
 pub(super) trait Owner {
     fn owner_thread(&self) -> bool;
     fn revoked(&self) -> bool;
     fn available(&self) -> bool;
     fn package(&self) -> &str;
-    fn persist(&self, id: &str, title: &str, message: &str, level: u32) -> i32;
+    fn persist(&self, notice: ModNotice<'_>) -> i32;
 }
+
+fn checked_owner<T: Owner>(owner: Option<&T>) -> Result<&T, i32> {
+    let owner = owner.ok_or(NATIVE_STATUS_INVALID_ARGUMENT)?;
+    if !owner.owner_thread() {
+        return Err(NATIVE_STATUS_WRONG_THREAD);
+    }
+    if owner.revoked() || !owner.available() {
+        return Err(NATIVE_STATUS_UNAVAILABLE);
+    }
+    Ok(owner)
+}
+
 type Publish =
     unsafe extern "C" fn(*mut c_void, *const u8, u32, *const u8, u32, *const u8, u32, u32) -> i32;
 #[repr(C)]
@@ -26,24 +45,17 @@ pub(super) unsafe fn query_v1<T: Owner>(
     capacity: u32,
     output: *mut c_void,
 ) -> i32 {
-    if context.is_null() {
-        return 1;
-    }
-    let owner = unsafe { &*context.cast::<T>() };
-    if !owner.owner_thread() {
-        return 8;
-    }
-    if owner.revoked() || !owner.available() {
-        return 3;
+    if let Err(status) = checked_owner(unsafe { context.cast::<T>().as_ref() }) {
+        return status;
     }
     if version != 1 {
-        return 2;
+        return NATIVE_STATUS_ABI_MISMATCH;
     }
     if capacity < size_of::<NotificationServiceV1>() as u32 {
-        return 5;
+        return NATIVE_STATUS_BUFFER_TOO_SMALL;
     }
     if output.is_null() {
-        return 1;
+        return NATIVE_STATUS_INVALID_ARGUMENT;
     }
     unsafe {
         output
@@ -55,7 +67,7 @@ pub(super) unsafe fn query_v1<T: Owner>(
                 publish: Some(publish::<T>),
             });
     }
-    0
+    NATIVE_STATUS_OK
 }
 unsafe extern "C" fn publish<T: Owner>(
     context: *mut c_void,
@@ -67,16 +79,10 @@ unsafe extern "C" fn publish<T: Owner>(
     message_bytes: u32,
     level: u32,
 ) -> i32 {
-    if context.is_null() {
-        return 1;
-    }
-    let owner = unsafe { &*context.cast::<T>() };
-    if !owner.owner_thread() {
-        return 8;
-    }
-    if owner.revoked() || !owner.available() {
-        return 3;
-    }
+    let owner = match checked_owner(unsafe { context.cast::<T>().as_ref() }) {
+        Ok(owner) => owner,
+        Err(status) => return status,
+    };
     if id.is_null()
         || title.is_null()
         || message.is_null()
@@ -86,25 +92,33 @@ unsafe extern "C" fn publish<T: Owner>(
         || title_bytes > 120
         || message_bytes == 0
         || message_bytes > 2000
-        || level > 4
     {
-        return 1;
+        return NATIVE_STATUS_INVALID_ARGUMENT;
     }
     let (Ok(id), Ok(title), Ok(message)) = (
         std::str::from_utf8(unsafe { std::slice::from_raw_parts(id, id_bytes as usize) }),
         std::str::from_utf8(unsafe { std::slice::from_raw_parts(title, title_bytes as usize) }),
         std::str::from_utf8(unsafe { std::slice::from_raw_parts(message, message_bytes as usize) }),
     ) else {
-        return 1;
+        return NATIVE_STATUS_INVALID_ARGUMENT;
     };
-    let Some(level_text) = level_name(level) else { return 1; };
-    if title.contains('\0') || message.contains('\0')
-        || !shroudforge_news::valid_mod_notice(owner.package(), &shroudforge_news::ModNotice {
-            id, title, message, level: level_text, action_url: None,
-        }) {
-        return 1;
+    let Some(level) = level_name(level) else {
+        return NATIVE_STATUS_INVALID_ARGUMENT;
+    };
+    let notice = ModNotice {
+        id,
+        title,
+        message,
+        level,
+        action_url: None,
+    };
+    if title.contains('\0')
+        || message.contains('\0')
+        || !shroudforge_news::valid_mod_notice(owner.package(), &notice)
+    {
+        return NATIVE_STATUS_INVALID_ARGUMENT;
     }
-    owner.persist(id, title, message, level)
+    owner.persist(notice)
 }
 #[cfg(test)]
 mod tests {
@@ -128,12 +142,12 @@ mod tests {
             self.allowed.get()
         }
         fn package(&self) -> &str {
-            "minimap_mod"
+            "example_mod"
         }
-        fn persist(&self, id: &str, title: &str, message: &str, level: u32) -> i32 {
+        fn persist(&self, notice: ModNotice<'_>) -> i32 {
             assert_eq!(
-                (id, title, message, level),
-                ("visibility", "Minimap", "Minimap On", 0)
+                (notice.id, notice.title, notice.message, notice.level),
+                ("visibility", "Example", "Example On", "info")
             );
             self.calls.set(self.calls.get() + 1);
             self.result
@@ -169,9 +183,9 @@ mod tests {
                 s.context,
                 id.as_ptr(),
                 id.len() as u32,
-                b"Minimap".as_ptr(),
+                b"Example".as_ptr(),
                 7,
-                b"Minimap On".as_ptr(),
+                b"Example On".as_ptr(),
                 10,
                 0,
             )

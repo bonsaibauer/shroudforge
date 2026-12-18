@@ -133,22 +133,12 @@ fn regular_file(path: &Path) -> io::Result<bool> {
 
 fn stamp(path: &Path) -> io::Result<Stamp> {
     use sha2::{Digest, Sha256};
-    use std::io::Read;
     if !regular_file(path)? {
         return Err(invalid());
     }
     let mut input = fs::File::open(path)?;
     let mut hasher = Sha256::new();
-    let mut bytes = 0u64;
-    let mut buffer = [0u8; 65536];
-    loop {
-        let count = input.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        hasher.update(&buffer[..count]);
-        bytes += count as u64;
-    }
+    let bytes = io::copy(&mut input, &mut hasher)?;
     Ok((bytes, format!("{:x}", hasher.finalize())))
 }
 
@@ -494,34 +484,27 @@ fn recover_generated(root: &Path, stem: &str) -> io::Result<()> {
     {
         return Err(invalid());
     }
-    // Verify the entire pending set before any additional target mutation.
-    for (name, before, after) in &records {
+    let needs_publish = |(name, before, after): &GeneratedRecord| -> io::Result<bool> {
         let target = root.join(name);
-        let actual = if regular_file(&target)? {
-            Some(stamp(&target)?)
-        } else {
-            None
-        };
+        let actual = regular_file(&target)?.then(|| stamp(&target)).transpose()?;
         if actual.as_ref() == Some(after) {
-            continue;
+            return Ok(false);
         }
         if actual != *before || stamp(&stage.join(name))? != *after {
             return Err(invalid());
         }
+        Ok(true)
+    };
+    // Validate the entire set before writing, then recheck each file just before rename.
+    for record in &records {
+        needs_publish(record)?;
     }
-    for (name, before, after) in &records {
-        let target = root.join(name);
-        let actual = if regular_file(&target)? {
-            Some(stamp(&target)?)
-        } else {
-            None
-        };
-        if actual.as_ref() == Some(after) {
+    for record in &records {
+        if !needs_publish(record)? {
             continue;
         }
-        if actual != *before || stamp(&stage.join(name))? != *after {
-            return Err(invalid());
-        }
+        let name = &record.0;
+        let target = root.join(name);
         // Same-volume rename replaces atomically on supported Windows/Unix file
         // systems. Do not remove the target first: the previous index stays valid
         // until every output it will reference has been published.
