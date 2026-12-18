@@ -409,7 +409,7 @@ body.reduced-motion .server-admin-spinner{animation:none;border-color:var(--sf-g
 .remote-admin-status{margin-left:8px;color:var(--sf-gold-bright);font:600 11px var(--sf-font);white-space:nowrap}
 
 @property --remote-server-glint-angle{syntax:'<angle>';inherits:false;initial-value:0deg}
-.game-mode-target{margin-bottom:6px}.game-mode-target button{min-width:0}.game-mode-target button:disabled{opacity:.45;cursor:default}.game-mode-target button:disabled:hover{background:transparent}.game-mode-target button.active:disabled:hover{background:var(--sf-gold-soft)}
+.game-start-target,.game-mode-target{margin-bottom:6px}.game-mode-target button{min-width:0}.game-mode-target button:disabled{opacity:.45;cursor:default}.game-mode-target button:disabled:hover{background:transparent}.game-mode-target button.active:disabled:hover{background:var(--sf-gold-soft)}
 .modded-dragon-flight{position:fixed;z-index:150;inset:0;width:100vw;height:100vh;object-fit:fill;pointer-events:none;user-select:none}
 body.reduced-motion .modded-dragon-flight{display:none}
 @media(prefers-reduced-motion:reduce){.modded-dragon-flight{display:none}}

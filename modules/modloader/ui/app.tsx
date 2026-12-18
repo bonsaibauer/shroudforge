@@ -1,4 +1,4 @@
-import { Desktop, InstallationPicker, isDesktop, type DesktopTargets } from './desktop'
+import { Desktop, InstallationPicker, isDesktop, launchGame, type DesktopTargets } from './desktop'
 import { useDeckNavigation } from './use-deck-navigation'
 import type { Settings } from '../../loader-config/ui/loader-settings'
 import {
@@ -779,6 +779,11 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
         <div className="workspace">
           <aside className="sidebar">
             <div className="sidebar-target">
+              {isDesktop && activeData.installationTarget === 'client' && !activeData.gameRunning && activeData.installationId &&
+                <div className="remote-target game-start-target">
+                  <button type="button" className="active"
+                    onClick={() => launchGame(activeData.installationId!)}>{t('desktop.start')}</button>
+                </div>}
               <div className="remote-target game-mode-target" role="group"
                 aria-label={`${t('vanilla.enable')} / ${t('vanilla.button')}`}
               >

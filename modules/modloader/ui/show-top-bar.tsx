@@ -1,4 +1,3 @@
-import { isDesktop, launchGame } from './desktop'
 import { postRequest } from '../../transport/ui/send-host-command'
 import { useI18n } from '../../ui-resources/i18n'
 import { Brand } from '../../ui-resources/show-brand'
@@ -86,8 +85,6 @@ export function TopBar({
     <>
     <header className="topbar" data-drag-region>
       <Brand />
-      {isDesktop && data.installationTarget === 'client' && !data.gameRunning && data.installationId &&
-        <button className="button" onClick={() => launchGame(data.installationId!)}>{t('desktop.start')}</button>}
       <nav className="top-actions">
         <HeaderLink
           label={t('header.github')}
