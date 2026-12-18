@@ -195,13 +195,14 @@ export function ModPage({
           <>
             {remoteTarget === 'client' && mod.source === 'shroudedit' && update && (
               <button
-                className="button ghost"
+                className={updateQueued ? 'button ghost' : 'button mod-update-available'}
                 disabled={updateQueued}
+                title={updateQueued ? undefined : t('updates.queue.addMod')}
                 onClick={() =>
                   postRequest('update-mod', { modId: mod.id, title: mod.name, versionId: update.latestVersionId })
                 }
               >
-                {t(updateQueued ? 'updates.queue.added' : 'updates.queue.addMod')}
+                {t(updateQueued ? 'updates.queue.added' : 'updates.mods.available')}
               </button>
             )}
             {remoteTarget === 'client' && (
