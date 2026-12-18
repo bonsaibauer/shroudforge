@@ -71,6 +71,8 @@ export function useCommandToasts() {
       }
       if (result.success)
         message = tRef.current(result.message as TranslationKey)
+      else if (result.message.startsWith('discover.status.alreadyInstalled.'))
+        message = tRef.current(result.message as TranslationKey)
       else if (result.level === 'warn' && result.message === 'settings.moduleUnavailable')
         message = tRef.current('settings.moduleUnavailable')
     }

@@ -112,6 +112,15 @@ fn prepare_item(
             let version = payload["versionId"]
                 .as_str()
                 .filter(|version| !version.is_empty());
+            if version.is_some_and(|version| {
+                crate::mod_installation::catalog::installed_catalog_versions(root)
+                    .get(project_id)
+                    .is_some_and(|installed| installed == version)
+            }) {
+                return Err(crate::mod_installation::catalog::already_installed_message(
+                    item["kind"].as_str().unwrap_or("mod"),
+                ));
+            }
             if item["kind"] == "mod" && item["operation"] == "update" && version.is_none() {
                 return Err(
                     "The queued mod update has no version. Check for updates and queue it again."

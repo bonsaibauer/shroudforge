@@ -115,6 +115,7 @@ export type CatalogItem = {
   gameVersions: string[]
   gallery: string[]
   installedModId?: string
+  installedVersionId?: string | null
 }
 
 export type Catalog = {
@@ -173,6 +174,7 @@ export type CatalogProject = {
   enshroudedServer?: CatalogEnshroudedServer | null
   serverAccessPasswords?: CatalogServerAccessPassword[]
   installedModId?: string
+  installedVersionId?: string | null
 }
 
 export type CatalogGalleryImage = {

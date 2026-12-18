@@ -22,6 +22,8 @@ pub struct CatalogItem {
     pub game_versions: Vec<String>,
     pub gallery: Vec<String>,
     pub installed_mod_id: Option<String>,
+    #[serde(default)]
+    pub installed_version_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]

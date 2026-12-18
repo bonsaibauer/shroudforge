@@ -938,6 +938,7 @@ pub fn fetch_catalog(
     if let Some(mut cached) =
         api_cache::read::<CatalogSearchResult>(root, &search_key, CATALOG_SEARCH_CACHE_SECONDS)
     {
+        let installed_versions = installed_catalog_versions(root);
         let options = fetch_cached_catalog_api_options(root, &client, provider);
         cached.categories = options
             .categories_by_project_type
@@ -947,6 +948,7 @@ pub fn fetch_catalog(
         cached.game_versions = options.game_versions;
         cached.project_types = options.project_types;
         for item in &mut cached.items {
+            item.installed_version_id = installed_versions.get(&item.id).cloned();
             item.installed_mod_id = (item.project_type == "mod")
                 .then(|| installed_mod_for_catalog_project(root, &item.id, &item.slug))
                 .flatten();
@@ -995,6 +997,7 @@ pub fn fetch_catalog(
         .map(str::to_owned)
         .collect::<Vec<_>>();
     let version_summaries = fetch_version_summaries(&client, provider, &version_ids);
+    let installed_versions = installed_catalog_versions(root);
     let mut items = Vec::new();
     for value in values {
         let loaders = value
@@ -1044,6 +1047,7 @@ pub fn fetch_catalog(
         );
         let icon_url = projects.get(&id).and_then(catalog_icon_url);
         let installed_mod_id = installed_mod_for_catalog_project(root, &id, &slug);
+        let installed_version_id = installed_versions.get(&id).cloned();
         let project_types = string_values(value.get("project_types"));
         items.push(CatalogItem {
             id,
@@ -1073,6 +1077,7 @@ pub fn fetch_catalog(
             installed_mod_id: (project_type == "mod")
                 .then_some(installed_mod_id)
                 .flatten(),
+            installed_version_id,
         });
     }
     let options = fetch_cached_catalog_api_options(root, &client, provider);
@@ -1494,6 +1499,11 @@ pub fn fetch_catalog_project(
         cached["installedModId"] = installed_mod_for_catalog_project(root, &id, &slug)
             .map(serde_json::Value::String)
             .unwrap_or(serde_json::Value::Null);
+        cached["installedVersionId"] = installed_catalog_versions(root)
+            .get(&id)
+            .cloned()
+            .map(serde_json::Value::String)
+            .unwrap_or(serde_json::Value::Null);
         if let Some(project) = cached.as_object_mut() {
             project.remove("serverAccessPasswords");
         }
@@ -1638,6 +1648,7 @@ pub fn fetch_catalog_project(
         .filter(|slug| !slug.is_empty())
         .unwrap_or_else(|| project_id.clone());
     let installed_mod_id = installed_mod_for_catalog_project(root, &project_id, &slug);
+    let installed_version_id = installed_catalog_versions(root).get(&project_id).cloned();
     let detail = serde_json::json!({
         "id": project_id,
         "slug": slug,
@@ -1662,7 +1673,8 @@ pub fn fetch_catalog_project(
         "schematic": project.get("schematic").cloned().unwrap_or(serde_json::Value::Null),
         "enshroudedMod": project.get("enshrouded_mod").cloned().unwrap_or(serde_json::Value::Null),
         "enshroudedServer": project.get("enshrouded_server").cloned().unwrap_or(serde_json::Value::Null),
-        "installedModId": installed_mod_id
+        "installedModId": installed_mod_id,
+        "installedVersionId": installed_version_id
     });
     api_cache::write(root, detail_key, &detail);
     let mut detail = detail;
@@ -1733,6 +1745,41 @@ pub fn read_catalog_install_registry(root: &Path) -> serde_json::Value {
     let config = shroudforge_loader_config::config::read_loader(root).unwrap_or_default();
     let identity = shroudforge_loader_config::client_profiles::identity(&config);
     read_profile_catalog(root, identity["id"].as_str().unwrap_or("default"))
+}
+
+pub fn installed_catalog_versions(root: &Path) -> HashMap<String, String> {
+    let registry = read_catalog_install_registry(root);
+    let mut versions = HashMap::new();
+    if let Some(projects) = registry["projects"].as_object() {
+        for (project_id, entry) in projects {
+            if let (Some(mod_id), Some(version_id)) =
+                (entry["modId"].as_str(), entry["versionId"].as_str())
+            {
+                if shroudforge_package::package_lookup::find_mod_package(root, mod_id).is_some() {
+                    versions.insert(project_id.clone(), version_id.to_owned());
+                }
+            }
+        }
+    }
+    for (project_id, pack) in installed_catalog_packs(root) {
+        versions.insert(project_id, pack.version_id);
+    }
+    if let Ok(schematics) = shroudforge_schematics::schematic_library::list(root) {
+        for schematic in schematics {
+            if schematic.source == "shroudedit" {
+                if let (Some(project_id), Some(version_id)) =
+                    (schematic.project_id, schematic.version_id)
+                {
+                    versions.insert(project_id, version_id);
+                }
+            }
+        }
+    }
+    versions
+}
+
+pub fn already_installed_message(content_type: &str) -> String {
+    format!("discover.status.alreadyInstalled.{content_type}")
 }
 
 fn update_catalog_install_registry(

@@ -5,8 +5,11 @@ import type {
   Catalog,
   CatalogItem,
   ModUpdate,
+  ModpackUpdate,
+  SchematicUpdate,
   UpdaterCommand,
 } from './update-types'
+import { catalogInstallAction } from './catalog-install-action'
 import { Empty, Loading } from '../../ui-resources/show-empty-state'
 import { Icon } from '../../ui-resources/show-icon'
 import { EnvironmentBadge } from '../../ui-resources/show-environment-badge'
@@ -175,6 +178,8 @@ export function Discover({
   installedPacks,
   queue,
   modUpdates,
+  schematicUpdates,
+  modpackUpdates,
   gameVersion,
   onCommand,
 }: {
@@ -187,6 +192,8 @@ export function Discover({
   installedPacks: Snapshot['modpacks']
   queue: Snapshot['updateQueue']
   modUpdates: ModUpdate[]
+  schematicUpdates: SchematicUpdate[]
+  modpackUpdates: ModpackUpdate[]
   gameVersion: string
   onCommand: UpdaterCommand
 }) {
@@ -218,6 +225,8 @@ export function Discover({
   )
   const discoverPageRef = useRef<HTMLDivElement>(null)
   const searchTimer = useRef<number | undefined>(undefined)
+  const completedCatalogItems = useRef<Set<string> | null>(null)
+  const listNeedsRefresh = useRef(false)
   const [detailLoading, setDetailLoading] = useState(false)
   const [pendingPack, setPendingPack] = useState<{ projectId: string; slug: string; versionId: string; title: string } | null>(null)
   const [selectedOptionals, setSelectedOptionals] = useState<string[]>([])
@@ -225,6 +234,10 @@ export function Discover({
   const started = useRef(false)
   const actionsEnabled = updaterAvailable && enabled
   const detail = catalog.detail?.id === selectedProjectId ? catalog.detail : null
+  const detailProjectType = detail?.projectTypes.includes(filters.projectType)
+    ? filters.projectType
+    : detail?.projectTypes.find((type): type is SearchFilters['projectType'] =>
+      type === 'mod' || type === 'modpack' || type === 'schematic' || type === 'server') || filters.projectType
   const installedById = new Map(installedMods.map((mod) => [mod.id, mod]))
   const preview = pendingPack && catalog.packPreview?.id === pendingPack.slug && catalog.packPreview?.catalogVersionId === pendingPack.versionId ? catalog.packPreview : null
   const previewMemberId = (item: { id?: string; path?: string }) => item.id || item.path?.split('/').at(-1) || ''
@@ -243,8 +256,49 @@ export function Discover({
       initializedPreview.current = key
     }
   }, [preview, catalog.packPreviewState, installedPacks, pendingPack])
-  const updateById = new Map(modUpdates.map((update) => [update.modId, update]))
   const updateByProjectId = new Map(modUpdates.map((update) => [update.projectId, update]))
+  const schematicUpdateByProjectId = new Map(schematicUpdates.map((update) => [update.projectId, update]))
+  const modpackUpdateByProjectId = new Map(modpackUpdates.map((update) => [update.projectId, update]))
+  const availableUpdate = (projectType: string, projectId: string, modId?: string,
+    installedVersionId?: string | null, installedVersionNumber?: string | null) => {
+    if (projectType === 'mod') {
+      const update = updateByProjectId.get(projectId)
+      return (modId && update?.modId !== modId)
+        || (update?.currentVersion && installedVersionNumber && update.currentVersion !== installedVersionNumber)
+        ? undefined : update
+    }
+    const update = projectType === 'schematic'
+      ? schematicUpdateByProjectId.get(projectId)
+      : projectType === 'modpack' ? modpackUpdateByProjectId.get(projectId) : undefined
+    return update?.currentVersionId === installedVersionId ? update : undefined
+  }
+  const blockedUpdate = (projectType: string, update: ModUpdate | SchematicUpdate | ModpackUpdate | undefined) =>
+    (projectType === 'schematic' && Boolean((update as SchematicUpdate | undefined)?.modified))
+    || (projectType === 'modpack' && Boolean(update) && (update as ModpackUpdate).canUpdate !== true)
+  const detailInstalledMod = detailProjectType === 'mod' && detail
+    ? installedById.get(detail.installedModId || detail.slug) : undefined
+  const detailUpdate = detail ? availableUpdate(detailProjectType, detail.id, detailInstalledMod?.id || detail.installedModId,
+    detail.installedVersionId, detailInstalledMod?.version) : undefined
+
+  useEffect(() => {
+    const completed = (queue?.items || [])
+      .filter((item) => item.state === 'complete' && ['mod', 'modpack', 'schematic'].includes(item.kind)
+        && item.payload?.projectId)
+      .map((item) => `${item.id}:${item.payload?.versionId || ''}`)
+    if (completedCatalogItems.current === null) {
+      completedCatalogItems.current = new Set(completed)
+      return
+    }
+    const fresh = completed.some((item) => !completedCatalogItems.current?.has(item))
+    completedCatalogItems.current = new Set(completed)
+    if (!fresh || !actionsEnabled) return
+    if (selectedProjectId) {
+      listNeedsRefresh.current = true
+      onCommand('load-catalog-project', { projectId: selectedProjectId })
+    } else {
+      onCommand('search-catalog', { ...filters, page })
+    }
+  }, [queue?.items, actionsEnabled, filters, page, selectedProjectId, onCommand])
 
   const writeUrl = (
     next: SearchFilters,
@@ -380,6 +434,10 @@ export function Discover({
     setVersionFilters(emptyProjectVersionFilters())
     setDetailLoading(false)
     writeUrl(filters, page, null)
+    if (listNeedsRefresh.current && actionsEnabled) {
+      listNeedsRefresh.current = false
+      onCommand('search-catalog', { ...filters, page })
+    }
   }
 
   useEffect(() => {
@@ -393,10 +451,11 @@ export function Discover({
   useEffect(() => {
     if (!started.current) {
       started.current = true
-      if (catalog.state === 'idle' && actionsEnabled) {
+      if (actionsEnabled && !selectedProjectId && catalog.state !== 'loading') {
         onCommand('search-catalog', { ...filters, page })
       }
       if (selectedProjectId) {
+        listNeedsRefresh.current = true
         setDetailLoading(true)
         onCommand('load-catalog-project', { projectId: selectedProjectId })
       }
@@ -496,25 +555,43 @@ export function Discover({
   const resultCount = catalog.total || catalog.items.length
   const installSelectedVersion = (requestedVersionId?: string) => {
     if (!detail || !actionsEnabled || pendingItem(detail.id)) return
-    if (filters.projectType === 'server') return
+    if (detailProjectType === 'server') return
     const versionId = requestedVersionId || selectedVersionId || detail.versions[0]?.id
     if (!versionId) return
-    if (filters.projectType === 'modpack') {
+    const installed = detailInstalledMod
+    const update = detailUpdate
+    const version = detail.versions.find((entry) => entry.id === versionId)
+    const action = catalogInstallAction({
+      versionId,
+      versionNumber: version?.versionNumber,
+      installed: Boolean(installed || detail.installedVersionId),
+      installedVersionId: detail.installedVersionId,
+      installedVersionNumber: installed?.version,
+      updateVersionId: update?.latestVersionId,
+      explicitVersion: Boolean(requestedVersionId),
+    })
+    if (action === 'installed' || action === 'unavailable') return
+    if (action === 'update' && blockedUpdate(detailProjectType, update)) return
+    if (action === 'update' && detailProjectType !== 'mod') {
+      onCommand(detailProjectType === 'schematic' ? 'update-schematic' : 'update-modpack', {
+        projectId: detail.id, title: detail.name, versionId, start: true,
+      })
+      return
+    }
+    if (detailProjectType === 'modpack') {
       requestPackPreview(detail.id, detail.slug, versionId, detail.name)
       return
     }
-    const installed = filters.projectType === 'mod'
-      ? installedById.get(detail.installedModId || detail.slug)
-      : undefined
     const payload: Record<string, unknown> = {
       projectId: detail.id,
       title: detail.name,
       versionId,
-      contentType: filters.projectType,
+      contentType: detailProjectType,
     }
-    onCommand(installed ? 'update-mod' : 'install-mod', {
+    const installedModId = detailProjectType === 'mod' ? installed?.id || detail.installedModId : undefined
+    onCommand(installedModId ? 'update-mod' : 'install-mod', {
       ...payload, start: true,
-      ...(installed ? { modId: installed.id } : {}),
+      ...(installedModId ? { modId: installedModId } : {}),
     })
   }
 
@@ -773,7 +850,7 @@ export function Discover({
       {selectedProjectId && (
         <CatalogProjectPage
           project={detail || null}
-          projectType={filters.projectType}
+          projectType={detailProjectType}
           tab={projectTab}
           versionId={selectedVersionId}
           versionPage={versionsPage}
@@ -781,7 +858,11 @@ export function Discover({
           loading={detailLoading}
           error={catalog.detailState === 'error' ? catalog.detailError : null}
           enabled={actionsEnabled && !Boolean(detail && pendingItem(detail.id))}
-          installed={Boolean(detail?.installedModId && installedById.has(detail.installedModId))}
+          installed={Boolean(detail?.installedVersionId || detailInstalledMod)}
+          installedVersionId={detail?.installedVersionId}
+          installedVersionNumber={detailInstalledMod?.version}
+          updateVersionId={detailUpdate?.latestVersionId}
+          updateBlocked={blockedUpdate(detailProjectType, detailUpdate)}
           onClose={closeProject}
           onTab={(tab) => navigateProject(tab)}
           onVersion={(versionId) => navigateProject('versions', versionId)}
@@ -823,10 +904,18 @@ export function Discover({
             {catalog.items.map((item) => {
               const installedId = item.installedModId || item.slug
               const installed = item.projectType === 'mod' ? installedById.get(installedId) : undefined
-              const update = item.projectType === 'mod'
-                ? updateById.get(installedId) || updateByProjectId.get(item.id)
-                : undefined
-              const canInstall = Boolean(item.latestVersionId) && !installed && item.projectType !== 'server'
+              const isInstalled = Boolean(installed || item.installedVersionId)
+              const update = isInstalled ? availableUpdate(item.projectType, item.id, installed?.id || item.installedModId,
+                item.installedVersionId, installed?.version) : undefined
+              const action = catalogInstallAction({
+                versionId: item.latestVersionId,
+                versionNumber: item.version,
+                installed: isInstalled,
+                installedVersionId: item.installedVersionId,
+                installedVersionNumber: installed?.version,
+                updateVersionId: update?.latestVersionId,
+              })
+              const updateBlocked = action === 'update' && blockedUpdate(item.projectType, update)
               const updated = relativeDate(item.dateModified, locale)
               const categories = uniqueCategories(item.categories)
               return (
@@ -858,8 +947,8 @@ export function Discover({
                       {categories.length > 0 && <span className="discover-badge-line-break" aria-hidden="true" />}
                       {strings(item.loaders).map((loader) => <LoaderBadge value={loader} key={loader} />)}
                       <EnvironmentBadge environment={item.environment} catalog />
-                      {installed && <span className="discover-badge installed">{t('mod.installed')} · {installed.version}</span>}
-                      {update && <span className="discover-badge update">{t('discover.status.update', { version: update.latestVersion || '' })}</span>}
+                      {isInstalled && <span className="discover-badge installed">{t('mod.installed')}{installed?.version ? ` · ${installed.version}` : ''}</span>}
+                      {action === 'update' && <span className="discover-badge update">{t('discover.status.update', { version: update?.latestVersion || '' })}</span>}
                     </div>
                   </div>
                   <div className="discover-row-aside">
@@ -867,21 +956,25 @@ export function Discover({
                       ...pendingItem(item.id)!.progress, state: pendingItem(item.id)!.state }} />}
 
                     {item.projectType !== 'server' && <button
-                        className="button discover-install-button"
+                        className={`button discover-install-button${action === 'update' && !updateBlocked ? ' mod-update-available' : ''}`}
                         type="button"
-                        disabled={!actionsEnabled || Boolean(pendingItem(item.id)) || (!canInstall && !update)}
+                        disabled={!actionsEnabled || Boolean(pendingItem(item.id)) || updateBlocked || action === 'installed' || action === 'unavailable'}
                         onClick={() => {
-                          if (installed && update) {
+                          if (action === 'update' && item.projectType === 'mod' && (installed || item.installedModId)) {
                             onCommand('update-mod', {
                               start: true,
-                              modId: installed?.id || installedId,
+                              modId: installed?.id || item.installedModId,
                               title: item.name,
-                              versionId: update.latestVersionId || item.latestVersionId,
+                              versionId: item.latestVersionId,
                               contentType: 'mod',
+                            })
+                          } else if (action === 'update' && item.projectType !== 'mod') {
+                            onCommand(item.projectType === 'schematic' ? 'update-schematic' : 'update-modpack', {
+                              projectId: item.id, title: item.name, versionId: item.latestVersionId, start: true,
                             })
                           } else if (item.projectType === 'modpack' && item.latestVersionId) {
                             requestPackPreview(item.id, item.slug, item.latestVersionId, item.name)
-                          } else if (!installed) {
+                          } else if (action === 'install' || action === 'update') {
                             onCommand('install-mod', {
                               projectId: item.id,
                               title: item.name,
@@ -892,11 +985,15 @@ export function Discover({
                         }}
                       >
                         <Icon name="download" />
-                        {pendingItem(item.id) ? t(updateStateLabels[pendingItem(item.id)!.state] || 'updates.queue.state.queued') : item.projectType === 'schematic'
+                        {pendingItem(item.id) ? t(updateStateLabels[pendingItem(item.id)!.state] || 'updates.queue.state.queued') : action === 'installed'
+                          ? t('mod.installed')
+                          : action === 'update'
+                            ? t('updates.mods.available')
+                            : item.projectType === 'schematic'
                           ? t('schematics.import')
                           : item.projectType === 'modpack'
                             ? t('discover.detail.installPack')
-                            : installed ? (update ? t('discover.status.updateButton') : t('mod.installed')) : t('common.install')}
+                            : t('common.install')}
                     </button>}
                     <div className="discover-row-meta">
                       {typeof item.downloads === 'number' && (

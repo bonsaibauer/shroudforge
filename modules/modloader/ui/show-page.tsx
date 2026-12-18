@@ -115,6 +115,8 @@ export function Page({
         installedPacks={data.modpacks}
         queue={data.updateQueue}
         modUpdates={(data.settings.modulePreferences?.updates?.mods?.latestUpdates || []) as ModUpdate[]}
+        schematicUpdates={data.settings.modulePreferences?.updates?.schematics?.latestUpdates || []}
+        modpackUpdates={data.settings.modulePreferences?.updates?.modpacks?.latestUpdates || []}
         gameVersion={data.gameVersion}
         onCommand={onUpdaterCommand}
       />

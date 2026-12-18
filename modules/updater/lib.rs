@@ -526,7 +526,15 @@ pub fn run_request(
                 provider_value,
                 version_id,
             )?;
-            Ok(serde_json::json!({"queued":true,"message":"updates.queue.added"}))
+            if request["start"] == true {
+                start_update_queue(
+                    root,
+                    &[format!("{content_type}-update:{project_id}")],
+                    false,
+                    false,
+                )?;
+            }
+            Ok(serde_json::json!({"started":request["start"] == true,"queued":true,"message":"updates.queue.added"}))
         })(),
         "stage-system-update" => (|| {
             if shroudforge_loader_config::config::read_loader(root)?

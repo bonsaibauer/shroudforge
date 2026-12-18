@@ -148,6 +148,7 @@ export function UpdateQueuePanel({
             const candidate = history ? undefined : candidates.get(item.id)
             const waiting = item.state === 'waitingForGame'
             const failed = item.state === 'error' || Boolean(candidate?.blocked)
+            const failureMessage = candidate?.blocked || item.message
             const completed = item.state === 'complete'
             const active = activeIds.has(item.id) && !['complete', 'error', 'cancelled', 'awaitingDesktop'].includes(item.state)
             const progress = item.progress || (active && queue.run?.activeItemId === item.id && ['system', 'installer'].includes(item.kind) ? release : undefined)
@@ -186,7 +187,8 @@ export function UpdateQueuePanel({
                     </span>
                   </span>
                   <UpdatePackage downloadUrl={item.payload?.downloadUrl || candidate?.item.payload?.downloadUrl} />
-                  {failed && (candidate?.blocked || item.message) && <small>{candidate?.blocked || item.message}</small>}
+                  {failed && failureMessage && <small>{failureMessage.startsWith('discover.status.alreadyInstalled.')
+                    ? t(failureMessage as TranslationKey) : failureMessage}</small>}
                   {item.operation === 'uninstall' && item.payload?.restoreGamefiles && <small>{t('updater.uninstall.queueRestoreLabel')}</small>}
                   {history && item.finishedAt && <small>{new Date(item.finishedAt * 1000).toLocaleString()}</small>}
                 </span>

@@ -23,6 +23,13 @@ pub fn prepare_mod_install_queue_item(
         return Err("invalid mod project ID".into());
     }
     validate_version_id(version_id)?;
+    if version_id.is_some_and(|version_id| {
+        crate::mod_installation::catalog::installed_catalog_versions(root)
+            .get(project_id)
+            .is_some_and(|installed| installed == version_id)
+    }) {
+        return Err(crate::mod_installation::catalog::already_installed_message(content_type));
+    }
     Ok(
         serde_json::json!({"id":format!("{content_type}-install:{project_id}"),"kind":content_type,"operation":"install","title":title,"version":"","state":"queued","selected":true,"payload":{"projectId":project_id,"versionId":version_id,"provider":provider,"contentType":content_type,"optionalMods":optional_mods}}),
     )
@@ -88,6 +95,12 @@ pub(crate) fn request_catalog_content_update_if_needed(
     }
     validate_version_id(Some(project_id))?;
     validate_version_id(Some(version_id))?;
+    if crate::mod_installation::catalog::installed_catalog_versions(root)
+        .get(project_id)
+        .is_some_and(|installed| installed == version_id)
+    {
+        return Err(crate::mod_installation::catalog::already_installed_message(content_type));
+    }
     let section = if content_type == "schematic" {
         "schematics"
     } else {
@@ -102,6 +115,12 @@ pub(crate) fn request_catalog_content_update_if_needed(
             })
         })
         .ok_or("The selected content update is no longer available. Check for updates again.")?;
+    if crate::mod_installation::catalog::installed_catalog_versions(root)
+        .get(project_id)
+        .is_none_or(|installed| update["currentVersionId"] != installed.as_str())
+    {
+        return Err("The installed ShroudEdit version changed. Check for updates again.".into());
+    }
     if content_type == "schematic" && update["modified"] == true {
         return Err("The local schematic was modified and cannot be replaced automatically".into());
     }
@@ -180,6 +199,12 @@ fn enqueue_mod_update(
             .and_then(|update| update["latestVersionId"].as_str())
             .ok_or("No current update is available for this mod. Check for updates again.")?,
     };
+    if crate::mod_installation::catalog::installed_catalog_versions(root)
+        .get(project_id)
+        .is_some_and(|installed| installed == version_id)
+    {
+        return Err(crate::mod_installation::catalog::already_installed_message("mod"));
+    }
     let version = available_update
         .map(update_version_label)
         .unwrap_or_default();
@@ -202,6 +227,35 @@ fn update_version_label(update: &serde_json::Value) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn installed_catalog_version_cannot_be_queued_again() {
+        let root = tempfile::tempdir().unwrap();
+        shroudforge_loader_config::config::initialize_loader_config(root.path()).unwrap();
+        crate::mod_installation::catalog::remember_catalog_pack_install(
+            root.path(),
+            "example-project",
+            &crate::mod_installation::catalog::InstalledCatalogPack {
+                pack_id: "example-pack".into(),
+                version_id: "version-one".into(),
+                version_number: "1.0.0".into(),
+                selected_optional_ids: Vec::new(),
+                mods: Vec::new(),
+            },
+        )
+        .unwrap();
+        let prepare = |version| super::prepare_mod_install_queue_item(
+            root.path(),
+            "example-project",
+            "Example Pack",
+            serde_json::json!({}),
+            Some(version),
+            "modpack",
+            None,
+        );
+        assert_eq!(prepare("version-one").unwrap_err(), "discover.status.alreadyInstalled.modpack");
+        assert!(prepare("version-two").is_ok());
+    }
+
     #[test]
     fn update_without_version_requires_an_available_update() {
         let root = tempfile::tempdir().unwrap();
