@@ -37,8 +37,32 @@ fn verify_pending(
         let legacy = pending["operation"] == "desktop-install";
         let id = pending["id"].as_str().ok_or("Missing desktop queue ID")?;
         let target = pending["version"].as_str().unwrap_or_default();
-        let matches = crate::parse_release_tag(target)
+        let desktop_matches = crate::parse_release_tag(target)
             .is_ok_and(|(base, number)| base == version.trim_start_matches('v') && number == build);
+        let installed = crate::installed_release(root);
+        let matches = desktop_matches
+            && (!legacy
+                || (shroudforge_loader_config::desktop::managed_client(root)
+                    && installed.version == version.trim_start_matches('v')
+                    && installed.build == build
+                    && crate::missing_required_files(root).is_empty()));
+        if legacy && desktop_matches && !matches {
+            update_update_queue(root, |queue| {
+                if let Some(item) = queue["items"]
+                    .as_array_mut()
+                    .into_iter()
+                    .flatten()
+                    .find(|item| **item == *pending)
+                {
+                    item["state"] = "awaitingDesktop".into();
+                    item["message"] =
+                        "Desktop installed. The client runtime installation is still pending."
+                            .into();
+                }
+                Ok(())
+            })?;
+            continue;
+        }
         let message = if matches {
             format!("Verified ShroudForge Desktop {target}")
         } else {

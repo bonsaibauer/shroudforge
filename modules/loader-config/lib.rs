@@ -1,13 +1,14 @@
 mod document;
 pub use document::{Document, Storage};
-mod diagnostics_consent;
 mod calculate_revision;
 mod claim_control_actions;
+mod client_profile_lease;
+pub mod client_profiles;
+pub mod desktop;
+mod diagnostics_consent;
 pub mod documents;
 mod initialize_loader_settings;
 mod lock_installation;
-#[cfg(windows)]
-pub mod update_queue_lock;
 mod migrate_legacy_toggle_key_settings;
 mod migrate_module_target_visibility;
 mod migrate_wiki_refresh_interval;
@@ -24,6 +25,8 @@ mod request_world_editor_module_settings;
 mod resolve_document_path;
 mod save_loader_settings;
 mod update_loader_state;
+#[cfg(windows)]
+pub mod update_queue_lock;
 mod validate_document;
 mod window_state;
 mod write_document;
@@ -47,8 +50,8 @@ pub const UPDATER_CONTROL_ACTIONS: &[&str] = &[
 
 pub mod config {
     pub use crate::calculate_revision::*;
-    pub use crate::diagnostics_consent::*;
     pub use crate::claim_control_actions::*;
+    pub use crate::diagnostics_consent::*;
     pub use crate::initialize_loader_settings::*;
     pub use crate::lock_installation::*;
     pub use crate::migrate_legacy_toggle_key_settings::*;
@@ -57,8 +60,8 @@ pub mod config {
     pub use crate::publish_modloader_client_pid::*;
     pub use crate::publish_window_visibility::*;
     pub use crate::read_document::*;
-    pub(crate) use crate::read_loader_settings::read_loader_unvalidated;
     pub use crate::read_loader_in_background::*;
+    pub(crate) use crate::read_loader_settings::read_loader_unvalidated;
     pub use crate::read_loader_settings::*;
     pub use crate::read_loader_state::*;
     pub use crate::request_window_visibility::*;

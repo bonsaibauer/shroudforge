@@ -22,6 +22,7 @@ export type RuntimeProblemCode =
   | 'runtime-not-ready'
 
 export type Snapshot = {
+  clientProfiles?: import('./client-profiles').ClientProfileState
   vanillaSession?: boolean | null
   uiVanilla?: boolean
   remoteModsReady?: boolean

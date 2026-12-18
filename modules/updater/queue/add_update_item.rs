@@ -2,9 +2,47 @@ use crate::update_queue_storage::update_update_queue;
 
 pub(crate) fn enqueue_update_item(
     root: &std::path::Path,
-    item: serde_json::Value,
+    mut item: serde_json::Value,
 ) -> Result<bool, String> {
+    let _lease = shroudforge_loader_config::client_profiles::acquire(root, false)?;
+    bind_profile(root, &mut item)?;
     update_update_queue(root, |queue| insert_update_item(queue, item))
+}
+
+pub(crate) fn bind_profile(
+    root: &std::path::Path,
+    item: &mut serde_json::Value,
+) -> Result<(), String> {
+    if matches!(item["kind"].as_str(), Some("mod" | "modpack"))
+        && root.join("enshrouded.exe").is_file()
+    {
+        item["payload"]["clientProfile"] = shroudforge_loader_config::client_profiles::identity(
+            &shroudforge_loader_config::config::read_loader(root)?,
+        );
+    }
+    Ok(())
+}
+
+pub(crate) fn check_profile(
+    root: &std::path::Path,
+    item: &serde_json::Value,
+) -> Result<(), String> {
+    if !matches!(item["kind"].as_str(), Some("mod" | "modpack"))
+        || !root.join("enshrouded.exe").is_file()
+    {
+        return Ok(());
+    }
+    let active = shroudforge_loader_config::client_profiles::identity(
+        &shroudforge_loader_config::config::read_loader(root)?,
+    );
+    let bound = item["payload"]
+        .get("clientProfile")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({"id":"default","revision":0}));
+    if active != bound {
+        return Err("The client profile changed after this mod task was queued. Remove the task and queue it again in the intended profile.".into());
+    }
+    Ok(())
 }
 
 pub(crate) fn insert_update_item(
@@ -56,6 +94,9 @@ pub(crate) fn insert_update_item(
     if let Some(index) = existing_index
         && (owned || pending(&items[index]))
     {
+        if item["payload"]["clientProfile"] != items[index]["payload"]["clientProfile"] {
+            return Err("This package is already queued for another client profile. Remove the old task before queueing it again.".into());
+        }
         if item["payload"]["versionId"].is_string()
             && items[index]["payload"]["versionId"] != item["payload"]["versionId"]
         {

@@ -74,6 +74,10 @@ DWORD WINAPI run(void*) {
         ". Archived log files contain earlier sessions");
     log_shroudforge_banner(is_dedicated_server_process());
     bool vanilla = false;
+    if (!is_dedicated_server_process() && !shroudforge_begin_client_session(root.c_str())) {
+        startup_failed(root, "client-profile", "The client profile is being changed. Wait for the operation to finish and start the game again.");
+        return 1;
+    }
     if (!read_vanilla_setting(root, vanilla)) {
         startup_failed(root, "vanilla-config", "Could not read the requested startup mode from the Modloader configuration.");
         return 1;
@@ -166,6 +170,7 @@ DWORD WINAPI run(void*) {
     auto previous = std::chrono::steady_clock::now();
     auto next_runtime_status = previous;
     std::string previous_runtime_status;
+    std::string previous_menu_status;
     // The heartbeat is written by a thread of its own: its flush to the disk
     // held every mod up to half a second while the game loads. updatedAt
     // stays the loop's last turn, so a stalled loop still reads as inactive.
@@ -196,6 +201,25 @@ DWORD WINAPI run(void*) {
         if (now >= next_runtime_status) {
             if (!heartbeat_thread) write_runtime_heartbeat(root, last_turn.load(std::memory_order_relaxed));
             const auto status = KfcRuntimeBridge::Status();
+            // "installed" only describes the hook. Log visibility and actual
+            // drawing separately so a missing menu is diagnosable in normal logs.
+            const auto menu_start = status.find(" native_main_menu=");
+            if (menu_start != std::string::npos) {
+                try {
+                    const auto menu = nlohmann::json::parse(status.substr(menu_start + 18));
+                    const auto summary = nlohmann::json({
+                        {"state", menu.value("state", std::string{})},
+                        {"enabled", menu.value("enabled", false)},
+                        {"drawn", menu.value("draws", 0ULL) > 0},
+                        {"clicks", menu.value("clicks", 0ULL)},
+                        {"reason", menu.value("reason", std::string{})}
+                    }).dump();
+                    if (summary != previous_menu_status) {
+                        log('I', "Native main menu " + summary);
+                        previous_menu_status = summary;
+                    }
+                } catch (...) { /* Full provider status remains available below. */ }
+            }
             const auto state = runtime_status_state(status);
             if (state != previous_runtime_status) {
                 log('D', "KFC Runtime details " + status);

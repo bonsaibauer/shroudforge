@@ -198,9 +198,13 @@ fn start_update_queue_inner(
     _wait_for_game: bool,
     show_window: bool,
     desktop_restart_target: Option<&str>,
-    queued_items: Vec<serde_json::Value>,
+    mut queued_items: Vec<serde_json::Value>,
     action: Option<QueueAction<'_>>,
 ) -> Result<String, String> {
+    let _profile = shroudforge_loader_config::client_profiles::acquire(root, false)?;
+    for item in &mut queued_items {
+        crate::add_update_item::bind_profile(root, item)?;
+    }
     let transfer = matches!(action, Some(QueueAction::Transfer(..)));
     #[cfg(target_os = "linux")]
     let scheduled = matches!(action, Some(QueueAction::Scheduled(_)));
@@ -390,6 +394,7 @@ fn start_update_queue_inner(
                 .iter_mut()
                 .find(|item| item["id"].as_str() == Some(id.as_str()))
                 .ok_or_else(|| format!("update queue item '{id}' was not found"))?;
+            crate::add_update_item::check_profile(root, item)?;
             if matches!(
                 item["state"].as_str(),
                 Some("downloading" | "installing" | "awaitingDesktop")
@@ -506,7 +511,7 @@ fn default_queue_wait_pid() -> u64 {
     }
 }
 
-pub(crate) fn ensure_gamefiles_restore_idle(root: &std::path::Path) -> Result<(), String> {
+pub fn ensure_gamefiles_restore_idle(root: &std::path::Path) -> Result<(), String> {
     use std::io::ErrorKind;
 
     let path =

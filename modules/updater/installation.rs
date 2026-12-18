@@ -67,22 +67,7 @@ fn install_dir(library: &Path, id: &str) -> Option<String> {
         .map(|manifest| manifest.install_dir)
 }
 
-/// Steam's game directory and its Proton prefix are separate.
-pub fn proton_prefix(root: &Path) -> Option<PathBuf> {
-    let steamapps = root
-        .parent()
-        .filter(|dir| dir.file_name().is_some_and(|name| name == "common"))?
-        .parent()?;
-    if steamapps.file_name()? != "steamapps" {
-        return None;
-    }
-    let id = if shroudforge_loader_config::paths::is_dedicated_server(root) {
-        "2278520"
-    } else {
-        "1203620"
-    };
-    Some(steamapps.join("compatdata").join(id).join("pfx"))
-}
+pub use shroudforge_loader_config::paths::proton_prefix;
 
 pub fn steam_client_matches(root: &Path) -> bool {
     let Some(steamapps) = root.parent().and_then(Path::parent) else {

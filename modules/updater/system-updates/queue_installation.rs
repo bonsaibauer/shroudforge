@@ -1,5 +1,86 @@
 use std::path::Path;
 
+/// Continue the desktop installer with the same verified installation transaction
+/// used by ordinary system updates. Never select a different release or downgrade.
+pub fn resume_client_installation(
+    root: &Path,
+    version: &str,
+    build: u64,
+) -> Result<Option<String>, String> {
+    let result = resume_client_installation_inner(root, version, build);
+    if let Err(error) = &result
+        && crate::read_update_queue(root)["run"]["state"] != "running"
+    {
+        crate::write_update_status::write_status(root, "error", error);
+    }
+    result
+}
+
+fn resume_client_installation_inner(
+    root: &Path,
+    version: &str,
+    build: u64,
+) -> Result<Option<String>, String> {
+    if shroudforge_loader_config::paths::is_dedicated_server(root) {
+        return Ok(None);
+    }
+    let legacy = crate::legacy_migration_required(root);
+    let installed = crate::installed_release(root);
+    if crate::legacy_bridge_required(root) {
+        return Err("The legacy ownership manifest is missing. Repair the bridge installation before updating.".into());
+    }
+    if !legacy && !shroudforge_loader_config::desktop::managed_client(root) {
+        return Ok(None);
+    }
+    let repair = installed.version == version
+        && installed.build == build
+        && !crate::missing_required_files(root).is_empty();
+    if !legacy
+        && !repair
+        && !crate::is_update_available(&installed.version, installed.build, version, build)
+    {
+        return Ok(None);
+    }
+    let queue = crate::read_update_queue(root);
+    if queue["run"]["state"] == "running" {
+        if let Some(item) = queue["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|item| {
+                matches!(item["kind"].as_str(), Some("system" | "installer"))
+                    && item["payload"]["baseVersion"] == version
+                    && item["payload"]["build"] == build
+                    && !matches!(
+                        item["state"].as_str(),
+                        Some("complete" | "error" | "cancelled")
+                    )
+            })
+        {
+            return Ok(item["id"].as_str().map(str::to_owned));
+        }
+        return Err("Another installation is already running. Wait for it to finish before continuing the client update.".into());
+    }
+    let release =
+        match crate::platform_release(crate::ReleasePackage::Client, true, version, build)? {
+            Some(release) => Some(release),
+            None => crate::platform_release(crate::ReleasePackage::Client, false, version, build)?,
+        }
+        .ok_or("The client package matching this desktop installer is unavailable")?;
+    let id = format!("installer:install-latest:{}", release.version);
+    let item = serde_json::json!({
+        "id":id, "kind":"installer", "operation":"install-latest", "title":"ShroudForge",
+        "version":release.version, "state":"queued", "selected":true,
+        "payload": {"version":release.version, "baseVersion":release.base_version,
+            "build":release.build, "downloadUrl":release.download_url, "checksum":release.checksum,
+            "releaseUrl":release.release_url, "prerelease":release.prerelease,
+            "installerAction":true, "repairRequired":true, "migrateLegacy":legacy,
+            "desktopUpdate":false, "waitPid":0}
+    });
+    crate::start_update_queue_with_item(root, &[id.clone()], true, false, item)?;
+    Ok(Some(id))
+}
+
 fn latest_installation_item(
     root: &Path,
     package: crate::ReleasePackage,

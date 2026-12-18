@@ -98,6 +98,7 @@ pub fn check_catalog_content_updates(
     content_type: &str,
     manual: bool,
 ) -> Result<Value, String> {
+    let _profile = shroudforge_loader_config::client_profiles::acquire(root, false)?;
     if !matches!(content_type, "schematic" | "modpack") {
         return Err("unsupported ShroudEdit update check type".into());
     }

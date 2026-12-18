@@ -165,6 +165,7 @@ pub(crate) fn run_with_transfer<'a>(
     root: &std::path::Path,
     mut transfer: Option<(&'a [String], crate::start_update_queue::Transfer<'a>)>,
 ) -> Result<(), String> {
+    let _profile = shroudforge_loader_config::client_profiles::acquire(root, false)?;
     let queue = read_update_queue_value(root);
     let run = &queue["run"];
     let server_transfer = run["serverTransfer"] == true;
@@ -277,6 +278,7 @@ pub(crate) fn run_with_transfer<'a>(
                     }
                 });
             let result: Result<Option<&str>, String> = (|| {
+                crate::add_update_item::check_profile(root, item)?;
                 if !prepared.contains_key(id) {
                     shroudforge_logging::diagnostic_step('I', "prepare-package");
                     let _ = shroudforge_logging::append(

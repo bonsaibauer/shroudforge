@@ -28,6 +28,7 @@ pub fn run_scheduled_worker() -> Result<(), String> {
         .windows(2)
         .find(|pair| pair[0] == "--run-id")
         .map(|pair| pair[1].as_str());
+    let _profile = shroudforge_loader_config::client_profiles::acquire(&root, false)?;
     let worker_mutex_result = if expected_token.is_some() {
         wait_for_queue_worker_mutex(&root).map(Some)
     } else {

@@ -18,7 +18,7 @@ pub use system_updates_requests::*;
 mod queue_installation;
 pub use queue_installation::{
     queue_latest_installation, queue_remote_server_installation, queue_uninstall,
-    start_latest_server_installation, start_local_server_installation,
+    resume_client_installation, start_latest_server_installation, start_local_server_installation,
 };
 
 #[path = "mod-installation/requests.rs"]
@@ -27,7 +27,6 @@ pub use mod_installation_requests::*;
 
 mod download_response_body;
 pub mod installation;
-mod prepare_desktop_migration;
 
 #[path = "mod-installation/install_catalog_schematic.rs"]
 mod install_catalog_schematic;
@@ -121,9 +120,9 @@ pub use scheduled::run_scheduled_worker;
 #[path = "windows/scheduler.rs"]
 mod scheduled;
 #[cfg(windows)]
-pub use scheduled::use_desktop_worker;
-#[cfg(windows)]
 pub use scheduled::reopen_desktop_after_failure;
+#[cfg(windows)]
+pub use scheduled::use_desktop_worker;
 
 #[path = "system-updates/check.rs"]
 pub mod configured_check;
@@ -139,7 +138,9 @@ pub mod catalog_item;
 pub mod provider_config;
 mod telemetry;
 
+mod client_profiles;
 mod recycle_bin;
+pub use client_profiles::change_client_profile;
 
 pub(crate) const UPDATE_MODULE_DISABLED_MESSAGE: &str = "Updates module is disabled in Settings. The update service is unavailable until it is enabled.";
 
@@ -183,6 +184,7 @@ pub fn run_request(
     root: &std::path::Path,
     request: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    let _profile = shroudforge_loader_config::client_profiles::acquire(root, false)?;
     let _diagnostics = shroudforge_logging::begin_diagnostic_operation("updater-request");
     shroudforge_logging::diagnostic_step('I', "request-started");
     let _ = shroudforge_logging::initialize(root, false);
@@ -224,7 +226,6 @@ pub fn run_request(
     if !matches!(
         command,
         "queue-latest-installation"
-            | "prepare-desktop-migration"
             | "queue-uninstall"
             | "start-update-queue"
             | "cancel-update"
@@ -548,7 +549,6 @@ pub fn run_request(
             .and_then(|release| enqueue_system_update(root, release))
             .map(|()| serde_json::json!({"queued":true})),
         "queue-latest-installation" => queue_latest_installation(root),
-        "prepare-desktop-migration" => prepare_desktop_migration::prepare_desktop_migration(root),
         "queue-uninstall" => queue_uninstall(
             root,
             request["restoreGamefiles"].as_bool() == Some(true),
@@ -858,7 +858,8 @@ mod start_update_queue;
 pub(crate) use start_update_queue::start_update_queue_with_item;
 pub(crate) use start_update_queue::start_update_queue_with_items;
 pub use start_update_queue::{
-    run_reviewed_transfer, run_server_transfer, start_update_queue, start_update_queue_with_restart,
+    ensure_gamefiles_restore_idle, run_reviewed_transfer, run_server_transfer, start_update_queue,
+    start_update_queue_with_restart,
 };
 
 #[path = "queue/run_update_queue.rs"]

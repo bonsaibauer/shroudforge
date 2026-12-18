@@ -1,5 +1,10 @@
 {
   "schemaVersion": 1,
+  "clientProfiles": {
+    "active": "default",
+    "revision": 0,
+    "entries": [{ "id": "default", "name": "Default" }]
+  },
   "general": {
     "locale": "en-GB",
     "showNativeModMenu": true,

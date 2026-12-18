@@ -6,6 +6,7 @@ export type Release = {
   latestVersion?: string
   downloadUrl?: string
   desktopOnly?: boolean
+  desktopUpdate?: boolean
   updateAvailable: boolean
   repairRequired?: boolean
   legacyMigrationRequired?: boolean
@@ -44,6 +45,7 @@ export type UpdateQueueItem = {
     repairRequired?: boolean
     migrateLegacy?: boolean
     desktopOnly?: boolean
+    desktopUpdate?: boolean
     downloadUrl?: string
     installedVersion?: string
     installedBuild?: number

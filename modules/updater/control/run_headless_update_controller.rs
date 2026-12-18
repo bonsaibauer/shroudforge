@@ -66,6 +66,9 @@ pub fn run_headless_control_controller(
             }
             std::thread::sleep(Duration::from_millis(500));
         }
+        let Ok(_profile) = shroudforge_loader_config::client_profiles::acquire(&root, false) else {
+            continue;
+        };
         let current_settings = read_update_settings(&root);
         if current_settings != update_settings {
             update_settings = current_settings;

@@ -1,0 +1,76 @@
+import { useEffect, useRef, useState } from 'react'
+import { useI18n } from '../../ui-resources/i18n'
+import type { Snapshot } from './ui-snapshot'
+import type { DesktopTargets } from './desktop'
+
+export type ClientProfileState = { active: string; revision: number; entries: { id: string; name: string }[] }
+type Invoke = <T>(name: string, args?: Record<string, unknown>) => Promise<T>
+
+export function ClientProfiles({ targets, snapshot, invoke }: { targets: DesktopTargets; snapshot: Snapshot; invoke: Invoke }) {
+  const { t } = useI18n()
+  const profiles = snapshot.clientProfiles ?? { active: 'default', revision: 0, entries: [{ id: 'default', name: 'Default' }] }
+  const [dialog, setDialog] = useState(false)
+  const [selected, setSelected] = useState(profiles.active)
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  const active = targets.entries[targets.index]
+  const disabled = busy || snapshot.gameRunning === true || snapshot.updateQueue?.run?.state === 'running'
+  const change = async (action: string, profile = selected) => {
+    if (disabled) return
+    setBusy(true)
+    try {
+      await invoke<Snapshot>('client_profile', { id: active.id, action, profile, name })
+      if (!mounted.current) return
+      await targets.choose(active.id, true)
+      setDialog(false)
+      setError('')
+    } catch (reason) { setError(String(reason)); setDialog(true) }
+    finally { setBusy(false) }
+  }
+  const manage = () => {
+    setSelected(profiles.active)
+    setName(profiles.entries.find(entry => entry.id === profiles.active)?.name ?? '')
+    setError('')
+    setDialog(true)
+  }
+  return <>
+    <select className="installation-picker" value={`profile:${profiles.active}`} aria-label={t('clientProfiles.title')}
+      title={active.root} disabled={disabled} onChange={event => {
+        const value = event.target.value
+        if (value === 'manage') manage()
+        else if (value === 'local') targets.addLocal()
+        else if (value.startsWith('profile:')) void change('select', value.slice(8))
+        else void targets.choose(value)
+      }}>
+      {profiles.entries.map(entry => <option key={entry.id} value={`profile:${entry.id}`}>{entry.name}</option>)}
+      <option value="manage">+ {t('clientProfiles.manage')}</option>
+      {targets.entries.filter(entry => !entry.server && entry.id !== active.id).map(entry =>
+        <option key={entry.id} value={entry.id}>{entry.root}</option>)}
+      <option value="local">+ {t('updater.root.choose')}</option>
+    </select>
+    {dialog && <div className="overlay"><section className="modal server-admin-modal" role="dialog" aria-modal="true" aria-labelledby="client-profile-title">
+      <header><h2 id="client-profile-title">{t('clientProfiles.title')}</h2></header>
+      <div className="modal-body">
+        <p>{t('clientProfiles.hint')}</p>
+        <label>{t('clientProfiles.title')}<select value={selected} disabled={busy} onChange={event => {
+          setSelected(event.target.value)
+          setName(profiles.entries.find(entry => entry.id === event.target.value)?.name ?? '')
+        }}>{profiles.entries.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select></label>
+        <label>{t('clientProfiles.name')}<input value={name} maxLength={80} disabled={busy} onChange={event => setName(event.target.value)} /></label>
+        {error && <p role="alert" className="hint">{error}</p>}
+        <div className="inline-actions">
+          <button className="button" disabled={disabled || !name.trim()} onClick={() => change('create')}>{t('clientProfiles.new')}</button>
+          <button className="button" disabled={disabled || !name.trim()} onClick={() => change('copy', profiles.active)}>{t('clientProfiles.copy')}</button>
+          <button className="button" disabled={disabled || !name.trim()} onClick={() => change('rename')}>{t('clientProfiles.rename')}</button>
+          <button className="button danger" disabled={disabled || selected === 'default' || selected === profiles.active} onClick={() => {
+            if (window.confirm(t('clientProfiles.deleteConfirm'))) void change('delete')
+          }}>{t('clientProfiles.delete')}</button>
+        </div>
+      </div>
+      <footer><button className="button ghost" disabled={busy} onClick={() => setDialog(false)}>{t('common.close')}</button></footer>
+    </section></div>}
+  </>
+}

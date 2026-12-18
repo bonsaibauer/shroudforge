@@ -1,5 +1,6 @@
 #pragma once
 
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -7,6 +8,7 @@
 extern "C" {
 #endif
 
+bool shroudforge_begin_client_session(const wchar_t* game);
 bool shroudforge_prepare_vanilla(const wchar_t* game);
 bool shroudforge_prepare_startup(const wchar_t* game);
 void* shroudforge_create(const wchar_t* game);

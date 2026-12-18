@@ -18,6 +18,7 @@ pub(crate) fn restore_gamefiles_worker(root: &Path) -> Result<(), String> {
         return Err("could not identify the Enshrouded installation target".into());
     };
     let result: Result<(), String> = (|| {
+        let _profile = shroudforge_loader_config::client_profiles::acquire(root, false)?;
         let _operation_lock = crate::wait_for_queue_worker_mutex(root)?;
         let queue = crate::update_queue_storage::read_update_queue_value(root);
         if let Some(error) = queue["error"].as_str() {

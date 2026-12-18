@@ -390,8 +390,19 @@ fn collect_mod_paths(root: &Path, paths: &mut Vec<String>) -> Result<(), String>
         ));
     }
     let data_directory = shroudforge_loader_config::paths::data_dir(root);
+    let profile = shroudforge_loader_config::client_profiles::identity(
+        &shroudforge_loader_config::config::read_loader(root)?,
+    );
+    let active_profile = profile["id"].as_str().unwrap_or("default");
+    let owned_profile_mods = active_profile != "default"
+        && data_directory
+            .join("client-profiles")
+            .join(active_profile)
+            .join("mods")
+            .canonicalize()
+            .is_ok_and(|path| path == mods_root);
     match data_directory.canonicalize() {
-        Ok(data_root) if path_contains_path(&data_root, &mods_root) => {
+        Ok(data_root) if path_contains_path(&data_root, &mods_root) && !owned_profile_mods => {
             return Err(format!(
                 "configured mods folder is inside ShroudForge data. Change the Mods storage path before removing mods: {}",
                 mods_root.display()
@@ -476,6 +487,7 @@ fn validate_mod_entry(path: &Path, metadata: &fs::Metadata) -> Result<(), String
 
 fn reset_loader_settings(root: &Path) -> Result<(), String> {
     shroudforge_loader_config::config::update_loader(root, |settings| {
+        let profiles = settings.get("clientProfiles").cloned();
         let paths = settings
             .get("paths")
             .cloned()
@@ -486,6 +498,9 @@ fn reset_loader_settings(root: &Path) -> Result<(), String> {
             "modules": {},
             "paths": paths
         });
+        if let Some(profiles) = profiles {
+            settings["clientProfiles"] = profiles;
+        }
         Ok(())
     })
 }

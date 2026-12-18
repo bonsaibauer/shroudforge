@@ -4,6 +4,20 @@
   "required": ["schemaVersion", "projects"],
   "properties": {
     "schemaVersion": { "const": 1 },
+    "profiles": {
+      "type": "object",
+      "propertyNames": { "pattern": "^profile-[A-Za-z0-9_-]+$" },
+      "additionalProperties": {
+        "type": "object",
+        "required": ["schemaVersion", "projects"],
+        "properties": {
+          "schemaVersion": { "const": 1 },
+          "projects": { "$ref": "#/properties/projects" },
+          "packs": { "$ref": "#/properties/packs" }
+        },
+        "additionalProperties": false
+      }
+    },
     "projects": { "type": "object", "additionalProperties": { "type": "object" } },
     "packs": { "type": "object", "additionalProperties": {
       "type": "object",

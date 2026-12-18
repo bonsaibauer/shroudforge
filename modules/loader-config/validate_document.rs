@@ -11,9 +11,10 @@ type CachedValidator = Arc<OnceLock<Result<jsonschema::Validator, String>>>;
 static VALIDATORS: LazyLock<RwLock<HashMap<(&'static str, &'static str), CachedValidator>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
 
-pub fn validate_document(_root: &Path, document: Document, value: &Value) -> Result<(), String> {
+pub fn validate_document(root: &Path, document: Document, value: &Value) -> Result<(), String> {
     let name = document.name;
     if name == crate::documents::LOADER.name {
+        crate::client_profiles::validate(root, value)?;
         let mut protected_scancodes = HashSet::new();
         let mut protected_count = 0;
         for group in ["confirm", "cancel"] {

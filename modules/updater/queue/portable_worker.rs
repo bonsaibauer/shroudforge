@@ -124,34 +124,7 @@ fn elapsed_seconds(value: &str) -> Option<u64> {
         .checked_add(seconds)
 }
 
-pub(crate) fn host_game_path(
-    root: &Path,
-    prefix: Option<&Path>,
-    path: &str,
-) -> Option<std::path::PathBuf> {
-    let normalized = path.trim_matches('"').replace('\\', "/");
-    let path = normalized.strip_prefix("//?/").unwrap_or(&normalized);
-    if path.starts_with("//") {
-        return None;
-    }
-    if let Some((drive, tail)) = path.split_once(":/") {
-        if drive.len() != 1 || !drive.as_bytes()[0].is_ascii_alphabetic() {
-            return None;
-        }
-        let drive = drive.to_ascii_lowercase();
-        let base = prefix
-            .map(|prefix| prefix.join("dosdevices").join(format!("{drive}:")))
-            .filter(|mapping| mapping.is_dir())
-            .or_else(|| match drive.as_str() {
-                "z" if prefix.is_none() => Some(Path::new("/").to_owned()),
-                "c" => prefix.map(|prefix| prefix.join("drive_c")),
-                _ => None,
-            })?;
-        // A missing drive mapping has no identity on the host.
-        return Some(base.join(tail.trim_start_matches('/')));
-    }
-    Some(root.join(path))
-}
+pub(crate) use shroudforge_loader_config::paths::host_game_path;
 
 fn prefix_from_root(root: &Path) -> Option<std::path::PathBuf> {
     root.ancestors()

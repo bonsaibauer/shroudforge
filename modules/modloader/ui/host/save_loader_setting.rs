@@ -79,6 +79,14 @@ pub(crate) fn save_setting_to(
         });
     }
     if scope == "paths" {
+        if key == "mods"
+            && shroudforge_loader_config::client_profiles::identity(
+                &shroudforge_loader_config::config::read_loader(root)?,
+            )["id"]
+                != "default"
+        {
+            return Err("The mods folder is owned by the selected client profile".into());
+        }
         if !matches!(
             key,
             "mods" | "state" | "logs" | "cache" | "exports" | "updates" | "ui" | "runtime"

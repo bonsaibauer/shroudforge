@@ -6,6 +6,8 @@ use crate::LoaderError;
 use std::path::Path;
 
 pub(crate) fn prepare_vanilla(game_directory: &Path) -> Result<(), LoaderError> {
+    let _profile = shroudforge_loader_config::client_profiles::acquire(game_directory, false)
+        .map_err(LoaderError::Pregame)?;
     let target = process_target_name(game_directory)?;
     super::require_game_stopped::ensure_no_other_game_process(target, game_directory)?;
     let other_target = if target == "enshrouded" {
@@ -47,6 +49,8 @@ pub(crate) fn prepare_vanilla(game_directory: &Path) -> Result<(), LoaderError> 
 pub(crate) fn run_startup(game_directory: impl AsRef<Path>) -> Result<(), LoaderError> {
     use shroudforge_logging::diagnostic_step;
     let game_directory = game_directory.as_ref();
+    let _profile = shroudforge_loader_config::client_profiles::acquire(game_directory, false)
+        .map_err(LoaderError::Pregame)?;
     diagnostic_step('I', "detect-game-target");
     let file_name = process_target_name(game_directory)?;
     diagnostic_step('I', "initialize-loader-config");

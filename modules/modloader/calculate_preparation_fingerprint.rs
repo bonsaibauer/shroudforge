@@ -5,6 +5,10 @@ use std::{fs, path::Path};
 pub fn fingerprint(env: &ModEnvironment, server: bool, api: &str) -> Result<String, String> {
     let root = env.game_dir().as_std_path();
     let mut hash = Sha256::new();
+    if !server {
+        let config = shroudforge_loader_config::config::read_loader(root)?;
+        hash.update(shroudforge_loader_config::client_profiles::identity(&config).to_string());
+    }
     hash.update(if server {
         b"server".as_slice()
     } else {

@@ -87,10 +87,20 @@ impl DesktopSession {
     }
 
     pub fn save_folder(&self, key: &str, path: &Path) -> Result<(), String> {
+        let _lease = shroudforge_loader_config::client_profiles::acquire(&self.root, false)?;
+        if key == "mods"
+            && shroudforge_loader_config::client_profiles::identity(
+                &shroudforge_loader_config::config::read_loader(&self.root)?,
+            )["id"]
+                != "default"
+        {
+            return Err("The mods folder is owned by the selected client profile".into());
+        }
         super::save_loader_setting::save_setting(&self.root, "paths", None, key, &json!(path))
     }
 
     pub fn snapshot(&self) -> Result<Value, String> {
+        let _lease = shroudforge_loader_config::client_profiles::acquire(&self.root, false)?;
         let root = &self.root;
         use super::read_ui_snapshot::SnapshotTarget;
         let central = shroudforge_loader_config::config::read_loader(root)?;
@@ -156,6 +166,7 @@ impl DesktopSession {
         input: Value,
         updater: impl FnOnce(&Path, &Value) -> Result<Value, String>,
     ) -> Result<DesktopAction, String> {
+        let _lease = shroudforge_loader_config::client_profiles::acquire(&self.root, false)?;
         let catalog_sequence = input.get("catalogSequence").and_then(Value::as_u64);
         let value: UiCommand = serde_json::from_value(input).map_err(|e| e.to_string())?;
         let root = &self.root;

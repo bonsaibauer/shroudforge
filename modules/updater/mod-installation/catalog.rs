@@ -602,6 +602,7 @@ pub fn ensure_catalog_project_for_installed_mod(
 }
 
 pub fn check_catalog_mod_updates(root: &Path, manual: bool) -> Result<serde_json::Value, String> {
+    let _profile = shroudforge_loader_config::client_profiles::acquire(root, false)?;
     check_server_catalog_mod_updates(root, manual, current_game_version(root).as_deref())
 }
 
@@ -1702,9 +1703,86 @@ fn fetch_public_server_passwords(
         .unwrap_or_default()
 }
 
+fn empty_install_registry() -> serde_json::Value {
+    serde_json::json!({"schemaVersion":1,"projects":{},"packs":{}})
+}
+
+fn profile_registry(stored: &serde_json::Value, profile: &str) -> serde_json::Value {
+    if profile == "default" {
+        let mut registry = stored.clone();
+        if let Some(object) = registry.as_object_mut() {
+            object.remove("profiles");
+        }
+        registry
+    } else {
+        stored["profiles"]
+            .get(profile)
+            .cloned()
+            .unwrap_or_else(empty_install_registry)
+    }
+}
+
+pub(crate) fn read_profile_catalog(root: &Path, profile: &str) -> serde_json::Value {
+    let stored =
+        shroudforge_loader_config::config::read_document(root, crate::documents::CATALOG_STATE)
+            .unwrap_or_else(|_| empty_install_registry());
+    profile_registry(&stored, profile)
+}
+
 pub fn read_catalog_install_registry(root: &Path) -> serde_json::Value {
-    shroudforge_loader_config::config::read_document(root, crate::documents::CATALOG_STATE)
-        .unwrap_or_else(|_| serde_json::json!({ "schemaVersion": 1, "projects": {}, "packs": {} }))
+    let config = shroudforge_loader_config::config::read_loader(root).unwrap_or_default();
+    let identity = shroudforge_loader_config::client_profiles::identity(&config);
+    read_profile_catalog(root, identity["id"].as_str().unwrap_or("default"))
+}
+
+fn update_catalog_install_registry(
+    root: &Path,
+    update: impl FnOnce(&mut serde_json::Value) -> Result<(), String>,
+) -> Result<(), String> {
+    let config = shroudforge_loader_config::config::read_loader(root)?;
+    let identity = shroudforge_loader_config::client_profiles::identity(&config);
+    let profile = identity["id"].as_str().unwrap_or("default");
+    shroudforge_loader_config::config::update_state_section(root, "catalog", |stored| {
+        let mut all = stored.cloned().unwrap_or_else(empty_install_registry);
+        let mut registry = profile_registry(&all, profile);
+        update(&mut registry)?;
+        if profile == "default" {
+            all["projects"] = registry["projects"].take();
+            all["packs"] = registry["packs"].take();
+        } else {
+            all["profiles"][profile] = registry;
+        }
+        shroudforge_loader_config::config::validate_document(
+            root,
+            crate::documents::CATALOG_STATE,
+            &all,
+        )?;
+        Ok(all)
+    })
+}
+
+pub(crate) fn copy_profile_catalog(root: &Path, profile: &str) -> Result<(), String> {
+    let registry = read_catalog_install_registry(root);
+    shroudforge_loader_config::config::update_state_section(root, "catalog", |stored| {
+        let mut all = stored.cloned().unwrap_or_else(empty_install_registry);
+        all["profiles"][profile] = registry;
+        shroudforge_loader_config::config::validate_document(
+            root,
+            crate::documents::CATALOG_STATE,
+            &all,
+        )?;
+        Ok(all)
+    })
+}
+
+pub(crate) fn forget_profile_catalog(root: &Path, profile: &str) -> Result<(), String> {
+    shroudforge_loader_config::config::update_state_section(root, "catalog", |stored| {
+        let mut all = stored.cloned().unwrap_or_else(empty_install_registry);
+        if let Some(profiles) = all["profiles"].as_object_mut() {
+            profiles.remove(profile);
+        }
+        Ok(all)
+    })
 }
 
 pub fn remember_catalog_pack_install(
@@ -1712,29 +1790,18 @@ pub fn remember_catalog_pack_install(
     project_id: &str,
     pack: &InstalledCatalogPack,
 ) -> Result<(), String> {
-    shroudforge_loader_config::config::update_state_section(root, "catalog", |stored| {
-        let mut registry = stored
-            .cloned()
-            .unwrap_or_else(|| serde_json::json!({"schemaVersion":1,"projects":{},"packs":{}}));
+    update_catalog_install_registry(root, |registry| {
         if registry.get("packs").is_none() {
             registry["packs"] = serde_json::json!({});
         }
         registry["packs"][project_id] =
             serde_json::to_value(pack).map_err(|error| error.to_string())?;
-        shroudforge_loader_config::config::validate_document(
-            root,
-            crate::documents::CATALOG_STATE,
-            &registry,
-        )?;
-        Ok(registry)
+        Ok(())
     })
 }
 
 pub fn forget_catalog_pack_install(root: &Path, project_id: &str) -> Result<(), String> {
-    shroudforge_loader_config::config::update_state_section(root, "catalog", |stored| {
-        let mut registry = stored
-            .cloned()
-            .unwrap_or_else(|| serde_json::json!({"schemaVersion":1,"projects":{},"packs":{}}));
+    update_catalog_install_registry(root, |registry| {
         if registry.get("packs").is_none() {
             registry["packs"] = serde_json::json!({});
         }
@@ -1742,12 +1809,7 @@ pub fn forget_catalog_pack_install(root: &Path, project_id: &str) -> Result<(), 
             .as_object_mut()
             .ok_or("invalid installed modpack registry")?
             .remove(project_id);
-        shroudforge_loader_config::config::validate_document(
-            root,
-            crate::documents::CATALOG_STATE,
-            &registry,
-        )?;
-        Ok(registry)
+        Ok(())
     })
 }
 
@@ -1799,35 +1861,19 @@ pub fn remember_catalog_install(
     mod_id: &str,
     package: &Path,
 ) -> Result<(), String> {
-    shroudforge_loader_config::config::update_state_section(root, "catalog", |stored| {
-        let mut registry = stored
-            .cloned()
-            .unwrap_or_else(|| serde_json::json!({"schemaVersion":1,"projects":{},"packs":{}}));
+    update_catalog_install_registry(root, |registry| {
         registry["projects"][project_id] = serde_json::json!({"modId":mod_id,"versionId":version_id,"file":package.file_name().and_then(|value|value.to_str()).unwrap_or_default()});
-        shroudforge_loader_config::config::validate_document(
-            root,
-            crate::documents::CATALOG_STATE,
-            &registry,
-        )?;
-        Ok(registry)
+        Ok(())
     })
 }
 
 pub fn forget_catalog_install(root: &Path, mod_id: &str) -> Result<(), String> {
-    shroudforge_loader_config::config::update_state_section(root, "catalog", |stored| {
-        let mut registry = stored
-            .cloned()
-            .unwrap_or_else(|| serde_json::json!({"schemaVersion":1,"projects":{},"packs":{}}));
+    update_catalog_install_registry(root, |registry| {
         registry["projects"]
             .as_object_mut()
             .ok_or("invalid catalog install registry")?
             .retain(|_, value| value.get("modId").and_then(|value| value.as_str()) != Some(mod_id));
-        shroudforge_loader_config::config::validate_document(
-            root,
-            crate::documents::CATALOG_STATE,
-            &registry,
-        )?;
-        Ok(registry)
+        Ok(())
     })
 }
 

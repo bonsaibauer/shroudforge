@@ -19,20 +19,17 @@ export function Updates({
   preferences,
   maintenanceWindow,
   serverTarget,
-  desktop = false,
 }: {
   data: UpdaterViewData
   onCommand: UpdaterCommand
   preferences?: ReactNode
   maintenanceWindow?: boolean
   serverTarget?: boolean
-  desktop?: boolean
 }) {
   const { t } = useI18n()
   const [tab, setTab] = useState('all')
   const queue = data.updateQueue || { items: [] }
   const fileServer = data.release.fileServer === true
-  const showDesktopMigration = !fileServer && !desktop && /^v?1\.[0-8]\./.test(data.release.currentVersion)
   const checking =
     ['all', 'mods', 'schematics', 'modpacks'].includes(tab)
       ? data.modCheckRunning === true
@@ -58,7 +55,6 @@ export function Updates({
     rootSelected: data.installationRootSelected !== false,
     updaterAvailable,
     installationDetected: data.release.installationDetected === true,
-    legacyMigrationRequired: data.release.legacyMigrationRequired === true,
     latestVersion: data.release.latestVersion,
     backupManagement: data.backupManagement,
     queue,
@@ -73,7 +69,6 @@ export function Updates({
         actions={
           <>
             {!fileServer && installationActions.repairAction}
-            {showDesktopMigration && installationActions.desktopMigrationAction}
             <button
               className="button"
               onClick={() => onCommand(checkCommand)}
@@ -87,13 +82,6 @@ export function Updates({
         }
       />
       {!fileServer && installationActions.options}
-      {desktop && data.release.legacyMigrationRequired && <p className="hint" role="status">
-        {t('updater.installation.migrationPending', {
-          version: data.release.currentVersion,
-          migrate: t('updater.installation.migrate'),
-          install: t('common.install'),
-        })}
-      </p>}
       {preferences && <details>
         <summary>{t('settings.title')}</summary>
         {preferences}

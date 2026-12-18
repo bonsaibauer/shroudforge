@@ -798,7 +798,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                 remoteTarget={remoteTarget}
                 onChange={changeRemoteTarget}
               />
-              {targets && <InstallationPicker targets={targets} />}
+              {targets && <InstallationPicker key={activeData.installationId} targets={targets} snapshot={activeData} />}
             </div>
             <NavGroup
               title={t('nav.modloader')}
@@ -1184,7 +1184,7 @@ window.addEventListener('unhandledrejection', (event) =>
 createRoot(document.getElementById('root')!).render(
   <I18nProvider>
     <UiErrorBoundary>
-      {isDesktop ? <Desktop>{targets => <App key={targets.entries[targets.index].id} targets={targets} />}</Desktop> : <App />}
+      {isDesktop ? <Desktop>{targets => <App key={`${targets.entries[targets.index].id}:${targets.session}`} targets={targets} />}</Desktop> : <App />}
     </UiErrorBoundary>
   </I18nProvider>,
 )

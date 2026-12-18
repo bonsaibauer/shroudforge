@@ -10,12 +10,75 @@ static UPDATER_MISSING_SINCE: OnceLock<Mutex<HashMap<PathBuf, Instant>>> = OnceL
 fn configured_dir(root: &Path, key: &str) -> Option<PathBuf> {
     let value = crate::config::read_loader(root).ok()?;
     let text = value.pointer(&format!("/paths/{key}"))?.as_str()?;
-    let path = PathBuf::from(text);
-    Some(if path.is_absolute() {
-        path
+    storage_path(root, text)
+}
+
+/// Resolve stored paths for the native host and its Windows game runtime.
+pub fn storage_path(root: &Path, text: &str) -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        Some(root.join(text))
+    }
+    #[cfg(not(windows))]
+    {
+        if text.starts_with('/') && !text.starts_with("//") {
+            return Some(PathBuf::from(text));
+        }
+        let prefix = root
+            .ancestors()
+            .find(|dir| dir.file_name().is_some_and(|name| name == "drive_c"))
+            .and_then(Path::parent)
+            .map(Path::to_owned)
+            .or_else(|| proton_prefix(root).filter(|path| path.is_dir()));
+        host_game_path(root, prefix.as_deref(), text)
+    }
+}
+
+/// Steam's game directory and its Proton prefix are separate.
+pub fn proton_prefix(root: &Path) -> Option<PathBuf> {
+    let steamapps = root
+        .parent()
+        .filter(|dir| dir.file_name().is_some_and(|name| name == "common"))?
+        .parent()?;
+    if steamapps.file_name()? != "steamapps" {
+        return None;
+    }
+    let id = if is_dedicated_server(root) {
+        "2278520"
     } else {
-        root.join(path)
-    })
+        "1203620"
+    };
+    Some(steamapps.join("compatdata").join(id).join("pfx"))
+}
+
+#[cfg(not(windows))]
+pub fn host_game_path(
+    root: &Path,
+    prefix: Option<&Path>,
+    path: &str,
+) -> Option<std::path::PathBuf> {
+    let normalized = path.trim_matches('"').replace('\\', "/");
+    let path = normalized.strip_prefix("//?/").unwrap_or(&normalized);
+    if path.starts_with("//") {
+        return None;
+    }
+    if let Some((drive, tail)) = path.split_once(":/") {
+        if drive.len() != 1 || !drive.as_bytes()[0].is_ascii_alphabetic() {
+            return None;
+        }
+        let drive = drive.to_ascii_lowercase();
+        let base = prefix
+            .map(|prefix| prefix.join("dosdevices").join(format!("{drive}:")))
+            .filter(|mapping| mapping.is_dir())
+            .or_else(|| match drive.as_str() {
+                "z" if prefix.is_none() => Some(Path::new("/").to_owned()),
+                "c" => prefix.map(|prefix| prefix.join("drive_c")),
+                _ => None,
+            })?;
+        // A missing drive mapping has no identity on the host.
+        return Some(base.join(tail.trim_start_matches('/')));
+    }
+    Some(root.join(path))
 }
 
 pub fn data_dir(root: &Path) -> PathBuf {

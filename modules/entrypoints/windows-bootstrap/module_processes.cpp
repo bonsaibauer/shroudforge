@@ -30,6 +30,10 @@ static bool desktop_manages_client_windows(const std::filesystem::path& root) {
 }
 
 bool run_startup_update_check(const std::filesystem::path& root) {
+    if (desktop_manages_client_windows(root)) {
+        log('D', "Client package updates are owned by ShroudForge Desktop");
+        return true;
+    }
     const auto executable = shroudforge_directory(root) / L"shroudforge-updater.exe";
     if (!std::filesystem::is_regular_file(executable)) {
         log('W', "Updater executable is missing. Skipping the startup update check");

@@ -7,6 +7,32 @@
     "modules"
   ],
   "properties": {
+    "clientProfiles": {
+      "type": "object", "required": ["active", "revision", "entries"], "additionalProperties": false,
+      "properties": {
+        "active": { "type": "string", "pattern": "^(default|profile-[A-Za-z0-9_-]+)$" },
+        "revision": { "type": "integer", "minimum": 0 },
+        "entries": {
+          "type": "array", "minItems": 1, "maxItems": 64,
+          "items": {
+            "type": "object", "required": ["id", "name"], "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^(default|profile-[A-Za-z0-9_-]+)$", "maxLength": 128 },
+              "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+              "settings": {
+                "type": "object", "required": ["modsPath", "dllManager", "modDetection", "vanillaClient"], "additionalProperties": false,
+                "properties": {
+                  "modsPath": { "type": ["string", "null"] },
+                  "dllManager": { "$ref": "#/properties/modules/properties/dllManager" },
+                  "modDetection": { "$ref": "#/properties/modules/properties/modDetection" },
+                  "vanillaClient": { "type": ["boolean", "null"] }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "schemaVersion": {
       "const": 1
     },
@@ -1366,6 +1392,7 @@
           "properties": {
             "remoteServer": { "type": "boolean" },
             "desktopOnly": { "type": "boolean" },
+            "desktopUpdate": { "type": "boolean" },
             "installedVersion": { "type": ["string", "null"], "maxLength": 128 },
             "installedBuild": { "type": ["string", "null"], "maxLength": 128 },
             "version": {

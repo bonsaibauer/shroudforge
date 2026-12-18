@@ -370,9 +370,43 @@ pub unsafe extern "C" fn shroudforge_prepare_vanilla(game: *const u16) -> bool {
     result.unwrap_or(false)
 }
 
-/// Applies stale pregame asset mods from the bootstrap thread before the live
-/// ECS runtime is created. This lets a normal game start use the bundled
-/// loader instead of requiring a separate `prepare` command.
+/// Pins the selected client profile before bootstrap reads its startup mode.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shroudforge_begin_client_session(game: *const u16) -> bool {
+    static SESSION: std::sync::OnceLock<
+        std::sync::Arc<shroudforge_loader_config::client_profiles::Lease>,
+    > = std::sync::OnceLock::new();
+    std::panic::catch_unwind(|| {
+        if game.is_null() {
+            return false;
+        }
+        let mut length = 0;
+        unsafe {
+            while length < 32768 && *game.add(length) != 0 {
+                length += 1;
+            }
+        }
+        if length == 32768 {
+            return false;
+        }
+        let root = PathBuf::from(String::from_utf16_lossy(unsafe {
+            std::slice::from_raw_parts(game, length)
+        }));
+        match shroudforge_loader_config::client_profiles::acquire(&root, false) {
+            Ok(lease) => {
+                let _ = SESSION.set(lease);
+                true
+            }
+            Err(error) => {
+                let _ = shroudforge_logging::append(&root, 'E', "client-profile", &error);
+                false
+            }
+        }
+    })
+    .unwrap_or(false)
+}
+
+/// Applies stale pregame asset mods before the live ECS runtime is created.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
     fn path(value: *const u16) -> Option<PathBuf> {

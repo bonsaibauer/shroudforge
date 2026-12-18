@@ -12,7 +12,7 @@ required-features = ["desktop"]
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
-desktop = ["custom-protocol", "dep:keyring", "dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:shroudforge-modloader-ui", "dep:shroudforge-updater", "dep:shroudforge-server-management", "dep:shroudforge-debug-console", "dep:shroudforge-world-editor-ui"]
+desktop = ["custom-protocol", "dep:keyring", "dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog", "dep:tauri-plugin-deep-link", "dep:tauri-plugin-single-instance", "dep:shroudforge-modloader-ui", "dep:shroudforge-updater", "dep:shroudforge-server-management", "dep:shroudforge-debug-console", "dep:shroudforge-world-editor-ui"]
 
 [dependencies]
 fs2 = "0.4"
@@ -25,6 +25,8 @@ open = "5"
 shroudforge-server-management = { path = "../../server-management", optional = true }
 tauri = { version = "2", optional = true , features = [] }
 tauri-plugin-dialog = { version = "2", optional = true }
+tauri-plugin-deep-link = { version = "2", optional = true }
+tauri-plugin-single-instance = { version = "2", optional = true, features = ["deep-link"] }
 shroudforge-modloader-ui = { path = "../../modloader/ui", optional = true }
 shroudforge-updater = { workspace = true, optional = true }
 shroudforge-loader-config.workspace = true

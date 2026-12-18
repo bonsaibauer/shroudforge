@@ -8,6 +8,9 @@
     "frontendDist": "../../../build/ui/modloader",
     "features": ["desktop"]
   },
+  "plugins": {
+    "deep-link": { "desktop": { "schemes": ["shroudforge"] } }
+  },
   "app": {
     "withGlobalTauri": true,
     "windows": [{
@@ -22,6 +25,6 @@
   "bundle": {
     "active": true,
     "icon": ["../../../assets/shroudforge.ico", "../../../assets/shroudedit-hammer.png"],
-    "windows": { "nsis": { "installMode": "currentUser" } }
+    "windows": { "nsis": { "installMode": "currentUser", "installerHooks": "installer.nsh" } }
   }
 }

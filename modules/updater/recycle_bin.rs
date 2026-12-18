@@ -62,6 +62,8 @@ struct EntryManifest {
     created_at: u64,
     expires_at: u64,
     files: Vec<StoredFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    client_profile: Option<String>,
     #[serde(default)]
     restore_paths: Vec<String>,
     #[serde(default)]
@@ -1240,6 +1242,17 @@ pub(crate) fn restore_entry(root: &Path, id: &str) -> Result<(), String> {
     let entry = shroudforge_loader_config::paths::recycle_bin_dir(root).join(id);
     let manifest = read_manifest(&entry)?;
     let saved = entry.join("files");
+    if manifest.restore_mod_id.is_some() || manifest.restore_pack_id.is_some() {
+        let config = shroudforge_loader_config::config::read_loader(root)?;
+        let active = shroudforge_loader_config::client_profiles::identity(&config);
+        if manifest.client_profile.as_deref().unwrap_or("default")
+            != active["id"].as_str().unwrap_or("default")
+        {
+            return Err(
+                "Switch to the original client profile before restoring this mod or modpack".into(),
+            );
+        }
+    }
     if read_file_records(&saved)? != manifest.files {
         return Err("recycle-bin entry failed its integrity check".into());
     }
@@ -1918,6 +1931,18 @@ fn write_manifest(
         created_at: now,
         expires_at: now.saturating_add(retention_seconds(root)),
         files,
+        client_profile: if root.join("enshrouded.exe").is_file() {
+            Some(
+                shroudforge_loader_config::client_profiles::identity(
+                    &shroudforge_loader_config::config::read_loader(root)?,
+                )["id"]
+                    .as_str()
+                    .unwrap_or("default")
+                    .to_owned(),
+            )
+        } else {
+            None
+        },
         restore_paths,
         restore_mod_id: restore.mod_id,
         restore_mod_pack_id: None,
