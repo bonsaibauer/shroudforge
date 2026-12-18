@@ -584,3 +584,8 @@ body.reduced-motion .button.mod-update-available::after{--remote-server-glint-an
 .deck-mode .sidebar button { min-height: 36px; }
 .deck-mode :focus-visible { outline: 2px solid var(--sf-gold-bright); outline-offset: -2px; }
 .update-package-label{display:inline-flex;align-items:center;gap:7px;color:var(--sf-text);font-size:12px}.update-package-label img{flex:none}.update-queue-heading{flex-wrap:wrap}
+
+.toast-actions{display:flex;flex:none;gap:2px;margin:-5px -9px 0 0}
+.toast-actions .window-control{width:24px;height:24px}
+.toast-actions .icon{width:14px;height:14px}
+.toast-actions .toast-close{margin:0;font-size:18px}

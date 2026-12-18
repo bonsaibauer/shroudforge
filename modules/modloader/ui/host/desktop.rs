@@ -305,7 +305,10 @@ impl DesktopSession {
                     shroudforge_package::read_mod_config_revision(root, &id)?.into();
                 reply["message"] = "settings.saved".into();
             }
-            Command::SaveLanguage(locale, _) => super::save_language::save_language(root, &locale)?,
+            Command::SaveLanguage(locale, _) => {
+                super::save_language::save_language(root, &locale)?;
+                reply["message"] = "settings.languageSaved".into();
+            }
             Command::SaveSettings(settings, _) => {
                 super::save_loader_settings::save_settings(root, &settings)?;
                 reply["message"] = "settings.saved".into();
@@ -334,8 +337,15 @@ impl DesktopSession {
                 } else {
                     shroudforge_news::mark_news_unread_for_target(root, &ids, server)?;
                 }
+                reply["message"] = if read {
+                    "news.markedReadToast"
+                } else {
+                    "news.markedUnreadToast"
+                }
+                .into();
             }
             Command::UpdaterRequest(operation, _, _, mut request) => {
+                let report_result = request["reportResult"].as_bool().unwrap_or(true);
                 if let Some(obj) = request.as_object_mut() {
                     if matches!(
                         operation.as_str(),
@@ -411,7 +421,9 @@ impl DesktopSession {
                     }
                 }
                 let result = result?;
-                reply["message"] = result["successMessage"].clone();
+                if report_result {
+                    reply["message"] = result["successMessage"].clone();
+                }
                 reply["value"] = result;
             }
             Command::SetWindowVisibility(module, visible, _) => {
@@ -437,6 +449,7 @@ impl DesktopSession {
                 shroudforge_loader_config::config::request_window_visibility(
                     root, &module, visible,
                 )?;
+                reply["message"] = "settings.visibilityRequested".into();
             }
             Command::OpenUrl(..) => return Err("External link is not allowed".into()),
             Command::FetchServerMods(..)
