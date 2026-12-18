@@ -296,7 +296,8 @@ impl DesktopSession {
             }
             Command::SaveLanguage(locale, _) => super::save_language::save_language(root, &locale)?,
             Command::SaveSettings(settings, _) => {
-                super::save_loader_settings::save_settings(root, &settings)?
+                super::save_loader_settings::save_settings(root, &settings)?;
+                reply["message"] = "settings.saved".into();
             }
             Command::SaveSetting(scope, module, key, value, target, _) => {
                 if target.as_deref() == Some("server") && !self.server {
@@ -310,6 +311,8 @@ impl DesktopSession {
                     &value,
                     None,
                 )?;
+                reply["message"] = "settings.saved".into();
+                reply["batchKey"] = "settings".into();
             }
             Command::SetNewsRead(ids, read, server, _) => {
                 if server != self.server {
