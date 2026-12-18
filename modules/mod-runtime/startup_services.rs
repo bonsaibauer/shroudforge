@@ -6,13 +6,12 @@ use std::{
     fs,
     io::Read,
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock},
+    sync::{Mutex, MutexGuard},
 };
 
 pub const METADATA: u32 = 1;
 pub const GENERIC_HOOKS: u32 = 2;
 pub const MAP: u32 = 4;
-pub const NATIVE_PLUGIN_PREENTRY: u32 = 8;
 pub const GRAPHICS: u32 = 16;
 
 #[repr(C)]
@@ -53,9 +52,12 @@ struct Admission {
     phase: Phase,
 }
 
-static ADMISSION: OnceLock<Mutex<Option<Admission>>> = OnceLock::new();
-fn state() -> &'static Mutex<Option<Admission>> {
-    ADMISSION.get_or_init(|| Mutex::new(None))
+static ADMISSION: Mutex<Option<Admission>> = Mutex::new(None);
+
+fn state() -> Result<MutexGuard<'static, Option<Admission>>, String> {
+    ADMISSION
+        .lock()
+        .map_err(|_| "Startup admission lock poisoned".into())
 }
 
 fn canonical(root: &Path) -> Result<PathBuf, String> {
@@ -117,12 +119,6 @@ fn inspect(
         }
         manifest_identity.push(serde_json::to_value(info).map_err(|e| e.to_string())?);
     }
-    if plugins
-        .iter()
-        .any(|plugin| plugin.registration.mode == crate::session::NativePluginMode::ShroudForgeV2)
-    {
-        return Err("Package pre-entry lifecycle callbacks are unsupported. Declare shared runtime capabilities and use the normal activation API".into());
-    }
     let dll_plan = mod_loader::dll_manager::resolve_load_plan(root, server);
     // Only manifest-backed native runtime packages can request SDK phases.
     // Ordinary DLL-only plans retain their established startup route.
@@ -177,6 +173,9 @@ fn inspect(
     // Include ordinary DLL-only packages as well as manifest-backed packages.
     // The same ordered executor loads these retained inputs before preparation.
     files.extend(dll_plan.entries.iter().map(|entry| entry.path.clone()));
+    files.insert(shroudforge_loader_config::paths::native_runtime_library(
+        root,
+    ));
     let dll_identity = mod_loader::dll_manager::load_plan_identity(&dll_plan);
     // Profiles can provide virtual Lua/package files outside the physical mod
     // directory. Bind their contents as well as the resolved manifests.
@@ -187,15 +186,26 @@ fn inspect(
     Ok((services, identity, files))
 }
 
+fn input_digest(file: &mut fs::File) -> Result<[u8; 32], String> {
+    let mut hash = Sha256::new();
+    let mut buffer = [0u8; 65536];
+    loop {
+        let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if count == 0 {
+            return Ok(hash.finalize().into());
+        }
+        hash.update(&buffer[..count]);
+    }
+}
+
 impl Admission {
     fn capture(root: &Path, server: bool) -> Result<Option<Self>, String> {
         let root = canonical(root)?;
         let environment = environment(&root)?;
-        let (services, identity, mut paths) = inspect(&environment, server, &[])?;
+        let (services, identity, paths) = inspect(&environment, server, &[])?;
         if services == 0 && paths.is_empty() {
             return Ok(None);
         }
-        paths.insert(root.join("shroudforge/kfc-runtime.dll"));
         let mods_root = canonical(&shroudforge_loader_config::paths::mods_dir(&root))?;
         let mut inputs = Vec::new();
         for path in paths {
@@ -215,18 +225,9 @@ impl Admission {
             let mut lease = options
                 .open(&path)
                 .map_err(|e| format!("Could not retain startup input {}: {e}", path.display()))?;
-            let mut hash = Sha256::new();
-            let mut buffer = [0u8; 65536];
-            loop {
-                let count = lease.read(&mut buffer).map_err(|e| e.to_string())?;
-                if count == 0 {
-                    break;
-                }
-                hash.update(&buffer[..count]);
-            }
             inputs.push(Input {
                 path,
-                digest: hash.finalize().into(),
+                digest: input_digest(&mut lease)?,
                 _lease: lease,
             });
         }
@@ -258,27 +259,17 @@ impl Admission {
         if services | METADATA != self.plan.services || identity != self.identity {
             return Err("Selected startup composition changed; restart is required".into());
         }
-        let mut expected: BTreeSet<_> = paths
+        let expected: BTreeSet<_> = paths
             .iter()
             .map(|p| canonical(p))
             .collect::<Result<_, _>>()?;
-        expected.insert(canonical(&self.root.join("shroudforge/kfc-runtime.dll"))?);
         if expected != self.inputs.iter().map(|i| i.path.clone()).collect() {
             return Err("Selected startup file membership changed".into());
         }
         // Windows leases prevent mutations; this also checks non-Windows fixtures.
         for input in &self.inputs {
             let mut file = fs::File::open(&input.path).map_err(|e| e.to_string())?;
-            let mut hash = Sha256::new();
-            let mut buffer = [0u8; 65536];
-            loop {
-                let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
-                if count == 0 {
-                    break;
-                }
-                hash.update(&buffer[..count]);
-            }
-            if <[u8; 32]>::from(hash.finalize()) != input.digest {
+            if input_digest(&mut file)? != input.digest {
                 return Err("Selected startup input bytes changed".into());
             }
         }
@@ -299,123 +290,39 @@ impl Admission {
 
 /// Called after asset preparation, before any native loading. A selected plan
 /// never falls back to legacy startup after admission or native preparation fails.
-pub fn prepare(root: &Path, server: bool) -> Result<bool, String> {
+pub fn prepare(root: &Path, server: bool) -> Result<(), String> {
     let Some(admission) = Admission::capture(root, server)? else {
-        return Ok(false);
+        return crate::native_dlls::prepare_startup(root, server);
     };
     let dll_identity = admission.identity["dlls"].clone();
-    let staging_environment = admission.environment.clone();
     {
-        let mut current = state()
-            .lock()
-            .map_err(|_| "Startup admission lock poisoned")?;
+        let mut current = state()?;
         if current.is_some() {
             return Err("Selected startup was already admitted".into());
         }
         *current = Some(admission);
     }
-    if let Err(error) = crate::native_dlls::prepare_selected_startup(root, server, &dll_identity) {
-        fail_admission();
-        return Err(error);
-    }
-    let refreshed = (|| -> Result<(PlanV2, bool), String> {
-        let plugins = crate::native_dlls::registered_native_plugins(root, server)?;
-        let mut admitted = state()
-            .lock()
-            .map_err(|_| "Startup admission lock poisoned")?;
-        let admission = admitted
-            .as_mut()
-            .ok_or("Startup admission is unavailable")?;
-        let (services, identity, _) = inspect(&admission.environment, server, &plugins)?;
-        if identity != admission.identity {
-            return Err("Startup package identity changed during native registration".into());
-        }
-        admission.plan.services = services | METADATA;
-        admission.plugins = plugins;
-        admission.verify()?;
-        Ok((admission.plan, services != 0))
-    })();
-    let (plan, selected) = match refreshed {
-        Ok(plan) => plan,
-        Err(error) => {
-            fail_admission();
-            return Err(error);
-        }
-    };
-    if !selected {
-        // An ordinary/V1-only plan needs no additional provider preparation.
-        // Loading and SDK registration already used the common executor.
-        *state()
-            .lock()
-            .map_err(|_| "Startup admission lock poisoned")? = None;
-        return Ok(false);
-    }
-    if plan.services & NATIVE_PLUGIN_PREENTRY != 0
-        && let Err(error) =
-            crate::session::load_selected_native_plugins(root, server, &staging_environment)
-    {
-        fail_admission();
-        return Err(error);
-    }
-    Ok(true)
-}
 
-fn fail_admission() {
-    if let Ok(mut state) = state().lock()
-        && let Some(admission) = state.as_mut()
-    {
-        admission.phase = Phase::Failed;
+    // Never hold the admission lock while calling package code.
+    let result = crate::native_dlls::prepare_selected_startup(root, server, &dll_identity)
+        .and_then(|()| crate::native_dlls::registered_native_plugins(root, server));
+    let mut current = state()?;
+    let admission = current.as_mut().ok_or("Startup admission is unavailable")?;
+    result
+        .and_then(|plugins| {
+            admission.plugins = plugins;
+            admission.verify()
+        })
+        .inspect_err(|_| admission.phase = Phase::Failed)?;
+    if admission.plan.services == METADATA {
+        // The ordered executor already loaded the DLLs. No provider work remains.
+        *current = None;
     }
-}
-
-/// Called by the trusted provider operation during its held-entry preparation.
-/// No proof or held-entry token crosses this Rust/native plugin boundary.
-pub fn stage_native_plugins_before_entry() -> Result<bool, String> {
-    let (root, server) = {
-        let current = state()
-            .lock()
-            .map_err(|_| "Startup admission lock poisoned")?;
-        let Some(admission) = current.as_ref() else {
-            return Err("No admitted selected startup".into());
-        };
-        if admission.phase != Phase::Taken || admission.plan.services & NATIVE_PLUGIN_PREENTRY == 0
-        {
-            return Err("Selected startup has no native pre-entry staging demand".into());
-        }
-        (admission.root.clone(), admission.plan.process_role == 2)
-    };
-    crate::session::stage_selected_native_plugins_before_entry(&root, server)?;
-    Ok(true)
-}
-
-pub fn prepare_native_plugins_before_entry() -> Result<bool, String> {
-    let (root, server) = {
-        let current = state()
-            .lock()
-            .map_err(|_| "Startup admission lock poisoned")?;
-        let Some(admission) = current.as_ref() else {
-            return Err("No admitted selected startup".into());
-        };
-        if admission.phase != Phase::Taken || admission.plan.services & NATIVE_PLUGIN_PREENTRY == 0
-        {
-            return Err("Selected startup has no native pre-entry preparation demand".into());
-        }
-        (admission.root.clone(), admission.plan.process_role == 2)
-    };
-    crate::session::prepare_selected_native_plugins(&root, server)?;
-    Ok(true)
-}
-
-/// Runs the bounded opaque-context continuation after the entry bytes have been
-/// restored. This dispatcher is called serially on the original entry thread.
-pub fn dispatch_native_plugins_entry_restored() -> bool {
-    crate::session::dispatch_selected_native_plugins_entry_restored()
+    Ok(())
 }
 
 pub fn take(root: &Path) -> Result<Option<PlanV2>, String> {
-    let mut state = state()
-        .lock()
-        .map_err(|_| "Startup admission lock poisoned")?;
+    let mut state = state()?;
     let Some(admission) = state.as_mut() else {
         return Ok(None);
     };
@@ -423,9 +330,7 @@ pub fn take(root: &Path) -> Result<Option<PlanV2>, String> {
     Ok(Some(admission.plan))
 }
 pub fn commit(root: &Path, completed: u32) -> Result<(), String> {
-    let mut state = state()
-        .lock()
-        .map_err(|_| "Startup admission lock poisoned")?;
+    let mut state = state()?;
     let admission = state.as_mut().ok_or("No admitted startup")?;
 
     if completed != admission.plan.services {
@@ -435,9 +340,7 @@ pub fn commit(root: &Path, completed: u32) -> Result<(), String> {
     admission.transition(root, Phase::Taken, Phase::Committed)
 }
 pub fn before_create(root: &Path) -> Result<Option<ModEnvironment>, String> {
-    let mut state = state()
-        .lock()
-        .map_err(|_| "Startup admission lock poisoned")?;
+    let mut state = state()?;
     let Some(admission) = state.as_mut() else {
         return Ok(None);
     };
@@ -445,36 +348,17 @@ pub fn before_create(root: &Path) -> Result<Option<ModEnvironment>, String> {
     Ok(Some(admission.environment.clone()))
 }
 pub fn after_create(success: bool) -> Result<(), String> {
-    let selected_v2 = {
-        let mut current = state()
-            .lock()
-            .map_err(|_| "Startup admission lock poisoned")?;
-        let Some(admission) = current.as_mut() else {
-            return Ok(());
-        };
-        let selected_v2 = admission.plan.services & NATIVE_PLUGIN_PREENTRY != 0;
-        let identity = (admission.root.clone(), admission.plan.process_role == 2);
-        admission.phase = if success && admission.phase == Phase::Creating {
-            Phase::Running
-        } else {
-            Phase::Failed
-        };
-        // Startup-only package leases no longer block runtime settings.
-        admission.inputs.clear();
-        selected_v2.then_some(identity)
+    let mut current = state()?;
+    let Some(admission) = current.as_mut() else {
+        return Ok(());
     };
-    if let Some((root, server)) = selected_v2 {
-        if success && crate::session::selected_native_plugins_adopted(&root, server) {
-            return crate::session::finalize_selected_native_plugins_entry_restored(&root, server);
-        }
-        let _ = crate::session::finalize_selected_native_plugins_entry_restored(&root, server);
-        crate::session::discard_staged_native_plugins(&root, server);
-        if success {
-            return Err(
-                "Runtime creation completed without adopting the selected V2 native plugins".into(),
-            );
-        }
-    }
+    admission.phase = if success && admission.phase == Phase::Creating {
+        Phase::Running
+    } else {
+        Phase::Failed
+    };
+    // Startup-only package leases no longer block runtime settings.
+    admission.inputs.clear();
     Ok(())
 }
 
@@ -489,11 +373,7 @@ mod tests {
             let package = root.join("mods/probe");
             fs::create_dir_all(&package).unwrap();
             fs::create_dir_all(root.join("shroudforge")).unwrap();
-            fs::write(
-                root.join("shroudforge/kfc-runtime.dll"),
-                b"inert fixture; never loaded",
-            )
-            .unwrap();
+            fs::write(root.join("dbghelp.dll"), b"inert fixture; never loaded").unwrap();
             fs::write(
                 package.join("mod.json"),
                 serde_json::to_vec(&serde_json::json!({
@@ -543,6 +423,8 @@ mod tests {
         fs::write(&config, b"[Settings]\nValue=1\n").unwrap();
         fs::write(&log, b"old log").unwrap();
         let mut admission = Admission::capture(&fixture.0, false).unwrap().unwrap();
+        let runtime = canonical(&fixture.0.join("dbghelp.dll")).unwrap();
+        assert!(admission.inputs.iter().any(|input| input.path == runtime));
         // Existing mod-owned outputs remain writable before initialization.
         fs::write(&config, b"[Settings]\nValue=2\n").unwrap();
         fs::write(&log, b"initialized").unwrap();
@@ -615,16 +497,28 @@ mod tests {
             "runtime-map",
             "runtime-overlay",
         ]);
-        let package = fixture.0.join("mods/probe");
+        let pack = fixture.0.join("mods/sample");
+        let package = pack.join("mods/probe");
+        fs::create_dir_all(package.parent().unwrap()).unwrap();
+        fs::rename(fixture.0.join("mods/probe"), &package).unwrap();
+        fs::write(pack.join("modpack.json"), br#"{"id":"sample","name":"Sample","version":"1.0.0","gameVersions":["1"],"mods":[{"path":"mods/probe"}]}"#).unwrap();
+        // A standalone folder with the same name must not receive the registration.
+        fs::create_dir(fixture.0.join("mods/probe")).unwrap();
         fs::write(package.join("probe.dll"), b"inert fixture; never loaded").unwrap();
         fs::write(
             package.join("native-plugin.ini"),
             b"[Plugin]\nDll=probe.dll\nLifecycle=shroudforge-v1\n",
         )
         .unwrap();
-        fixture.select_dll("probe", "probe.dll");
+        fixture.select_dll("pack:sample:probe", "probe.dll");
         let mut admission = Admission::capture(&fixture.0, false).unwrap().unwrap();
         assert_eq!(admission.plan.services, METADATA | MAP | GRAPHICS);
+        let owner = admission.environment.mod_registry().get("probe").unwrap();
+        assert_eq!(owner.dll_directory(), "pack:sample:probe");
+        let path =
+            mod_loader::dll_manager::resolve_package_directory(&fixture.0, owner.dll_directory())
+                .unwrap();
+        assert_eq!(path, package);
         // The obsolete INI field has no second identity or demand authority.
         fs::write(package.join("native-plugin.ini"),
             b"[Plugin]\nDll=probe.dll\nLifecycle=shroudforge-v1\nServices=unknown,shroudforge.overlay\n"
@@ -767,7 +661,7 @@ mod tests {
         }"#,
         )
         .unwrap();
-        assert!(prepare(&fixture.0, false).unwrap());
+        prepare(&fixture.0, false).unwrap();
         let plan = take(&fixture.0).unwrap().unwrap();
         assert_eq!(plan.services, METADATA | MAP);
         commit(&fixture.0, plan.services).unwrap();
@@ -785,6 +679,6 @@ mod tests {
         assert!(before_create(&fixture.0).is_err());
         assert!(take(&fixture.0).is_err());
         // Clear only this test-owned singleton; ordinary DLL executor was never started.
-        *state().lock().unwrap() = None;
+        *state().unwrap() = None;
     }
 }

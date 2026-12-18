@@ -121,7 +121,8 @@ fn native_package_runtime(
         runner,
         lifecycle: vec![item],
         processed_reload_request: None,
-        publish_on_drop: false,
+        // The final synchronous status drains any write queued by unload.
+        publish_on_drop: true,
     };
     (fixture, runtime, probe)
 }
@@ -339,25 +340,31 @@ fn native_cleanup_failure_keeps_the_common_scope_and_blocks_updates() {
     assert!(state.activate_native_plugin("fixture").is_err());
 }
 
-#[test]
-fn native_only_package_uses_the_common_loader_without_a_lua_stub() {
-    let (fixture, mut runtime, probe) = native_package_runtime(true, false);
-    assert!(!fixture.root.join("mods/fixture/src/mod.lua").exists());
-    assert!(probe.lock().unwrap().events.is_empty());
-    let env = runtime
-        .runner
-        .lua
-        .app_data_ref::<crate::session::AppState>()
-        .unwrap()
-        .env()
-        .clone();
+fn load_fixture_callbacks(runtime: &mut super::IngameRuntime) {
+    let (env, is_server) = {
+        let state = runtime
+            .runner
+            .lua
+            .app_data_ref::<crate::session::AppState>()
+            .unwrap();
+        (state.env().clone(), state.is_server())
+    };
     runtime.lifecycle = super::load_runtime_callbacks::load_runtime_callbacks(
         &env,
         &runtime.runner,
         &mut runtime.diagnostics,
         &mut runtime.errors,
+        is_server,
     )
     .unwrap();
+}
+
+#[test]
+fn native_only_package_uses_the_common_loader_without_a_lua_stub() {
+    let (fixture, mut runtime, probe) = native_package_runtime(true, false);
+    assert!(!fixture.root.join("mods/fixture/src/mod.lua").exists());
+    assert!(probe.lock().unwrap().events.is_empty());
+    load_fixture_callbacks(&mut runtime);
     assert_eq!(
         runtime.active_mod_ids(),
         ["fixture"],
@@ -386,24 +393,11 @@ fn native_only_package_uses_the_common_loader_without_a_lua_stub() {
 #[test]
 fn blocked_native_package_never_initializes_its_callbacks() {
     let (_fixture, mut runtime, probe) = native_package_runtime(true, false);
-    let env = runtime
-        .runner
-        .lua
-        .app_data_ref::<crate::session::AppState>()
-        .unwrap()
-        .env()
-        .clone();
     runtime.errors.insert(
         "fixture".into(),
         "dependency-blocked: required package is unavailable".into(),
     );
-    runtime.lifecycle = super::load_runtime_callbacks::load_runtime_callbacks(
-        &env,
-        &runtime.runner,
-        &mut runtime.diagnostics,
-        &mut runtime.errors,
-    )
-    .unwrap();
+    load_fixture_callbacks(&mut runtime);
     assert!(runtime.active_mod_ids().is_empty());
     runtime.update_mod_callbacks(0.016);
     assert!(probe.lock().unwrap().events.is_empty());

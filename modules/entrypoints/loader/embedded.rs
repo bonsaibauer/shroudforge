@@ -192,8 +192,8 @@ impl ModLoader {
             "enshrouded_server"
         };
         let runtime = match &self.api {
-            Some(api) => IngameRuntime::start(&environment, api.clone(), file_name),
-            None => IngameRuntime::start_live(&environment, file_name),
+            Some(api) => IngameRuntime::start(environment, api.clone(), file_name),
+            None => IngameRuntime::start_live(environment, file_name),
         }
         .map_err(|error| LoaderError::Runtime(error.to_string()))?;
         let report = LoadReport {
@@ -297,12 +297,7 @@ fn game_process_role() -> &'static str {
 fn prepare_native_dlls_before_game_entry(game: &Path) -> bool {
     let role = game_process_role();
     let is_server = role == "server";
-    match std::panic::catch_unwind(|| {
-        if shroudforge_api::startup_services::prepare(game, is_server)? {
-            return Ok(());
-        }
-        shroudforge_api::prepare_native_dlls(game, is_server)
-    }) {
+    match std::panic::catch_unwind(|| shroudforge_api::prepare_native_dlls(game, is_server)) {
         Ok(Ok(())) => true,
         Ok(Err(error)) => {
             shroudforge_logging::capture_diagnostic_error(
@@ -604,18 +599,10 @@ pub unsafe extern "C" fn shroudforge_create(game: *const u16) -> *mut RuntimeHan
             None => loader.load_directory(&game),
         };
         let completion = shroudforge_api::startup_services::after_create(result.is_ok());
-        match result {
-            Ok(_) => completion.map_err(|error| {
-                format!(
-                    "selected native startup did not complete at {}: {error}",
-                    game.display()
-                )
-            })?,
-            Err(error) => {
-                let _ = completion;
-                return Err(format!("mod loading failed at {}: {error}", game.display()));
-            }
-        }
+        result.map_err(|error| format!("mod loading failed at {}: {error}", game.display()))?;
+        completion.map_err(|error| {
+            format!("selected native startup did not complete at {}: {error}", game.display())
+        })?;
         Ok(RuntimeHandle(loader))
     }
     match std::panic::catch_unwind(|| {

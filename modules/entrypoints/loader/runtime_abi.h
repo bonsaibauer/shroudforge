@@ -9,9 +9,6 @@ namespace SelectedStartup { struct PlanV2; }
 extern "C" {
 uint32_t shroudforge_take_startup_services_v2(const wchar_t* game, SelectedStartup::PlanV2* plan);
 bool shroudforge_commit_startup_services_v2(const wchar_t* game, uint32_t completed);
-bool shroudforge_stage_selected_native_plugins();
-bool shroudforge_prepare_selected_native_plugins();
-bool shroudforge_run_selected_native_plugins_entry_restored();
 #endif
 
 bool shroudforge_begin_client_session(const wchar_t* game);

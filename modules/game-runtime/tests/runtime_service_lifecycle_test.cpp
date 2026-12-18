@@ -18,9 +18,7 @@ namespace {
 std::vector<unsigned> stopped;
 unsigned ticks{}, resource_initializations{};
 bool fail_tick{}, fail_stop{}, fail_initialization{}, hooks_ready{};
-bool held_entry_callback{};
 bool unsupported_map{};
-unsigned native_plugin_preparations{};
 std::vector<unsigned> prepared;
 struct ActivationProbe { bool revalidation_succeeds{}; unsigned revalidations{}, stops{}; };
 bool activation_probe_metadata(void*, bool) { return true; }
@@ -34,17 +32,6 @@ void activation_probe_stop(void* context) {
 }
 void check(bool ok) { if (!ok) { std::fputs("Runtime owner retirement failed\n", stderr); std::exit(1); } }
 void verify_stopped() { check(stopped == std::vector<unsigned>{1, 3, 4, 5, 6, 7, 8}); }
-bool __cdecl stage_native_plugins_fixture() {
-    check(held_entry_callback);
-    prepared.push_back(0);
-    return true;
-}
-bool __cdecl prepare_native_plugins_fixture() {
-    check(held_entry_callback);
-    ++native_plugin_preparations;
-    prepared.push_back(9);
-    return true;
-}
 }
 namespace EcsRuntime {
 bool Initialize() { prepared.push_back(1); return true; }
@@ -81,10 +68,7 @@ bool HeldEntryToken::ValidForCurrentThread() const noexcept {return proof_.is_he
 bool RunHeldEntryPreparation(const HeldEntryProof& proof, HeldEntryCallback callback, void* context) noexcept {
     if(!proof.is_held || !proof.is_held(proof.parked_thread_id))return false;
     HeldEntryToken token(proof,GetCurrentThreadId());
-    held_entry_callback=true;
-    const bool result=callback(token,context);
-    held_entry_callback=false;
-    return result;
+    return callback(token, context);
 }
 }
 extern "C" void __cdecl KfcRuntimeNetworkServiceShutdown() { stopped.push_back(5); }
@@ -96,7 +80,7 @@ int main(int argc,char** argv) {
         ActivationProbe pass{true}, reject{false};
         const auto probe_operations = [](ActivationProbe& probe) {
             return SelectedStartup::Operations{&probe, activation_probe_metadata, nullptr,
-                nullptr, nullptr, nullptr, nullptr, activation_probe_revalidate,
+                nullptr, nullptr, activation_probe_revalidate,
                 activation_probe_stop};
         };
         SelectedStartup::State accepted;
@@ -164,11 +148,11 @@ int main(int argc,char** argv) {
     verify_stopped();
     fail_initialization=fail_stop=fail_tick=false;stopped.clear();prepared.clear();
     SelectedStartup::PlanV2 plan;plan.services=SelectedStartup::Metadata|SelectedStartup::MapCapture|
-        SelectedStartup::NativePluginPreentry|SelectedStartup::Graphics;
+        SelectedStartup::Graphics;
     EngineHooks::HeldEntryProof proof;unsigned completed=999;
     check(!KfcRuntimePrepareSelectedV1(&plan,&proof,nullptr,0,&completed) && completed==0 && prepared.empty());
     proof.parked_thread_id=123;proof.is_held=+[](std::uint32_t thread) noexcept{return thread==123;};
-    for (const auto removed : {32u,64u,128u}) {
+    for (const auto removed : {8u,32u,64u,128u}) {
         auto unsupported=plan;unsupported.services|=removed;
         check(!KfcRuntimePrepareSelectedV1(&unsupported,&proof,nullptr,0,&completed) && completed==0 && prepared.empty());
     }
@@ -180,13 +164,8 @@ int main(int argc,char** argv) {
     check(!KfcRuntimePrepareSelectedV1(&invalid,&proof,nullptr,0,&completed) && prepared.empty());
     invalid=plan;invalid.process_role=SelectedStartup::DedicatedServer;
     check(!KfcRuntimePrepareSelectedV1(&invalid,&proof,nullptr,0,&completed));
-    check(!KfcRuntimePrepareSelectedV1(&plan,&proof,nullptr,0,&completed) && completed==0 && prepared.empty());
-    check(!KfcRuntimePrepareSelectedV2(&plan,&proof,stage_native_plugins_fixture,
-        prepare_native_plugins_fixture,&completed) &&
-        completed==0 && prepared.empty() && native_plugin_preparations==0);
-    plan.services&=~SelectedStartup::NativePluginPreentry;
     check(KfcRuntimePrepareSelectedV1(&plan,&proof,nullptr,0,&completed) && completed==plan.services);
-    check(prepared==std::vector<unsigned>({1,2,4}) && native_plugin_preparations==0 && !KfcRuntimeInitialize());
+    check(prepared==std::vector<unsigned>({1,2,4}) && !KfcRuntimeInitialize());
     bool continuation_succeeded{};
     std::thread original_entry([&] {
         continuation_succeeded = KfcRuntimeActivateSelectedV1(&plan,&completed) && completed==plan.services;

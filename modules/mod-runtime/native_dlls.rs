@@ -101,7 +101,7 @@ fn executor() -> Result<&'static Executor, String> {
                             Some(handle) => crate::native_bridge::initialize(
                                 handle,
                                 entry.mod_id.as_deref(),
-                                &shroudforge_loader_config::paths::mods_dir(&root).join(&entry.package_directory),
+                                &mod_loader::dll_manager::resolve_package_directory(&root, &entry.package_directory)?,
                             ),
                             None => Ok(crate::native_bridge::NativeRegistration::default()),
                         });
@@ -788,7 +788,7 @@ mod process_plan_tests {
                     initialization: Ok(true),
                     lifecycle_factory: Some(crate::native_bridge::RegisteredLifecycle {
                         factory: test_lifecycle_factory,
-                        mode: crate::session::NativePluginMode::ShroudForgeV2,
+                        mode: crate::session::NativePluginMode::ShroudForgeV1,
                     }),
                 });
         }
@@ -798,7 +798,7 @@ mod process_plan_tests {
         assert_eq!(registrations.len(), 1);
         assert!(matches!(
             registrations[0].registration.mode,
-            crate::session::NativePluginMode::ShroudForgeV2
+            crate::session::NativePluginMode::ShroudForgeV1
         ));
         assert!(
             collect_registered_plugins(&[one.clone(), two], &state)

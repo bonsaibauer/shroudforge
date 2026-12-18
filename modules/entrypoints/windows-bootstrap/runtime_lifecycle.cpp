@@ -10,20 +10,18 @@ namespace {
 struct SelectedContinuation {
     std::filesystem::path root;
     SelectedStartup::PlanV2 plan;
-    bool (__cdecl* entry_restored)(){};
-    bool (__cdecl* commit)(const wchar_t*,unsigned){};
 };
 // Retained process-lifetime context: a deadline must never free executing work.
 SelectedContinuation selected_continuation;
-bool __cdecl complete_selected(void* value,unsigned char*,const unsigned char*) noexcept {
+bool __cdecl complete_selected(void* value, unsigned char*, const unsigned char*) noexcept {
     try {
-        auto& context=*static_cast<SelectedContinuation*>(value);
-        if((context.plan.services&SelectedStartup::NativePluginPreentry) &&
-            (!context.entry_restored || !context.entry_restored())) return false;
+        const auto& context = *static_cast<SelectedContinuation*>(value);
         return StartupGate::ActivateSelectedAndCommitIfPostRestoreActive(
             [&] { return KfcRuntimeBridge::ActivateSelected(context.plan); },
-            [&] { return context.commit(context.root.c_str(),context.plan.services); });
-    } catch(...) {return false;}
+            [&] { return shroudforge_commit_startup_services_v2(context.root.c_str(), context.plan.services); });
+    } catch (...) {
+        return false;
+    }
 }
 }
 long long seconds_now() {
@@ -187,14 +185,12 @@ DWORD WINAPI run(void*) {
     }
     if (selected_mode == 1) {
         const auto proof = StartupGate::CaptureHeldEntryProof();
-        if (!KfcRuntimeBridge::PrepareSelected(plan, proof, shroudforge_stage_selected_native_plugins,
-                shroudforge_prepare_selected_native_plugins)) {
+        if (!KfcRuntimeBridge::PrepareSelected(plan, proof)) {
             KfcRuntimeBridge::Shutdown();
             startup_failed(root, "selected-native-preparation", KfcRuntimeBridge::Status());
             return 1;
         }
-        selected_continuation = {root, plan, shroudforge_run_selected_native_plugins_entry_restored,
-            shroudforge_commit_startup_services_v2};
+        selected_continuation = {root, plan};
         if (!StartupGate::ArmPostRestore(proof.parked_thread_id, complete_selected, &selected_continuation)) {
             KfcRuntimeBridge::Shutdown();
             startup_failed(root, "selected-entry-continuation", "Could not arm the original entry thread");

@@ -12,7 +12,6 @@ use std::{
 };
 
 pub(crate) const NATIVE_PLUGIN_ABI_V1: u32 = 1;
-pub(crate) const NATIVE_PLUGIN_ABI_V2: u32 = 2;
 pub(crate) const NATIVE_HOST_ABI_V1: u32 = 1;
 pub(crate) const NATIVE_STATUS_OK: i32 = 0;
 pub(crate) const NATIVE_MAX_SETTINGS_JSON_BYTES: usize = 65_536;
@@ -52,7 +51,6 @@ pub(crate) const NATIVE_MAX_ASSET_PATH_BYTES: usize = 1_024;
 pub(crate) enum NativePluginMode {
     LegacyLoadOnly,
     ShroudForgeV1,
-    ShroudForgeV2,
 }
 
 pub(crate) type NativeLifecycleFactory =
@@ -61,9 +59,6 @@ type NativeInitializeFn = unsafe extern "C" fn(*mut c_void, *const SFNativeHostV
 type NativeUpdateFn = unsafe extern "C" fn(*mut c_void, *const SFNativeHostV1, u64) -> i32;
 type NativeStopFn = unsafe extern "C" fn(*mut c_void, *const SFNativeHostV1) -> i32;
 type NativeShutdownFn = unsafe extern "C" fn(*mut c_void, *const SFNativeHostV1) -> i32;
-type NativePrepareBeforeEntryFnV2 = unsafe extern "C" fn(*mut c_void, *const SFNativeHostV1) -> i32;
-type NativeStageBeforeEntryFnV2 = unsafe extern "C" fn(*mut c_void, *const SFNativeHostV1) -> i32;
-type NativeEntryRestoredFnV2 = unsafe extern "C" fn(*mut c_void) -> i32;
 type NativeLogFn = unsafe extern "C" fn(*mut c_void, u32, *const u8, u32);
 type NativeReadSettingsFn = unsafe extern "C" fn(*mut c_void, *mut u8, u32, *mut u32) -> i32;
 type NativeReadAssetFn =
@@ -95,41 +90,6 @@ impl Default for SFNativePluginV1 {
             stop: None,
             shutdown: None,
         }
-    }
-}
-
-#[repr(C)]
-struct SFNativePluginV2 {
-    base: SFNativePluginV1,
-    prepare_before_entry: Option<NativePrepareBeforeEntryFnV2>,
-    stage_before_entry: Option<NativeStageBeforeEntryFnV2>,
-    entry_restored: Option<NativeEntryRestoredFnV2>,
-}
-
-impl Default for SFNativePluginV2 {
-    fn default() -> Self {
-        Self {
-            base: SFNativePluginV1::default(),
-            prepare_before_entry: None,
-            stage_before_entry: None,
-            entry_restored: None,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct NativeEntryRestoredContinuation {
-    callback: NativeEntryRestoredFnV2,
-    plugin_context: usize,
-}
-
-impl NativeEntryRestoredContinuation {
-    pub(crate) fn address(self) -> *const c_void {
-        self.callback as *const () as *const c_void
-    }
-
-    pub(crate) fn invoke(self) -> i32 {
-        unsafe { (self.callback)(self.plugin_context as *mut c_void) }
     }
 }
 
@@ -328,10 +288,6 @@ impl NativePluginHostContext {
 
 pub(crate) struct NativePluginInstance {
     plugin: SFNativePluginV1,
-    prepare_before_entry: Option<NativePrepareBeforeEntryFnV2>,
-    stage_before_entry: Option<NativeStageBeforeEntryFnV2>,
-    entry_restored: Option<NativeEntryRestoredFnV2>,
-    is_v2: bool,
     host_context: Box<NativePluginHostContext>,
     host: Box<SFNativeHostV1>,
     state: NativePluginInstanceState,
@@ -340,9 +296,6 @@ pub(crate) struct NativePluginInstance {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NativePluginInstanceState {
     New,
-    Staged,
-    Preparing,
-    Prepared,
     Active,
     Stopped,
     Retained,
@@ -353,158 +306,28 @@ impl NativePluginInstance {
         entry: NativeLifecycleFactory,
         metadata: NativePluginHostMetadata,
     ) -> Result<Self, String> {
-        Self::load_with_mode(entry, metadata, NativePluginMode::ShroudForgeV1)
-    }
-
-    pub(crate) fn load_with_mode(
-        entry: NativeLifecycleFactory,
-        metadata: NativePluginHostMetadata,
-        mode: NativePluginMode,
-    ) -> Result<Self, String> {
-        let abi = match mode {
-            NativePluginMode::ShroudForgeV1 => NATIVE_PLUGIN_ABI_V1,
-            NativePluginMode::ShroudForgeV2 => NATIVE_PLUGIN_ABI_V2,
-            NativePluginMode::LegacyLoadOnly => {
-                return Err("legacy native DLLs do not negotiate a lifecycle".into());
-            }
-        };
-        let is_v2 = mode == NativePluginMode::ShroudForgeV2;
         let mut host_context = Box::new(NativePluginHostContext::new(metadata)?);
         let host = Box::new(host_context.host_table());
-        let (plugin, prepare_before_entry, stage_before_entry, entry_restored, out_size, status) =
-            if is_v2 {
-                let mut plugin = SFNativePluginV2::default();
-                let out_size = size_of::<SFNativePluginV2>() as u32;
-                let status = unsafe {
-                    entry(
-                        NATIVE_PLUGIN_ABI_V2,
-                        out_size,
-                        (&mut plugin.base) as *mut SFNativePluginV1,
-                    )
-                };
-                (
-                    plugin.base,
-                    plugin.prepare_before_entry,
-                    plugin.stage_before_entry,
-                    plugin.entry_restored,
-                    out_size,
-                    status,
-                )
-            } else {
-                let mut plugin = SFNativePluginV1::default();
-                let out_size = size_of::<SFNativePluginV1>() as u32;
-                let status = unsafe { entry(NATIVE_PLUGIN_ABI_V1, out_size, &mut plugin) };
-                (plugin, None, None, None, out_size, status)
-            };
+        let mut plugin = SFNativePluginV1::default();
+        let out_size = size_of::<SFNativePluginV1>() as u32;
+        let status = unsafe { entry(NATIVE_PLUGIN_ABI_V1, out_size, &mut plugin) };
         if status != NATIVE_STATUS_OK {
             return Err(format!(
-                "registered native lifecycle factory rejected ABI v{abi}: {}",
+                "registered native lifecycle factory rejected ABI v1: {}",
                 native_status_description(status),
             ));
         }
-        validate_plugin_table(out_size, &plugin, is_v2, prepare_before_entry.is_some())?;
+        validate_plugin_table(out_size, &plugin)?;
         Ok(Self {
             plugin,
-            prepare_before_entry,
-            stage_before_entry,
-            entry_restored,
-            is_v2,
             host_context,
             host,
             state: NativePluginInstanceState::New,
         })
     }
 
-    pub(crate) fn stage_before_entry(&mut self) -> Result<(), InitializationFailure> {
-        if !self.is_v2 || self.state != NativePluginInstanceState::New {
-            return Err(InitializationFailure {
-                status: NATIVE_STATUS_FAILED,
-                cleanup: TeardownOutcome::Retain {
-                    stage: "invalid pre-entry staging state",
-                    status: NATIVE_STATUS_FAILED,
-                },
-            });
-        }
-        if !self.host_context.is_owner_thread() {
-            return Err(InitializationFailure {
-                status: NATIVE_STATUS_WRONG_THREAD,
-                cleanup: TeardownOutcome::Retain {
-                    stage: "pre-entry staging owner thread",
-                    status: NATIVE_STATUS_WRONG_THREAD,
-                },
-            });
-        }
-        self.state = NativePluginInstanceState::Preparing;
-        let status = match self.stage_before_entry {
-            Some(callback) => unsafe { callback(self.plugin.plugin_context, self.host.as_ref()) },
-            None => NATIVE_STATUS_OK,
-        };
-        if status == NATIVE_STATUS_OK {
-            self.state = NativePluginInstanceState::Staged;
-            return Ok(());
-        }
-        let failure = InitializationFailure {
-            status,
-            cleanup: teardown(self),
-        };
-        self.state = match failure.cleanup {
-            TeardownOutcome::Quiescent => NativePluginInstanceState::Stopped,
-            TeardownOutcome::Retain { .. } => NativePluginInstanceState::Retained,
-        };
-        Err(failure)
-    }
-
-    pub(crate) fn prepare_before_entry(&mut self) -> Result<(), InitializationFailure> {
-        if !self.is_v2 || self.state != NativePluginInstanceState::Staged {
-            return Err(InitializationFailure {
-                status: NATIVE_STATUS_FAILED,
-                cleanup: TeardownOutcome::Retain {
-                    stage: "invalid pre-entry preparation state",
-                    status: NATIVE_STATUS_FAILED,
-                },
-            });
-        }
-        if !self.host_context.is_owner_thread() {
-            return Err(InitializationFailure {
-                status: NATIVE_STATUS_WRONG_THREAD,
-                cleanup: TeardownOutcome::Retain {
-                    stage: "pre-entry owner thread",
-                    status: NATIVE_STATUS_WRONG_THREAD,
-                },
-            });
-        }
-        self.state = NativePluginInstanceState::Preparing;
-        let status = unsafe {
-            self.prepare_before_entry
-                .expect("validated v2 preparation callback")(
-                self.plugin.plugin_context,
-                self.host.as_ref(),
-            )
-        };
-        if status == NATIVE_STATUS_OK {
-            self.state = NativePluginInstanceState::Prepared;
-            return Ok(());
-        }
-
-        let failure = InitializationFailure {
-            status,
-            cleanup: teardown(self),
-        };
-        self.state = match failure.cleanup {
-            TeardownOutcome::Quiescent => NativePluginInstanceState::Stopped,
-            TeardownOutcome::Retain { .. } => NativePluginInstanceState::Retained,
-        };
-        Err(failure)
-    }
-
     pub(crate) fn start(&mut self) -> Result<(), InitializationFailure> {
-        if self.state
-            != if self.is_v2 {
-                NativePluginInstanceState::Prepared
-            } else {
-                NativePluginInstanceState::New
-            }
-        {
+        if self.state != NativePluginInstanceState::New {
             return Err(InitializationFailure {
                 status: NATIVE_STATUS_FAILED,
                 cleanup: TeardownOutcome::Retain {
@@ -560,13 +383,15 @@ impl NativePluginInstance {
         if self.state == NativePluginInstanceState::Stopped {
             return TeardownOutcome::Quiescent;
         }
-        if matches!(
-            self.state,
-            NativePluginInstanceState::New
-                | NativePluginInstanceState::Staged
-                | NativePluginInstanceState::Prepared
-        ) {
-            return self.rollback_preparation();
+        if self.state == NativePluginInstanceState::New {
+            if !self.host_context.is_owner_thread() {
+                return TeardownOutcome::Retain {
+                    stage: "runtime owner thread",
+                    status: NATIVE_STATUS_FAILED,
+                };
+            }
+            self.state = NativePluginInstanceState::Stopped;
+            return TeardownOutcome::Quiescent;
         }
         if self.state != NativePluginInstanceState::Active {
             return TeardownOutcome::Retain {
@@ -583,66 +408,17 @@ impl NativePluginInstance {
     }
 
     pub(crate) fn update_settings_json(&self, settings_json: Vec<u8>) -> Result<(), String> {
-        // V1 has not handed out its host before initialize. Keep its inputs
-        // current while a DLL loads. V2's captured pre-entry inputs stay fixed.
-        if self.state != NativePluginInstanceState::Active
-            && (self.is_v2 || self.state != NativePluginInstanceState::New)
-        {
+        if !matches!(
+            self.state,
+            NativePluginInstanceState::Active | NativePluginInstanceState::New
+        ) {
             return Err("native plugin is not active".into());
         }
         self.host_context.update_settings_json(settings_json)
     }
 
-    pub(crate) fn mode(&self) -> NativePluginMode {
-        if self.is_v2 {
-            NativePluginMode::ShroudForgeV2
-        } else {
-            NativePluginMode::ShroudForgeV1
-        }
-    }
-
-    pub(crate) fn service_lifetime(&self) -> Arc<dyn NativePluginServiceLifetime> {
-        self.host_context.services.clone()
-    }
-
     pub(crate) fn package_generation(&self) -> u64 {
         self.host_context.package_generation
-    }
-
-    pub(crate) fn entry_restored_continuation(&self) -> Option<NativeEntryRestoredContinuation> {
-        self.entry_restored
-            .map(|callback| NativeEntryRestoredContinuation {
-                callback,
-                plugin_context: self.plugin.plugin_context as usize,
-            })
-    }
-
-    pub(crate) fn rollback_preparation(&mut self) -> TeardownOutcome {
-        if !self.host_context.is_owner_thread() {
-            return TeardownOutcome::Retain {
-                stage: "pre-entry rollback state or owner thread",
-                status: NATIVE_STATUS_FAILED,
-            };
-        }
-        if self.state == NativePluginInstanceState::New {
-            self.state = NativePluginInstanceState::Stopped;
-            return TeardownOutcome::Quiescent;
-        }
-        if !matches!(
-            self.state,
-            NativePluginInstanceState::Staged | NativePluginInstanceState::Prepared
-        ) {
-            return TeardownOutcome::Retain {
-                stage: "pre-entry rollback state or owner thread",
-                status: NATIVE_STATUS_FAILED,
-            };
-        }
-        let outcome = teardown(self);
-        self.state = match outcome {
-            TeardownOutcome::Quiescent => NativePluginInstanceState::Stopped,
-            TeardownOutcome::Retain { .. } => NativePluginInstanceState::Retained,
-        };
-        outcome
     }
 }
 
@@ -704,38 +480,21 @@ pub(crate) fn lifecycle_factory_for_mode(
         NativePluginMode::ShroudForgeV1 => lookup().map(Some).ok_or_else(|| {
             "opt-in native plugin is missing registered native lifecycle factory".into()
         }),
-        NativePluginMode::ShroudForgeV2 => lookup().map(Some).ok_or_else(|| {
-            "opt-in native plugin is missing registered native lifecycle factory".into()
-        }),
     }
 }
 
-fn validate_plugin_table(
-    out_size: u32,
-    plugin: &SFNativePluginV1,
-    is_v2: bool,
-    has_prepare_callback: bool,
-) -> Result<(), String> {
-    let required_size = if is_v2 {
-        size_of::<SFNativePluginV2>() as u32
-    } else {
-        size_of::<SFNativePluginV1>() as u32
-    };
+fn validate_plugin_table(out_size: u32, plugin: &SFNativePluginV1) -> Result<(), String> {
+    let required_size = size_of::<SFNativePluginV1>() as u32;
     if out_size < required_size
         || plugin.struct_size < required_size
         || plugin.struct_size > out_size
     {
         return Err(format!(
-            "native plugin ABI v{} table size {} is incompatible with host size {out_size}",
-            if is_v2 { 2 } else { 1 },
+            "native plugin ABI v1 table size {} is incompatible with host size {out_size}",
             plugin.struct_size
         ));
     }
-    let requested_abi = if is_v2 {
-        NATIVE_PLUGIN_ABI_V2
-    } else {
-        NATIVE_PLUGIN_ABI_V1
-    };
+    let requested_abi = NATIVE_PLUGIN_ABI_V1;
     if plugin.abi_version != requested_abi {
         return Err(format!(
             "native plugin ABI version {} is unsupported; expected {}",
@@ -748,9 +507,6 @@ fn validate_plugin_table(
         || plugin.shutdown.is_none()
     {
         return Err("native plugin ABI v1 table is missing a required callback".into());
-    }
-    if is_v2 && !has_prepare_callback {
-        return Err("native plugin ABI v2 table is missing prepare_before_entry".into());
     }
     Ok(())
 }
@@ -1174,119 +930,10 @@ pub(crate) fn package_lifecycle_fixture(
 mod tests {
     use super::*;
     use std::{
-        cell::Cell,
         fs,
         path::PathBuf,
         sync::{Arc, Mutex},
     };
-
-    #[derive(Default)]
-    struct V2TestState {
-        calls: Vec<&'static str>,
-        stage_status: i32,
-        prepare_status: i32,
-        entry_restored_thread: Option<std::thread::ThreadId>,
-    }
-
-    thread_local! {
-        static V2_TEST_STATE: Cell<*mut V2TestState> = const { Cell::new(std::ptr::null_mut()) };
-    }
-
-    unsafe extern "C" fn v2_prepare(
-        plugin_context: *mut c_void,
-        _host: *const SFNativeHostV1,
-    ) -> i32 {
-        let state = unsafe { &mut *plugin_context.cast::<V2TestState>() };
-        state.calls.push("prepare");
-        state.prepare_status
-    }
-
-    unsafe extern "C" fn v2_stage(
-        plugin_context: *mut c_void,
-        _host: *const SFNativeHostV1,
-    ) -> i32 {
-        let state = unsafe { &mut *plugin_context.cast::<V2TestState>() };
-        state.calls.push("stage");
-        state.stage_status
-    }
-
-    unsafe extern "C" fn v2_entry_restored(plugin_context: *mut c_void) -> i32 {
-        let state = unsafe { &mut *plugin_context.cast::<V2TestState>() };
-        state.calls.push("restored");
-        state.entry_restored_thread = Some(std::thread::current().id());
-        NATIVE_STATUS_OK
-    }
-
-    unsafe extern "C" fn v2_initialize(
-        plugin_context: *mut c_void,
-        _host: *const SFNativeHostV1,
-    ) -> i32 {
-        unsafe { &mut *plugin_context.cast::<V2TestState>() }
-            .calls
-            .push("initialize");
-        NATIVE_STATUS_OK
-    }
-
-    unsafe extern "C" fn v2_update(
-        _plugin_context: *mut c_void,
-        _host: *const SFNativeHostV1,
-        _elapsed_microseconds: u64,
-    ) -> i32 {
-        NATIVE_STATUS_OK
-    }
-
-    unsafe extern "C" fn v2_stop(plugin_context: *mut c_void, _host: *const SFNativeHostV1) -> i32 {
-        unsafe { &mut *plugin_context.cast::<V2TestState>() }
-            .calls
-            .push("stop");
-        NATIVE_STATUS_OK
-    }
-
-    unsafe extern "C" fn v2_shutdown(
-        plugin_context: *mut c_void,
-        _host: *const SFNativeHostV1,
-    ) -> i32 {
-        unsafe { &mut *plugin_context.cast::<V2TestState>() }
-            .calls
-            .push("shutdown");
-        NATIVE_STATUS_OK
-    }
-
-    unsafe extern "C" fn bounded_v2_entry(
-        requested_abi: u32,
-        out_size: u32,
-        out_plugin: *mut SFNativePluginV1,
-    ) -> i32 {
-        if requested_abi != NATIVE_PLUGIN_ABI_V2
-            || out_size < size_of::<SFNativePluginV2>() as u32
-            || out_plugin.is_null()
-        {
-            return NATIVE_STATUS_ABI_MISMATCH;
-        }
-        let plugin_context: *mut c_void = V2_TEST_STATE.with(Cell::get).cast();
-        unsafe { &mut *plugin_context.cast::<V2TestState>() }
-            .calls
-            .push("factory");
-        unsafe {
-            out_plugin
-                .cast::<SFNativePluginV2>()
-                .write(SFNativePluginV2 {
-                    base: SFNativePluginV1 {
-                        struct_size: size_of::<SFNativePluginV2>() as u32,
-                        abi_version: NATIVE_PLUGIN_ABI_V2,
-                        plugin_context,
-                        initialize: Some(v2_initialize),
-                        update: Some(v2_update),
-                        stop: Some(v2_stop),
-                        shutdown: Some(v2_shutdown),
-                    },
-                    prepare_before_entry: Some(v2_prepare),
-                    stage_before_entry: Some(v2_stage),
-                    entry_restored: Some(v2_entry_restored),
-                })
-        };
-        NATIVE_STATUS_OK
-    }
 
     struct TestPackage {
         package: Mod,
@@ -1595,93 +1242,6 @@ mod tests {
     }
 
     #[test]
-    fn v2_preparation_precedes_runtime_initialization_on_one_instance() {
-        let mut test_state = V2TestState::default();
-        V2_TEST_STATE.with(|slot| slot.set(&mut test_state));
-        let package = TestPackage::new();
-        let metadata = package.metadata(42);
-        let record =
-            crate::native_bridge::open_host("example", &package.root.join("mods/example")).unwrap();
-        let host = record.host();
-        assert_eq!(
-            unsafe { ((*host).reserved_preentry_registration)(host, Some(bounded_v2_entry)) },
-            0
-        );
-        let registration = crate::native_bridge::close_registration(record, true);
-        assert!(
-            test_state.calls.is_empty(),
-            "DLL initialization only registers the factory"
-        );
-        assert!(registration.lifecycle_factory.is_none());
-        let mut instance = NativePluginInstance::load_with_mode(
-            bounded_v2_entry,
-            metadata,
-            NativePluginMode::ShroudForgeV2,
-        )
-        .unwrap();
-
-        assert!(instance.stage_before_entry().is_ok());
-        assert!(instance.prepare_before_entry().is_ok());
-        assert_eq!(instance.package_generation(), 42);
-        let continuation = instance.entry_restored_continuation().unwrap();
-        let owner_thread = std::thread::current().id();
-        let (status, callback_thread) =
-            std::thread::spawn(move || (continuation.invoke(), std::thread::current().id()))
-                .join()
-                .unwrap();
-        assert_eq!(status, NATIVE_STATUS_OK);
-        assert_ne!(callback_thread, owner_thread);
-        assert_eq!(test_state.entry_restored_thread, Some(callback_thread));
-        assert!(instance.start().is_ok());
-        assert_eq!(
-            test_state.calls,
-            ["factory", "stage", "prepare", "restored", "initialize"]
-        );
-        assert_eq!(instance.state, NativePluginInstanceState::Active);
-        V2_TEST_STATE.with(|slot| slot.set(std::ptr::null_mut()));
-    }
-
-    #[test]
-    fn failed_v2_startup_rolls_back_before_runtime_initialization() {
-        let package = TestPackage::new();
-        for (stage_status, prepare_status, calls) in [
-            (
-                NATIVE_STATUS_FAILED,
-                NATIVE_STATUS_OK,
-                &["factory", "stage", "stop", "shutdown"][..],
-            ),
-            (
-                NATIVE_STATUS_OK,
-                NATIVE_STATUS_FAILED,
-                &["factory", "stage", "prepare", "stop", "shutdown"][..],
-            ),
-        ] {
-            let mut test_state = V2TestState {
-                stage_status,
-                prepare_status,
-                ..Default::default()
-            };
-            V2_TEST_STATE.with(|slot| slot.set(&mut test_state));
-            let mut instance = NativePluginInstance::load_with_mode(
-                bounded_v2_entry,
-                package.metadata(43),
-                NativePluginMode::ShroudForgeV2,
-            )
-            .unwrap();
-            let failure = instance
-                .stage_before_entry()
-                .and_then(|()| instance.prepare_before_entry())
-                .unwrap_err();
-            assert_eq!(failure.status, NATIVE_STATUS_FAILED);
-            assert_eq!(failure.cleanup, TeardownOutcome::Quiescent);
-            assert_eq!(test_state.calls, calls);
-            assert_eq!(instance.state, NativePluginInstanceState::Stopped);
-            assert!(instance.start().is_err());
-            V2_TEST_STATE.with(|slot| slot.set(std::ptr::null_mut()));
-        }
-    }
-
-    #[test]
     fn short_output_buffer_is_rejected_before_any_write() {
         #[repr(C)]
         struct GuardedOutput {
@@ -1712,12 +1272,12 @@ mod tests {
     fn plugin_table_requires_matching_version_size_and_callbacks() {
         let out_size = size_of::<SFNativePluginV1>() as u32;
         let valid = valid_plugin_table();
-        assert!(validate_plugin_table(out_size, &valid, false, false).is_ok());
+        assert!(validate_plugin_table(out_size, &valid).is_ok());
 
         let mut wrong_version = valid_plugin_table();
         wrong_version.abi_version = 2;
         assert!(
-            validate_plugin_table(out_size, &wrong_version, false, false)
+            validate_plugin_table(out_size, &wrong_version)
                 .unwrap_err()
                 .contains("version 2")
         );
@@ -1725,7 +1285,7 @@ mod tests {
         let mut short_table = valid_plugin_table();
         short_table.struct_size -= 1;
         assert!(
-            validate_plugin_table(out_size, &short_table, false, false)
+            validate_plugin_table(out_size, &short_table)
                 .unwrap_err()
                 .contains("table size")
         );
@@ -1733,36 +1293,9 @@ mod tests {
         let mut missing_callback = valid_plugin_table();
         missing_callback.shutdown = None;
         assert!(
-            validate_plugin_table(out_size, &missing_callback, false, false)
+            validate_plugin_table(out_size, &missing_callback)
                 .unwrap_err()
                 .contains("missing a required callback")
-        );
-    }
-
-    #[test]
-    fn v2_table_requires_its_larger_size_version_and_preparation_callback() {
-        let mut valid = valid_plugin_table();
-        valid.struct_size = size_of::<SFNativePluginV2>() as u32;
-        valid.abi_version = NATIVE_PLUGIN_ABI_V2;
-        let out_size = size_of::<SFNativePluginV2>() as u32;
-        assert!(validate_plugin_table(out_size, &valid, true, true).is_ok());
-        assert!(
-            validate_plugin_table(out_size, &valid, true, false)
-                .unwrap_err()
-                .contains("missing prepare_before_entry")
-        );
-        assert!(
-            validate_plugin_table(size_of::<SFNativePluginV1>() as u32, &valid, true, true,)
-                .unwrap_err()
-                .contains("table size")
-        );
-
-        let mut wrong_version = valid;
-        wrong_version.abi_version = NATIVE_PLUGIN_ABI_V1;
-        assert!(
-            validate_plugin_table(out_size, &wrong_version, true, true)
-                .unwrap_err()
-                .contains("expected 2")
         );
     }
 

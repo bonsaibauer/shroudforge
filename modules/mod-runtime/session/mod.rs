@@ -254,20 +254,6 @@ pub(crate) use native_plugin_abi::{NativeLifecycleProbe, NativeLifecycleTestStat
 mod native_plugin_lifecycle;
 mod native_plugins;
 mod validate_generated_assets;
-pub(crate) use native_plugins::{
-    discard_staged_native_plugins,
-    dispatch_published_entry_restored_callbacks as dispatch_selected_native_plugins_entry_restored,
-    finalize_entry_restored_callbacks as finalize_selected_native_plugins_entry_restored,
-    load_selected_native_plugins, prepare_selected_native_plugins, selected_native_plugin_services,
-    selected_native_plugins_adopted, stage_selected_native_plugins_before_entry,
-};
-
-pub(crate) fn new_native_plugin_service_lifetime(
-    is_server: bool,
-) -> Arc<dyn native_plugin_abi::NativePluginServiceLifetime> {
-    Arc::new(map_overlay_services::MapOverlayServices::new(is_server))
-}
-
 mod record_runtime_state;
 pub(crate) use asset_resources::ContentReadPermit;
 pub use asset_resources::ResourceInfo;

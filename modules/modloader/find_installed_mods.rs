@@ -37,6 +37,7 @@ impl ModRegistry {
                 warn!(pack = ?location.pack_id, "Skipping incomplete modpack");
                 continue;
             }
+            let dll_directory = location.dll_directory();
             let path = match PathBuf::from_path_buf(location.path) {
                 Ok(path) => path,
                 Err(error) => {
@@ -44,7 +45,7 @@ impl ModRegistry {
                     continue;
                 }
             };
-            let r#mod = match Self::load_mod(&path, game_dir) {
+            let r#mod = match Self::load_mod(&path, game_dir, dll_directory) {
                 Ok(Some(m)) => m,
                 Ok(None) => continue,
                 Err(e) => {
@@ -85,6 +86,7 @@ impl ModRegistry {
     fn load_mod(
         path: &PathBuf,
         root: &Path,
+        dll_directory: String,
     ) -> Result<Option<Mod>, ModErrorReport> {
         let file_type = std::fs::symlink_metadata(path.as_std_path()).map_err(|e| {
             ModErrorReport::new(
@@ -143,6 +145,7 @@ impl ModRegistry {
         Ok(Some(Mod {
             inner: Arc::new(ModInner {
                 info: mod_info,
+                dll_directory,
                 fs: Mutex::new(fs),
             }),
         }))

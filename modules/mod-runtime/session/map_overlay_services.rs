@@ -7,9 +7,7 @@ pub(crate) struct MapOverlayServices {
 }
 impl MapOverlayServices {
     pub(crate) fn new(is_server: bool) -> Self {
-        Self {
-            client: !is_server,
-        }
+        Self { client: !is_server }
     }
 }
 impl NativePluginServiceLifetime for MapOverlayServices {
@@ -40,11 +38,8 @@ impl NativePluginServiceLifetime for MapOverlayServices {
 }
 impl super::AppState {
     pub(crate) fn install_map_overlay_services(&self) -> Result<(), String> {
-        let services = super::selected_native_plugin_services(
-            self.env().game_dir().as_std_path(),
+        self.set_native_plugin_service_lifetime(std::sync::Arc::new(MapOverlayServices::new(
             self.is_server(),
-        )?
-        .unwrap_or_else(|| super::new_native_plugin_service_lifetime(self.is_server()));
-        self.set_native_plugin_service_lifetime(services)
+        )))
     }
 }

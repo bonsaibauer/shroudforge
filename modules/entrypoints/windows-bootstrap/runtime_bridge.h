@@ -5,8 +5,7 @@
 
 namespace KfcRuntimeBridge {
 bool Initialize();
-bool PrepareSelected(const SelectedStartup::PlanV2&,const EngineHooks::HeldEntryProof&,
-    SelectedStartup::StageNativePlugins,SelectedStartup::PrepareNativePlugins);
+bool PrepareSelected(const SelectedStartup::PlanV2&, const EngineHooks::HeldEntryProof&);
 bool ActivateSelected(const SelectedStartup::PlanV2&);
 void Tick();
 std::string Status();
