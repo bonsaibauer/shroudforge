@@ -4,8 +4,12 @@
 [![Repository](https://img.shields.io/badge/Repository-shroudforge-blue?style=flat&logo=github)](https://github.com/bonsaibauer/shroudforge)
 [![License](https://img.shields.io/badge/License-MIT-blue)](https://github.com/bonsaibauer/shroudforge/blob/main/LICENSE)
 [![Visitors](https://visitor-badge.laobi.icu/badge?page_id=bonsaibauer.shroudforge)](https://github.com/bonsaibauer/shroudforge)
-[![Downloads](https://img.shields.io/github/downloads/bonsaibauer/shroudforge/total)](https://github.com/bonsaibauer/shroudforge/releases)
-[![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=flat&logo=windows&logoColor=white)](https://github.com/bonsaibauer/shroudforge)
+<!-- github:downloads:begin -->
+[![GitHub downloads](https://img.shields.io/badge/GitHub%20downloads-38%2C2k-blue)](https://github.com/bonsaibauer/shroudforge/releases)
+<!-- github:downloads:end -->
+<!-- nexus:downloads:begin -->
+[![Nexus downloads](https://img.shields.io/badge/Nexus%20downloads-10%2C5k-orange)](https://www.nexusmods.com/enshrouded/mods/147)
+<!-- nexus:downloads:end -->
 
 
 [![Report Bug](https://img.shields.io/badge/Report-Bug-critical?style=flat&logo=github)](https://github.com/bonsaibauer/shroudforge/issues/new?template=bug_report.yml)
@@ -33,22 +37,8 @@ ShroudForge is the loader that finds, checks, and starts mods for **Enshrouded**
 - [Quickstart: Install ShroudForge on a Server](https://wiki.shroudforge.net/index.php/Quickstart:_Multiplayer)
 
 <p align="center">
-  <a href="https://github.com/bonsaibauer/shroudforge/releases/latest"><img src="assets\shroudforge-banner-4-release-1.0.svg" width="100%" alt="ShroudForge 10 Support"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/bonsaibauer/shroudforge/releases/latest"><img src="assets\shroudforge-banner-2-github_v2.svg" width="100%" alt="ShroudForge Download Link"></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/bonsaibauer/shroudforge?tab=security-ov-file"><img src="assets/shroudforge-banner-9-scanned-with.svg" width="100%" alt="Security Scan Banner"></a>
-</p>
-
-<p align="center">
   <a href="https://www.youtube.com/watch?v=V57iZcn-hfo"><img src="assets\shroudforge-banner-1-ohne-strich_v2.svg" width="100%" alt="ShroudForge on YouTube: watch the trailer"></a>
 </p>
-
-![ShroudForge Modloader in Enshrouded](assets/modloader-ui-2.png)
 
 ## Downloads by platform
 
@@ -61,12 +51,75 @@ Platform packages start with ShroudForge 1.9.0. Open the download page for the f
   <a href="https://shroudforge.net/#downloads-tools"><img src="assets/downloads/tile-tools.svg" width="22%" alt="CLI, dedicated server and manual ZIP downloads"></a>
 </p>
 
+## Supported Mods
+
+<!-- nexus:mods:begin -->
+**46 ShroudForge mods** on Nexus Mods as of 18 December 2026. Includes mods that list ShroudForge as a requirement or offer a ShroudForge edition.
+
+| # | Mod | Author | What it does | Downloads |
+| ---: | --- | --- | --- | ---: |
+| 1 | [Shroudforge - Unified Tweaks (EML)](https://www.nexusmods.com/enshrouded/mods/185) | GTCanarious | Inspired by Ember and antisocialian tweaks, this is a full compilation of in-game tweaks fully customizable by… | 8,402 |
+| 2 | [Hands-Free Lantern](https://www.nexusmods.com/enshrouded/mods/235) | ColonelCousland | Adds a Lantern equipment slot and a craftable Lantern that hangs on your belt, so your hands stay free for weapons… | 6,698 |
+| 3 | [Quiver and Spellbook - Ammo Slots](https://www.nexusmods.com/enshrouded/mods/240) | ColonelCousland | A real quiver and spellbook: the Arrow and Spell slots hold up to 9 stacks each, kept out of your backpack. The next… | 3,986 |
+| 4 | [Building Tools](https://www.nexusmods.com/enshrouded/mods/221) | SirYoggi | Replace blocks with another material, build and remove whole lines, floors, walls, boxes and hollow rooms in one go… | 3,673 |
+| 5 | [Combat Tweaks](https://www.nexusmods.com/enshrouded/mods/187) | Karbantms | Dodge, block or jump out of your attacks mid-swing, disable finisher camera, adjust bow reticle and more.… | 2,663 |
+| 6 | [Climb Anywhere](https://www.nexusmods.com/enshrouded/mods/214) | 2al2al | Climb any steep surface - cliffs, mountains, boulders, walls and pillars: Customizable stamina cost. Customizable… | 2,455 |
+| 7 | [Transmogrification Station](https://www.nexusmods.com/enshrouded/mods/304) | DandalfDev | Give any weapon the look of another while keeping its stats, perks and upgrades. Put the weapon whose stats you want… | 1,365 |
+| 8 | [Wardrobe - Transmog Weapons and Armors](https://www.nexusmods.com/enshrouded/mods/251) | ColonelCousland | Transmog for Enshrouded: change how your armor, weapons and tools look without changing their stats. A native… | 1,293 |
+| 9 | [Loot Rarity Leveler - Better Loot Rarity and Level](https://www.nexusmods.com/enshrouded/mods/399) | dawgs2820 | Makes random loot drop at higher rarity and level: chests, enemies, elites and bosses. Set the rarity odds, a… | 1,091 |
+| 10 | [Eternal harvest (Shroudforge)](https://www.nexusmods.com/enshrouded/mods/287) | Vuulz | Crops regrow after being harvested. | 795 |
+| 11 | [SpiderHook - Grappling Hook Anywhere](https://www.nexusmods.com/enshrouded/mods/305) | notrix | SpiderHook - Grapple to any wall, cliff or building - not just the anchor points the game gives you. Aim at a wall… | 772 |
+| 12 | [Shroudforge plus Creative Mode (Compatibility Patcher)](https://www.nexusmods.com/enshrouded/mods/148) | Bigdaddy2I42 | Compatibility Patcher | 730 |
+
+<details>
+<summary>34 more ShroudForge mods</summary>
+
+| # | Mod | Author | What it does | Downloads |
+| ---: | --- | --- | --- | ---: |
+| 13 | [Solo Toolkit - Native Menu](https://www.nexusmods.com/enshrouded/mods/261) | Sup3rvillain | Native pause-menu toolkit: item spawner with icons/search, NPC Vacuum with stun, puzzle doors, combat… | 707 |
+| 14 | [Weapon Transmutation](https://www.nexusmods.com/enshrouded/mods/288) | chucklesthesillypiggy | Take the appearance of a weapon and the power of another then combine them to form a new weapon. | 633 |
+| 15 | [Smart Quick Stack](https://www.nexusmods.com/enshrouded/mods/292) | AKJama | Sorts your chests by category, sends Quick Stack to the right chest, and leaves in your bag what you need. | 608 |
+| 16 | [Survivor Crafting Anywhere](https://www.nexusmods.com/enshrouded/mods/336) | MicDrop7 | Press F5 in any of your bases to open any rescued survivor's crafting menu: Blacksmith, Carpenter, Alchemist and… | 566 |
+| 17 | [Hold to Salvage](https://www.nexusmods.com/enshrouded/mods/228) | oofnish | Hold the loot item button an any loot window (corpses, treasure chests) to immediately salvage equipment without… | 499 |
+| 18 | [Forged and Found](https://www.nexusmods.com/enshrouded/mods/293) | thecrius | Epic and Legendary loot from random chests, enemy remains and bosses can drop as variants with different… | 493 |
+| 19 | [Expeditions](https://www.nexusmods.com/enshrouded/mods/300) | prestigeman | Send your base's survivors on expeditions: they come back with loot of their trade into your chests. Routes by… | 467 |
+| 20 | [Free Airborne Architect](https://www.nexusmods.com/enshrouded/mods/334) | Gam3Junkie | Airborne Architect costs 0 skill points. | 466 |
+| 21 | [Custom Wisp Bottle v2.1 ShroudForge Edition](https://www.nexusmods.com/enshrouded/mods/274) | ElectoralBrandenburg | A new craftable lighting consumable for Enshrouded, designed to improve visibility in dark environments without… | 428 |
+| 22 | [Skeleton Commander](https://www.nexusmods.com/enshrouded/mods/327) | notrix | Always wanted to feel like a real Necromancer? Now you can! Build your own Army of Skulls, Skeletons and Reapers -… | 428 |
+| 23 | [All Weapon Rebalance](https://www.nexusmods.com/enshrouded/mods/310) | KIBENG | Makes weapon rarity more meaningful across 495 weapon templates. Legendary weapons gain the largest quality bonus… | 375 |
+| 24 | [Altar Cleanup - Remove all Overgrowth and Decay from base](https://www.nexusmods.com/enshrouded/mods/417) | dawgs2820 | One key press removes decay and/or overgrowth from your whole base. Covers every building block inside a Flame… | 341 |
+| 25 | [Holster Weapons](https://www.nexusmods.com/enshrouded/mods/413) | V-Astra | A mod that allows you to holster your weapons. | 307 |
+| 26 | [Camera Tweaks](https://www.nexusmods.com/enshrouded/mods/315) | Gam3Junkie | Moves the third-person camera off to one side like an over-the-shoulder view. You can select a preset for which side… | 306 |
+| 27 | [Smart Workshop](https://www.nexusmods.com/enshrouded/mods/361) | MicDrop7 | Automates your production stations: refills kilns, smelters, looms and more from your base's chests, collects… | 300 |
+| 28 | [Elemental Armaments](https://www.nexusmods.com/enshrouded/mods/339) | thecrius | Wands and staves light up with their element. Swords, axes, maces, hammers and daggers with fire, ice, shock, poison… | 292 |
+| 29 | [Emily the Flameborn](https://www.nexusmods.com/enshrouded/mods/223) | oofnish | Use Emily Fray's appearance as your character's appearance in game! Supports either replacing an existing appearance… | 263 |
+| 30 | [Warriors' Poise](https://www.nexusmods.com/enshrouded/mods/308) | thecrius | Melee that lets you stand your ground. Your armour and shield give poise that absorbs hits before they interrupt… | 261 |
+| 31 | [Axe Swing](https://www.nexusmods.com/enshrouded/mods/198) | LasurDragon | Unlocks wide axe attack outside of combat | 260 |
+| 32 | [Mineral Production Boxes -- 30 Configurable Resource Output Boxes (ShroudForge)](https://www.nexusmods.com/enshrouded/mods/347) | ElectoralBrandenburg | Craft dedicated resource-producing boxes in Enshrouded. Select up to 30 resources through ShroudForge's whitelist… | 178 |
+| 33 | [Epic Boots - Better Crafting Rarity](https://www.nexusmods.com/enshrouded/mods/494) | MooseTetrino | Armor and weapons are now crafted at Epic rarity rather than Rare. Make crafting worth the time! | 163 |
+| 34 | [Cartographer Table](https://www.nexusmods.com/enshrouded/mods/403) | Radzhaarif | The new cartographer's table is a special station where players can share their discovered map data and placed… | 152 |
+| 35 | [Gear Up (ShroudForge 1.8)](https://www.nexusmods.com/enshrouded/mods/431) | Ikareru | (Dedicated Server Support!) Shows the weapons on your hotbar and/or equipped weapon visually holstered on your… | 146 |
+| 36 | [Shroudforge - First Person View](https://www.nexusmods.com/enshrouded/mods/441) | Aerox912 | Allows full gameplay from the first-person perspective. | 140 |
+| 37 | [Speedy Gonzales](https://www.nexusmods.com/enshrouded/mods/401) | eXpliqs | Walking is overrated. Move one slider and your character runs and sprints up to five times faster, live, no restart… | 126 |
+| 38 | [Eternal Arc Blast Arrows](https://www.nexusmods.com/enshrouded/mods/381) | solax8 | Turns the Eternal Voltaic Arrows (I, II, III) into Eternal Arc Blast Arrows: they explode on impact in a 4.5 m… | 110 |
+| 39 | [Deutsche Trinkkultur - German Drinking Culture](https://www.nexusmods.com/enshrouded/mods/380) | eXpliqs | Six traditional German drinks, each with unique recipes and buffs. From Apple Wine to Mulled Wine – bring German… | 108 |
+| 40 | [Deutsche Kueche - Traditional German Cuisine](https://www.nexusmods.com/enshrouded/mods/379) | eXpliqs | Six German classics in Embervale: Pretzels, Sauerbraten, Currywurst, Pork Knuckle, Beef Roulades and Mettigel. Fight… | 107 |
+| 41 | [More Roof Materials 1.0.0 for ShroudForge](https://www.nexusmods.com/enshrouded/mods/331) | shellybelly1217 | Are you sick of not having better Roof choices!?!?!? I was so....I fixed it! Here is 50 more Roof choices from… | 86 |
+| 42 | [A World of Flavour - Schleckermaul](https://www.nexusmods.com/enshrouded/mods/400) | eXpliqs | Bring international flavors to Embervale! Schleckermaul adds delicious dishes from around the world to cook and… | 81 |
+| 43 | [Dark Warlock](https://www.nexusmods.com/enshrouded/mods/346) | eXpliqs | Unleash forbidden dark magic, summon a Fell Sicklescythe, and pay the price. How far will you go? | 79 |
+| 44 | [Self-made diving medicine solution](https://www.nexusmods.com/enshrouded/mods/368) | ElectoralBrandenburg | Based on the original diving endurance potion, the oxygen content has been increased. It can better support… | 53 |
+| 45 | [White Underwear (Female Only)](https://www.nexusmods.com/enshrouded/mods/535) | vvp485 | Replaces the default brown female base underwear with clean, pure white while keeping original fabric folds and… | 17 |
+| 46 | [Flameborn Skills - Skill tree expansion and balance](https://www.nexusmods.com/enshrouded/mods/542) | Andyroll | Adds over 60 new nodes to the skill tree, aimed at providing new gameplay options for players without upsetting the… | 12 |
+
+</details>
+<!-- nexus:mods:end -->
+
 ## Quickstart: use ShroudForge
 
 1. Close Enshrouded.
 2. Download the Latest release:
    
-   [![Latest release](https://img.shields.io/github/v/release/bonsaibauer/shroudforge?label=Latest%20Release)](https://github.com/bonsaibauer/shroudforge/releases/latest) [![Downloads](https://img.shields.io/github/downloads/bonsaibauer/shroudforge/total)](https://github.com/bonsaibauer/shroudforge/releases)
+   [![Latest release](https://img.shields.io/github/v/release/bonsaibauer/shroudforge?label=Latest%20Release)](https://github.com/bonsaibauer/shroudforge/releases/latest)
    
 3. Right-click the downloaded ZIP and choose **Extract All**.
 4. Open the Enshrouded folder that contains **enshrouded.exe**.
