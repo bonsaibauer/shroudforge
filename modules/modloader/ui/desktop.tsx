@@ -14,10 +14,12 @@ export const isDesktop = !!invoke
 
 export type DesktopTargets = {
   session: number
+  runtimeP2p: boolean
   entries: Entry[]
   index: number
   choose: (id: string, activate?: boolean) => void | Promise<void>
   change: (server: boolean) => void
+  chooseRuntime: () => void
   connect: (profile?: Profile) => void
   updateServer: (operation: ServerOperation, catalog?: CatalogSelection, ids?: string[]) => void
   addLocal: () => void
@@ -40,15 +42,16 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
   const [busy, setBusy] = useState(true)
   const generation = useRef(0)
   const [session, setSession] = useState(0)
+  const [runtimeP2p, setRuntimeP2p] = useState(false)
   const selecting = useRef(false)
   const lastActive = useRef('')
   const last = useRef(['', ''])
-  const choose = async (id: string, activate = false) => {
+  const choose = async (id: string, activate = false, p2p = false) => {
     if (!invoke || selecting.current || (!activate && id === lastActive.current)) return
     selecting.current = true
     setBusy(true)
     try {
-      const initial = await invoke<Snapshot>('select_installation', { id })
+      const initial = await invoke<Snapshot>('select_installation', { id, p2p })
       if (initial.installationId !== id) throw new Error(t('desktop.choose'))
       const current = ++generation.current
       last.current[Number(initial.installationTarget === 'server')] = id
@@ -72,6 +75,7 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
           const result = await invoke<{ snapshot?: Snapshot; reply?: Partial<CommandResult>
             updates?: boolean
             assessment?: unknown
+            remoteData?: unknown
             logs?: Parameters<NonNullable<Window['__shroudforgeLogCopyResult']>>[0]
             error?: string } | null>('host', { id, profileContext: initial.clientProfiles
               ? { id: initial.clientProfiles.active, revision: initial.clientProfiles.revision } : undefined,
@@ -79,11 +83,12 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
           if (generation.current !== current || !result) return
           if (result.snapshot?.clientProfiles && (result.snapshot.clientProfiles.active !== initial.clientProfiles?.active
             || result.snapshot.clientProfiles.revision !== initial.clientProfiles?.revision)) {
-            await choose(id, true)
+            await choose(id, true, p2p)
             return
           }
           if (result.updates) window.dispatchEvent(new Event('shroudforge-open-updates'))
           if (result.assessment) window.dispatchEvent(new CustomEvent('shroudforge-hotkey-assessed', { detail: result.assessment }))
+          if (result.remoteData) window.dispatchEvent(new CustomEvent('shroudforge-remote-mod-data', { detail: result.remoteData }))
           if (result.logs) window.__shroudforgeLogCopyResult?.(result.logs)
           if (result.error) throw new Error(result.error)
           if (result.snapshot?.installationId === id && sequence === revision) window.__shroudforgeUpdate(result.snapshot)
@@ -101,6 +106,7 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
       }
       window.__shroudforgeDesktopPost = send
       setSession(current)
+      setRuntimeP2p(p2p)
       setError('')
       lastActive.current = id
       setActiveId(id)
@@ -145,6 +151,7 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
   }, [index])
   const change = (server: boolean) => {
     if (busy) return
+    if (!server && runtimeP2p) { void choose(activeId, true); return }
     const previous = last.current[Number(server)]
     const id = previous || entries.find(item => item.server === server)?.id
     if (!id && server) setRemote(true)
@@ -179,7 +186,12 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
     return () => { disposed = true; window.clearInterval(timer) }
   }, [profile])
   const targets: DesktopTargets = {
-    session, index, entries, change, choose, addLocal: () => load(true),
+    session, runtimeP2p, index, entries, change, choose,
+    chooseRuntime: () => {
+      const id = selected && !selected.server ? selected.id : last.current[0] || entries.find(item => !item.server)?.id
+      if (id) void choose(id, true, true)
+    },
+    addLocal: () => load(true),
     connect: profile => { setServerOperation(undefined); setRemote(profile ?? true) },
     updateServer: (operation, selection, queueIds) => {
       setCatalog(selection)
@@ -216,16 +228,18 @@ export function InstallationPicker({ targets, snapshot }: { targets: DesktopTarg
   const { t } = useI18n()
   const { entries, index, choose } = targets
   const active = entries[index]
-  const choices = entries.filter(entry => entry.server === active.server)
+  const serverView = active.server || targets.runtimeP2p
+  const choices = entries.filter(entry => entry.server === serverView)
   const names = choices.map(entry => entry.profile?.name ?? entry.name ?? entry.root)
-  if (!active.server && invoke) return <ClientProfiles targets={targets} snapshot={snapshot} invoke={invoke} />
-  return <select className="installation-picker" value={active.id} aria-label={t('desktop.choose')} title={active.root}
-    onChange={event => event.target.value === 'remote' ? targets.connect() : event.target.value === 'local' ? targets.addLocal() : choose(event.target.value)}>
+  if (!serverView && invoke) return <ClientProfiles targets={targets} snapshot={snapshot} invoke={invoke} />
+  return <select className="installation-picker" value={targets.runtimeP2p ? 'runtime-p2p' : active.id} aria-label={t('desktop.choose')} title={active.root}
+    onChange={event => event.target.value === 'runtime-p2p' ? targets.chooseRuntime() : event.target.value === 'remote' ? targets.connect() : event.target.value === 'local' ? targets.addLocal() : choose(event.target.value)}>
+    {entries.some(entry => !entry.server) && <option value="runtime-p2p">{t('serverRuntime.option')}</option>}
     {choices.map((entry, index) => <option key={entry.id} value={entry.id}>
       {names.indexOf(names[index]) === names.lastIndexOf(names[index]) ? names[index] : `${names[index]} · ${entry.root}`}
     </option>)}
-    {active.server && <option value="local">+ {t('updater.root.choose')}</option>}
-    {active.server && <option value="remote">{t('nav.serverManagement')} · SFTP / FTPS / FTP</option>}
+    <option value="local">+ {t('updater.root.choose')}</option>
+    <option value="remote">{t('nav.serverManagement')} · SFTP / FTPS / FTP</option>
   </select>
 }
 

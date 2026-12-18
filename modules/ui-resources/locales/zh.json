@@ -2,6 +2,7 @@
   "locale.name": "简体中文",
   "locale.flag": "cn",
   "clientProfiles.title": "客户端配置档案",
+  "serverRuntime.option": "当前游戏会话 · Steam P2P",
   "clientProfiles.manage": "管理配置档案",
   "clientProfiles.name": "名称",
   "clientProfiles.new": "新建空配置档案",

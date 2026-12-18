@@ -57,6 +57,13 @@ struct Registry {
     requested_window: Option<(String, String)>,
 }
 
+fn set_runtime_target(root: &std::path::Path, target: &str) -> Result<(), String> {
+    shroudforge_loader_config::config::update_loader(root, |config| {
+        config["modules"]["modloaderUi"]["remoteTarget"] = target.into();
+        Ok(())
+    })
+}
+
 fn registry_path(window: &WebviewWindow) -> Result<PathBuf, String> {
     Ok(window
         .app_handle()
@@ -323,11 +330,16 @@ async fn select_installation(
     window: WebviewWindow,
     registry: State<'_, Mutex<Registry>>,
     id: String,
+    p2p: Option<bool>,
 ) -> Result<Value, String> {
     let mut state = registry.lock().map_err(|e| e.to_string())?;
+    let runtime_p2p = p2p.unwrap_or(false);
     let session = if let Some(entry) = state.entries.iter().find(|item| item.id == id) {
-        DesktopSession::open(&entry.root, entry.server)?
+        DesktopSession::open(&entry.root, entry.server)?.with_runtime_p2p(runtime_p2p)?
     } else {
+        if runtime_p2p {
+            return Err("Steam P2P requires a local client installation".into());
+        }
         let base = registry_path(&window)?.with_file_name("servers");
         if !servers::read_servers(window.clone())?
             .iter()
@@ -337,13 +349,43 @@ async fn select_installation(
         }
         DesktopSession::remote_workspace(base, id.clone())?
     };
-    let session = Arc::new(session);
     if session.installation_id() != id {
         return Err("Installation changed".into());
     }
-    let snapshot = desktop_snapshot(&session)?;
     if !session.root().join("enshrouded.exe").is_file() && state.requested_window.is_some() {
         return Err("The requested desktop window requires the client installation".into());
+    }
+    let client_root = session.root().join("enshrouded.exe").is_file();
+    let previous_target = if client_root {
+        Some(
+            shroudforge_loader_config::config::read_loader(session.root())?["modules"]["modloaderUi"]
+                ["remoteTarget"]
+                .as_str()
+                .unwrap_or("client")
+                .to_owned(),
+        )
+    } else {
+        None
+    };
+    let desired_target = if runtime_p2p { "server" } else { "client" };
+    let target_changed = previous_target.as_deref().is_some_and(|target| target != desired_target);
+    if target_changed {
+        set_runtime_target(session.root(), desired_target)?;
+    }
+    let session = Arc::new(session);
+    let snapshot = match desktop_snapshot(&session) {
+        Ok(snapshot) => snapshot,
+        Err(error) => {
+            if target_changed {
+                let _ = set_runtime_target(session.root(), previous_target.as_deref().unwrap_or("client"));
+            }
+            return Err(error);
+        }
+    };
+    if let Some((_, previous)) = &state.active {
+        if previous.runtime_p2p() && previous.root() != session.root() {
+            set_runtime_target(previous.root(), "client")?;
+        }
     }
     if session.root().join("enshrouded.exe").is_file() {
         shroudforge_loader_config::desktop::register_installation(session.root())?;
@@ -421,7 +463,12 @@ async fn host(
         return Err("Installation changed".into());
     }
     match action {
-        DesktopAction::Close => window.close(),
+        DesktopAction::Close => {
+            if session.runtime_p2p() {
+                set_runtime_target(session.root(), "client")?;
+            }
+            window.close()
+        }
         DesktopAction::ModuleWindow(module, visible) => {
             tools::show(window.app_handle(), session.root(), &id, &module, visible)?;
             return Ok(json!({"reply":{"message":"settings.visibilityRequested"}}));
@@ -692,6 +739,16 @@ fn main() {
             Ok(())
         })
         .manage(Mutex::new(Registry::default()))
+        .on_window_event(|window, event| {
+            if window.label() == "main"
+                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
+                && let Ok(registry) = window.app_handle().state::<Mutex<Registry>>().lock()
+                && let Some((_, session)) = &registry.active
+                && session.runtime_p2p()
+            {
+                let _ = set_runtime_target(session.root(), "client");
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             installations,
             select_installation,

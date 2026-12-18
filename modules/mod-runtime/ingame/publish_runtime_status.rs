@@ -24,7 +24,14 @@ impl IngameRuntime {
             "loaded":self.loaded,"errors":self.errors,
             "effects":state.runtime_effects(),
             "dllPlan":crate::native_dlls::applied_plan(),
-            "network":{"remoteServerState":remote_server_state},
+            "network":{
+                "remoteServerState":remote_server_state,
+                "remoteServerSteamId": if remote_server_state == "connected" {
+                    shroudforge_steam_networking::status().remote_dedicated_server_steam_id
+                } else {
+                    None
+                }
+            },
             "runtimeProvider":provider
         });
         if running

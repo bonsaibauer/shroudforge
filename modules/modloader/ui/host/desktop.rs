@@ -14,6 +14,7 @@ pub struct DesktopSession {
     root: PathBuf,
     remote: Option<String>,
     server: bool,
+    runtime_p2p: bool,
     catalog: Arc<Mutex<Value>>,
     catalog_order: Mutex<[u64; 3]>,
 }
@@ -44,6 +45,7 @@ impl DesktopSession {
             root,
             remote: None,
             server,
+            runtime_p2p: false,
             catalog: Arc::new(Mutex::new(super::read_ui_snapshot::default_catalog_state())),
             catalog_order: Mutex::new([0; 3]),
         })
@@ -60,6 +62,7 @@ impl DesktopSession {
             root: root.join(&id),
             remote: Some(id),
             server: true,
+            runtime_p2p: false,
             catalog: Arc::new(Mutex::new(super::read_ui_snapshot::default_catalog_state())),
             catalog_order: Mutex::new([0; 3]),
         })
@@ -67,6 +70,18 @@ impl DesktopSession {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    pub fn runtime_p2p(&self) -> bool {
+        self.runtime_p2p
+    }
+
+    pub fn with_runtime_p2p(mut self, enabled: bool) -> Result<Self, String> {
+        if enabled && (self.server || self.remote.is_some()) {
+            return Err("Steam P2P requires a local client installation".into());
+        }
+        self.runtime_p2p = enabled;
+        Ok(self)
     }
 
     pub fn installation_id(&self) -> String {
@@ -173,6 +188,89 @@ impl DesktopSession {
         let mut reply = json!({});
         let command =
             parse_ui_command(value, true, self.server).ok_or("Unsupported desktop command")?;
+        // Language and window zoom belong to the desktop, not the remote server.
+        if self.runtime_p2p
+            && !matches!(&command, Command::SaveLanguage(..))
+            && !matches!(&command, Command::SaveSetting(scope, _, key, _, _, _)
+                if scope == "general" && key == "zoomPercent")
+        {
+            let locale = shroudforge_loader_config::config::read_loader(root)?["general"]["locale"]
+                .as_str()
+                .unwrap_or("en-GB")
+                .to_owned();
+            if let Some(remote_command) = super::remote_ui_command::build(&command, &locale) {
+                let before = self.snapshot()?;
+                let peer = before["remoteServerPeer"].as_str();
+                if before["remoteServerState"] != "connected" || peer.is_none() {
+                    return Err("The game is not connected to a ShroudForge server over Steam P2P".into());
+                }
+                let response = super::remote_ui_command::submit(root, &remote_command.payload)?;
+                let after = self.snapshot()?;
+                if after["remoteServerState"] != "connected" || after["remoteServerPeer"].as_str() != peer {
+                    return Err("The connected game server changed during the request".into());
+                }
+                if remote_command.action == "Assess server hotkey" {
+                    let mut assessment = response["assessment"].as_object().cloned().unwrap_or_default();
+                    assessment.entry("allowed").or_insert(Value::Bool(false));
+                    assessment.insert("requestId".into(), remote_command.payload["requestId"].clone());
+                    let mut event = json!({"assessment":assessment});
+                    if response["success"] != true {
+                        event["error"] = response["message"].as_str()
+                            .unwrap_or("Server hotkey assessment failed").into();
+                    }
+                    return Ok(DesktopAction::Event(event));
+                }
+                if response["success"] != true {
+                    return Err(response["message"]
+                        .as_str()
+                        .unwrap_or("Server Modloader request failed")
+                        .to_owned());
+                }
+                let event = json!({
+                    "reply": {
+                        "message": if matches!(remote_command.action, "Load server mods" | "Load server rights") {
+                            "mod.refreshed"
+                        } else {
+                            "settings.saved"
+                        },
+                        "groupName":response["groupName"],
+                        "revision":response["mod"]["revision"],
+                    },
+                    "remoteData":response,
+                });
+                return Ok(DesktopAction::Event(event));
+            }
+            if let Command::SaveSetting(scope, module, key, value, _, request_id) = &command {
+                if scope != "module" || module.as_deref() == Some("modloaderUi") && key == "remoteTarget" {
+                    return Err("This setting is unavailable for the Steam P2P server view".into());
+                }
+                let before = self.snapshot()?;
+                let peer = before["remoteServerPeer"].as_str();
+                if before["remoteServerState"] != "connected" || peer.is_none() {
+                    return Err("The game is not connected to a ShroudForge server over Steam P2P".into());
+                }
+                super::remote_ui_command::save_remote_setting(
+                    root,
+                    &shroudforge_loader_config::paths::remote_server_config(root),
+                    scope,
+                    module.as_deref(),
+                    key,
+                    value,
+                    request_id,
+                )?;
+                let after = self.snapshot()?;
+                if after["remoteServerState"] != "connected" || after["remoteServerPeer"].as_str() != peer {
+                    return Err("The connected game server changed during the request".into());
+                }
+                return Ok(DesktopAction::Event(json!({"reply":{"message":"settings.saved","batchKey":"settings"}})));
+            }
+            if !matches!(&command,
+                Command::Hide(..) | Command::Drag(..) | Command::MinimizeWindow
+                    | Command::ToggleMaximizeWindow | Command::Refresh(..) | Command::UiReady
+                    | Command::UiLog(..) | Command::UiError(..) | Command::OpenUrl(..)) {
+                return Err("This action is unavailable for the Steam P2P server view".into());
+            }
+        }
         if self.remote.is_some()
             && !matches!(&command,Command::UpdaterRequest(operation,_,_,_) if matches!(operation.as_str(),"enqueue-system-update"|"select-update-queue-items"|"remove-update-queue-item"|"cancel-update"|"update-mod"|"search-catalog"|"load-catalog-project"))
             && !matches!(&command,

@@ -92,7 +92,10 @@ pub(crate) fn read_ui_snapshot(
     let server = target == SnapshotTarget::Server;
     let remote_target = match target {
         SnapshotTarget::Server => "server",
-        SnapshotTarget::Client => "client",
+        SnapshotTarget::Client => central
+            .pointer("/modules/modloaderUi/remoteTarget")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("client"),
         SnapshotTarget::FollowGame => central
             .pointer("/modules/modloaderUi/remoteTarget")
             .and_then(serde_json::Value::as_str)
@@ -101,16 +104,14 @@ pub(crate) fn read_ui_snapshot(
     let discord_presence_available = cfg!(windows) && !server;
     let discord_presence_enabled = discord_presence_available
         && central["general"]["discordRichPresence"] == true;
-    let local_runtime_pid = (!desktop || discord_presence_enabled)
-        .then(|| runtime_pid(root))
-        .flatten();
+    let local_runtime_pid = runtime_pid(root);
     let diagnostics = shroudforge_runtime_diagnostics::status(root);
     let runtime_status = shroudforge_loader_config::config::read_document(
         root,
         shroudforge_runtime_diagnostics::documents::MOD_STATUS,
     )
     .unwrap_or(serde_json::Value::Null);
-    let connected = !desktop && local_runtime_pid.is_some();
+    let connected = local_runtime_pid.is_some();
     let network_enabled = central
         .pointer("/modules/network/enabled")
         .and_then(serde_json::Value::as_bool)
@@ -144,6 +145,9 @@ pub(crate) fn read_ui_snapshot(
     } else {
         "disconnected"
     };
+    let remote_server_peer = (remote_server_state == "connected")
+        .then(|| runtime_status["network"]["remoteServerSteamId"].as_str().map(str::to_owned))
+        .flatten();
     let mut module_preferences = if remote_target == "server" && !server {
         let path = shroudforge_loader_config::paths::remote_server_config(root);
         shroudforge_loader_config::config::read_loader_file(root, &path)
@@ -186,6 +190,7 @@ pub(crate) fn read_ui_snapshot(
         ),
         connected,
         remote_server_state,
+        remote_server_peer,
         mode: if desktop {
             "DESKTOP"
         } else if !server {

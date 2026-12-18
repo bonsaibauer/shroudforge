@@ -2,6 +2,7 @@
   "locale.name": "Nederlands",
   "locale.flag": "nl",
   "clientProfiles.title": "Clientprofielen",
+  "serverRuntime.option": "Huidige gamesessie · Steam P2P",
   "clientProfiles.manage": "Profielen beheren",
   "clientProfiles.name": "Naam",
   "clientProfiles.new": "Nieuw leeg profiel",

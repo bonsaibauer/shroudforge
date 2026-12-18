@@ -992,92 +992,19 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             .and_then(serde_json::Value::as_str)
                             .unwrap_or("en-GB")
                             .to_owned();
-                        let request = match &command {
-                            Command::FetchServerMods(server_locale, request_id) => serde_json::json!({
-                                "type": "mods-list",
-                                "requestId": request_id,
-                                "locale": server_locale
-                            }),
-                            Command::FetchServerRights(request_id) => serde_json::json!({
-                                "type": "server-rights-list",
-                                "requestId": request_id
-                            }),
-                            Command::SaveServerRights(values, request_id) => serde_json::json!({
-                                "type": "server-rights-update",
-                                "requestId": request_id,
-                                "values": values
-                            }),
-                            Command::RefreshMod(_, request_id) => serde_json::json!({
-                                "type": "mods-list",
-                                "requestId": request_id,
-                                "locale": locale
-                            }),
-                            Command::SetModEnabled(id, enabled, revision, request_id) => serde_json::json!({
-                                "type": "mod-operation", "operation": "set-enabled",
-                                "requestId": request_id, "modId": id, "enabled": enabled,
-                                "revision": revision, "locale": locale
-                            }),
-                            Command::SaveModSettings(id, values, revision, request_id) => serde_json::json!({
-                                "type": "mod-operation", "operation": "save-settings",
-                                "requestId": request_id, "modId": id, "values": values,
-                                "revision": revision, "locale": locale
-                            }),
-                            Command::SaveKeyReservation(id, key, device, reserved, request_id) => {
-                                let device = match device {
-                                    shroudforge_hotkeys::InputDevice::Keyboard => "keyboard",
-                                    shroudforge_hotkeys::InputDevice::Mouse => "mouse",
-                                };
-                                serde_json::json!({
-                                    "type": "mod-operation", "operation": "key-reservation",
-                                    "requestId": request_id, "modId": id, "key": key,
-                                    "device": device, "reserved": reserved, "locale": locale
-                                })
-                            }
-                            Command::AssessHotkey(
-                                shroudforge_package::HotkeyAssessmentTarget::Mod { id, key, values },
-                                request_id,
-                            ) => serde_json::json!({
-                                "type": "mod-operation", "operation": "assess-hotkey",
-                                "requestId": request_id, "modId": id, "key": key,
-                                "values": values, "locale": locale
-                            }),
-                            Command::RunModAction(id, action, request_id) => serde_json::json!({
-                                "type": "mod-operation", "operation": "run-action",
-                                "requestId": request_id, "modId": id, "action": action,
-                                "locale": locale
-                            }),
-                            _ => {
-                                report_command_result(
-                                    &arguments.root,
-                                    &webview,
-                                    &request_id,
-                                    "Modloader",
-                                    "Server action",
-                                    Err("This action is not available for the server target yet.".into()),
-                                    "settings.saved",
-                                    None,
-                                    false,
-                                );
-                                continue;
-                            }
-                        };
-                        let action = match &command {
-                            Command::FetchServerMods(_, _) | Command::RefreshMod(_, _) => "Load server mods",
-                            Command::FetchServerRights(_) => "Load server rights",
-                            Command::SaveServerRights(_, _) => "Save server rights",
-                            Command::SaveModSettings(_, _, _, _) => "Save server mod settings",
-                            Command::SetModEnabled(_, enabled, _, _) if *enabled => "Enable server mod",
-                            Command::SetModEnabled(_, _, _, _) => "Disable server mod",
-                            Command::SaveKeyReservation(_, _, _, _, _) => "Save server key reservation",
-                            Command::AssessHotkey(_, _) => "Assess server hotkey",
-                            Command::RunModAction(_, _, _) => "Run server mod action",
-                            _ => "Server Modloader action",
+                        let Some(remote_command) = super::remote_ui_command::build(&command, &locale) else {
+                            report_command_result(
+                                &arguments.root, &webview, &request_id, "Modloader", "Server action",
+                                Err("This action is not available for the server target yet.".into()),
+                                "settings.saved", None, false,
+                            );
+                            continue;
                         };
                         submit_remote_mod_request(
                             &arguments.root,
                             remote_proxy.clone(),
-                            request,
-                            action.to_owned(),
+                            remote_command.payload,
+                            remote_command.action.to_owned(),
                         );
                         continue;
                     }

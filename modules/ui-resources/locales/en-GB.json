@@ -2,6 +2,7 @@
   "locale.name": "English (UK)",
   "locale.flag": "gb",
   "clientProfiles.title": "Client profiles",
+  "serverRuntime.option": "Current game session · Steam P2P",
   "clientProfiles.manage": "Manage profiles",
   "clientProfiles.name": "Name",
   "clientProfiles.new": "New empty profile",

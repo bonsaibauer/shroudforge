@@ -2,6 +2,7 @@
   "locale.name": "Svenska",
   "locale.flag": "se",
   "clientProfiles.title": "Klientprofiler",
+  "serverRuntime.option": "Aktuell spelsession · Steam P2P",
   "clientProfiles.manage": "Hantera profiler",
   "clientProfiles.name": "Namn",
   "clientProfiles.new": "Ny tom profil",

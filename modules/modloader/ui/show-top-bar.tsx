@@ -143,7 +143,7 @@ export function TopBar({
       <ModeBadge
         mode={data.mode}
         connected={data.connected}
-        remoteServerState={remoteTarget === 'server' && data.mode !== 'DESKTOP'
+        remoteServerState={remoteTarget === 'server' && (data.mode !== 'DESKTOP' || data.installationTarget === 'client')
           ? data.remoteServerState
           : undefined}
       />

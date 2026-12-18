@@ -82,6 +82,7 @@ export type Snapshot = {
   serverRights?: ServerRights
   connected: boolean
   remoteServerState: 'connecting' | 'connected' | 'disconnected'
+  remoteServerPeer?: string | null
   mode: string
   gameVersion: string
   version: string

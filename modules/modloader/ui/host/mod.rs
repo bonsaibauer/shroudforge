@@ -69,6 +69,7 @@ mod read_ui_snapshot;
 #[cfg(windows)]
 mod read_window_focus;
 mod record_ui_log;
+mod remote_ui_command;
 #[cfg(windows)]
 mod refresh_activity_log;
 #[cfg(windows)]

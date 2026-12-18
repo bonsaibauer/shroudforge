@@ -73,7 +73,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const { t, setLocale } = useI18n()
   const [data, setData] = useState<Snapshot>(empty)
   const remoteFiles = targets?.entries[targets.index]?.profile
-  const [page, setPage] = useState<PageId>(remoteFiles ? 'server-management' : 'news')
+  const [page, setPage] = useState<PageId>(remoteFiles || targets?.runtimeP2p ? 'server-management' : 'news')
   const [discoverHomeRequest, setDiscoverHomeRequest] = useState(0)
   const [installedTab, setInstalledTab] = useState<'mods' | 'schematics' | 'modpacks'>('mods')
   const [selectedMod, setSelectedMod] = useState<string | null>(null)
@@ -89,7 +89,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null)
   const [chirper, setChirper] = useState(false)
   const [settings, setSettings] = useState<Settings>(empty.settings)
-  const [remoteTarget, setRemoteTarget] = useState<'client' | 'server'>(targets?.entries[targets.index]?.server ? 'server' : 'client')
+  const [remoteTarget, setRemoteTarget] = useState<'client' | 'server'>(targets?.runtimeP2p || targets?.entries[targets.index]?.server ? 'server' : 'client')
   const [serverView, setServerView] = useState<ServerView | null>(null)
   const [serverAdminAuthenticated, setServerAdminAuthenticated] = useState(false)
   const [serverAdminGroupName, setServerAdminGroupName] = useState<string | null>(null)
@@ -98,6 +98,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const [confirmServerVanilla, setConfirmServerVanilla] = useState(false)
   const [shroudForgeModsWelcomeOpen, setShroudForgeModsWelcomeOpen] = useState(false)
   const pendingServerLogin = useRef<string | null>(null)
+  const lastRuntimePeer = useRef<string | null>(null)
   const pendingDragonRequest = useRef<string | null>(null)
   const pendingThemeEffects = useRef(new Map<string, AnimatedThemeId>())
   const pendingThemeSettings = useRef(new Map<string, { key: 'clientTheme' | 'serverTheme' | 'christmas'; value: ThemeId | boolean; previous: ThemeId | boolean }>())
@@ -144,6 +145,19 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
         : 'client',
     )
   }, [settings.modulePreferences?.modloaderUi?.remoteTarget])
+  useEffect(() => {
+    if (!targets?.runtimeP2p) return
+    const peer = data.connected && data.remoteServerState === 'connected'
+      ? data.remoteServerPeer ?? null : null
+    if (!peer || (lastRuntimePeer.current && lastRuntimePeer.current !== peer)) {
+      pendingServerLogin.current = null
+      setServerAdminLoginPending(false)
+      setServerAdminAuthenticated(false)
+      setServerAdminGroupName(null)
+      setServerView(null)
+    }
+    lastRuntimePeer.current = peer
+  }, [targets?.runtimeP2p, data.connected, data.remoteServerState, data.remoteServerPeer])
   useEffect(() => {
     const onCommandResult = (event: Event) => {
       const result = (event as CustomEvent<{
@@ -295,16 +309,18 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
       if (Array.isArray(detail?.mods)) {
         const view = detail.serverView
         if (view) {
-          setServerView({
+          const mods = detail.mods
+          setServerView((current) => ({
             ...view,
             mode: 'SERVER',
             version: view.version ?? '',
-            mods: detail.mods,
+            mods,
+            serverRights: current?.serverRights ?? view.serverRights,
             dllCandidates: view.dllCandidates ?? [],
             dllChainEntries: view.dllChainEntries ?? [],
             hotkeyConflicts: view.hotkeyConflicts ?? [],
             notices: view.notices ?? [],
-          })
+          }))
         }
       } else if (detail?.mod && typeof detail.mod.id === 'string') {
         const updated = detail.mod
@@ -343,6 +359,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     }
     if (!serverAdminAuthenticated) return
     postRequest('fetch-server-mods', { locale: data.locale })
+    postRequest('fetch-server-rights')
   }, [remoteTarget, serverAdminAuthenticated, data.locale, data.vanillaSession, data.installationTarget])
 
   const activeData: Snapshot = remoteTarget === 'server' && data.installationTarget !== 'server'
@@ -493,7 +510,9 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     [settings.targetUi],
   )
   const pageVisible = (id: PageId, target: 'client' | 'server' = remoteTarget) =>
-    (remoteFiles
+    (targets?.runtimeP2p
+      ? ['server-management', 'installed', 'settings', 'activity', 'compatibility', 'wiki', 'news'].includes(id)
+      : remoteFiles
       ? id === 'updates' || id === 'server-management' || (['installed', 'discover'].includes(id) && !!data.remoteModsReady)
       : isTargetUiVisible('pages', id === 'themes' ? 'settings' : id, target, targetUi)) &&
     (id !== 'compatibility' ||
@@ -524,14 +543,15 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
       setSelectedMod(null)
     }
   }, [page, remoteTarget, selectedMod, targetUi])
-  const serverAdminLoginRequiresWorld = data.mode === 'DESKTOP' ||
+  const serverAdminLoginRequiresWorld = !data.connected ||
     clientRuntimeCheck?.phase === 'main-menu' ||
     clientRuntimeCheck?.phase === 'waiting-world'
-  const serverAdminLoginAvailable = data.mode === 'CLIENT' &&
-    clientRuntimeCheck?.phase === 'normal' &&
+  const serverAdminLoginAvailable = data.installationTarget === 'client' && data.connected &&
+    (data.mode === 'DESKTOP' || clientRuntimeCheck?.phase === 'normal') &&
+    (data.mode !== 'DESKTOP' || Boolean(data.remoteServerPeer)) &&
     data.remoteServerState === 'connected'
-  const serverAdminLoginSearching = data.mode === 'CLIENT' &&
-    clientRuntimeCheck?.phase === 'normal' &&
+  const serverAdminLoginSearching = data.installationTarget === 'client' && data.connected &&
+    (data.mode === 'DESKTOP' || clientRuntimeCheck?.phase === 'normal') &&
     data.remoteServerState === 'connecting'
   const profileDiscovery = isTargetUiVisible('modules', 'gameProfileDiscovery', remoteTarget, targetUi)
     ? activeData.configuration?.gameProfileDiscovery
@@ -664,6 +684,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     setPage(next)
   }
   const changeInstalledTab = (tab: 'mods' | 'schematics' | 'modpacks') => {
+    if (targets?.runtimeP2p && tab !== 'mods') return
     if (
       tab === 'schematics' &&
       !(settings.modulePreferences?.schematics?.enabled ?? data.schematicsEnabled)
@@ -1030,7 +1051,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
             )}
             {activeMod ? (
               <>
-                {page === 'installed' && (
+                {page === 'installed' && !targets?.runtimeP2p && (
                   <Segmented
                     value={installedTab}
                     onChange={(value) => changeInstalledTab(value as 'mods' | 'schematics' | 'modpacks')}

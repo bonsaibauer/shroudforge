@@ -2,6 +2,7 @@
   "locale.name": "हिंदी",
   "locale.flag": "in",
   "clientProfiles.title": "क्लाइंट प्रोफ़ाइल",
+  "serverRuntime.option": "वर्तमान गेम सत्र · Steam P2P",
   "clientProfiles.manage": "प्रोफ़ाइल प्रबंधित करें",
   "clientProfiles.name": "नाम",
   "clientProfiles.new": "नई खाली प्रोफ़ाइल",

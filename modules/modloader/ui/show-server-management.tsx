@@ -75,7 +75,7 @@ export function ServerManagement({
   const { t } = useI18n()
   const targets = useContext(DesktopContext)
   const selected = targets?.entries[targets.index]
-  const [tab, setTab] = useState(targets ? 'server' : 'rights')
+  const [tab, setTab] = useState(targets && !targets.runtimeP2p ? 'server' : 'rights')
   const [draft, setDraft] = useState<EditableServerPermissionGroup[]>([])
   const [saving, setSaving] = useState(false)
   const pendingSave = useRef<string | null>(null)
@@ -201,15 +201,14 @@ export function ServerManagement({
       <Segmented
         value={tab}
         onChange={setTab}
-        items={targets ? [
+        items={targets && !targets.runtimeP2p ? [
           ['server', t('mod.environment.server')],
           ['connection', t('connection.title')],
-          ['rights', t('serverRights.tab')],
           ['backups', t('connection.backups')],
         ] : [['rights', t('serverRights.tab')]]}
       />
 
-      {targets && selected && tab === 'server' && <Card title={selected.profile?.name ?? selected.name ?? 'EnshroudedServer'}>
+      {targets && !targets.runtimeP2p && selected && tab === 'server' && <Card title={selected.profile?.name ?? selected.name ?? 'EnshroudedServer'}>
         <p className="hint">{selected.profile ? selected.profile.protocol.toUpperCase() + ' · ' + selected.profile.host : selected.root}</p>
         {targets.status && <p>ShroudForge {targets.status.version ?? '—'} · {targets.status.build} · {targets.status.mods.length} {t('updates.mods')}</p>}
         {!selected.profile && installationDetected && <p>ShroudForge {currentVersion}</p>}
@@ -245,14 +244,14 @@ export function ServerManagement({
           </div>
         </details>}
       </Card>}
-      {targets && selected && tab === 'connection' && <Card title={t('connection.title')}>
+      {targets && !targets.runtimeP2p && selected && tab === 'connection' && <Card title={t('connection.title')}>
         <div className="inline-actions">
           {selected.profile && <button className="button" onClick={() => targets.connect(selected.profile)}>{selected.profile.name}</button>}
           <button className="button" onClick={targets.addLocal}>{t('updater.root.choose')}</button>
           <button className="button" onClick={() => targets.connect()}>+ SFTP / FTPS / FTP</button>
         </div>
       </Card>}
-      {targets && tab === 'backups' && <Card title={t('connection.backups')}>
+      {targets && !targets.runtimeP2p && tab === 'backups' && <Card title={t('connection.backups')}>
         {selected?.profile ? <p className="hint">{targets.status?.backups?.join(', ') || '—'}</p>
           : <button className="button" onClick={() => onCommand('open-path', { key: 'backups' })}>{t('settings.paths.open')}</button>}
       </Card>}

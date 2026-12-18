@@ -2,6 +2,7 @@
   "locale.name": "日本語",
   "locale.flag": "jp",
   "clientProfiles.title": "クライアントプロファイル",
+  "serverRuntime.option": "現在のゲームセッション · Steam P2P",
   "clientProfiles.manage": "プロファイルを管理",
   "clientProfiles.name": "名前",
   "clientProfiles.new": "新しい空のプロファイル",

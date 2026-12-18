@@ -38,15 +38,17 @@ export function ClientProfiles({ targets, snapshot, invoke }: { targets: Desktop
   }
   return <>
     <select className="installation-picker" value={`profile:${profiles.active}`} aria-label={t('clientProfiles.title')}
-      title={active.root} disabled={disabled} onChange={event => {
+      title={active.root} onChange={event => {
         const value = event.target.value
         if (value === 'manage') manage()
         else if (value === 'local') targets.addLocal()
+        else if (value === 'runtime-p2p') targets.chooseRuntime()
         else if (value.startsWith('profile:')) void change('select', value.slice(8))
         else void targets.choose(value)
       }}>
-      {profiles.entries.map(entry => <option key={entry.id} value={`profile:${entry.id}`}>{entry.name}</option>)}
-      <option value="manage">+ {t('clientProfiles.manage')}</option>
+      {profiles.entries.map(entry => <option key={entry.id} value={`profile:${entry.id}`} disabled={disabled && entry.id !== profiles.active}>{entry.name}</option>)}
+      <option value="manage" disabled={disabled}>+ {t('clientProfiles.manage')}</option>
+      <option value="runtime-p2p">{t('serverRuntime.option')}</option>
       {targets.entries.filter(entry => !entry.server && entry.id !== active.id).map(entry =>
         <option key={entry.id} value={entry.id}>{entry.root}</option>)}
       <option value="local">+ {t('updater.root.choose')}</option>
