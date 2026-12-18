@@ -273,16 +273,29 @@ std::string runtime_status_state(std::string_view status) {
 
 void show_startup_error(const std::filesystem::path& root, const std::string& detail) {
     if (!ShroudforgeConfig::ModuleEnabled(root, "debugConsole")) return;
+    bool german = false;
     try {
-        const auto debug_console = ShroudforgeConfig::Read(root).at("modules").at("debugConsole");
+        const auto config = ShroudforgeConfig::Read(root);
+        const auto locale = config.value("general", nlohmann::json::object())
+            .value("locale", std::string("en"));
+        german = locale == "de" || locale.starts_with("de-");
+        const auto debug_console = config.at("modules").at("debugConsole");
         if (debug_console.value("popupMode", std::string("bootstrap")) == "off") return;
     } catch (...) {}
-    auto text = std::wstring(detail.begin(), detail.end());
-    text += L"\n\nShroudForge log:\n";
+    const auto length = MultiByteToWideChar(CP_UTF8, 0, detail.data(),
+        static_cast<int>(detail.size()), nullptr, 0);
+    std::wstring text(static_cast<size_t>(length), L'\0');
+    if (length > 0) {
+        MultiByteToWideChar(CP_UTF8, 0, detail.data(), static_cast<int>(detail.size()),
+            text.data(), length);
+    } else {
+        text.assign(detail.begin(), detail.end());
+    }
+    text += german ? L"\n\nShroudForge-Log:\n" : L"\n\nShroudForge log:\n";
     const auto role = is_dedicated_server_process() ? L"server" : L"client";
     text += (ShroudforgeConfig::Directory(root, "logs", "shroudforge/logs") /
         (std::wstring(L"shroudforge-") + role + L".log")).wstring();
-    MessageBoxW(nullptr, text.c_str(), L"ShroudForge startup error",
+    MessageBoxW(nullptr, text.c_str(), german ? L"ShroudForge-Startfehler" : L"ShroudForge startup error",
         MB_OK | MB_ICONERROR | MB_SETFOREGROUND);
 }
 }

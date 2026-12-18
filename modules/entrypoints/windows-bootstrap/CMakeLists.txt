@@ -86,7 +86,7 @@ foreach(configuration DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
         RUNTIME_OUTPUT_DIRECTORY_${configuration} "${SHROUDFORGE_OUTPUT_DIR}")
 endforeach()
 if(MSVC)
-    target_compile_options(shroudforge-dbghelp PRIVATE /W4 /EHsc
+    target_compile_options(shroudforge-dbghelp PRIVATE /W4 /EHsc /utf-8
         "$<$<COMPILE_LANGUAGE:CXX>:/MP${SHROUDFORGE_NATIVE_COMPILE_JOBS}>")
     # Rust's naked proxy functions use one named COFF section per forwarded
     # DbgHelp export. Merge those sections so the final PE stays below the

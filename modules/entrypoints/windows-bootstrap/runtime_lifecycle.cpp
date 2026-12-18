@@ -49,6 +49,44 @@ bool read_vanilla_setting(const std::filesystem::path& root, bool& vanilla) {
     } catch (...) { return false; }
 }
 
+static std::string vanilla_preparation_error(const std::filesystem::path& root) {
+    bool german = false;
+    try {
+        const auto locale = ShroudforgeConfig::Read(root)
+            .value("general", nlohmann::json::object())
+            .value("locale", std::string("en"));
+        german = locale == "de" || locale.starts_with("de-");
+    } catch (...) {}
+    if (german) {
+        return "Start ohne Mods (Vanilla) abgebrochen: Die Originaldateien konnten nicht geprüft oder wiederhergestellt werden.\n\n"
+            "Vanilla benötigt verifizierte Originaldateien für die aktuelle Spielversion. "
+            "Alte .bak-Dateien (enshrouded.kfc.bak und enshrouded.kfc_resources.bak) sind Arbeitskopien für Mods. "
+            "Sie können bereits verändert sein und gelten nicht als verifizierte Originale. "
+            "Diese werden separat unter shroudforge/backups/originals gesichert.\n\n"
+            "Wenn das Originalbackup fehlt:\n"
+            "1. Spiel schließen und die Spieldateien über Steam überprüfen lassen.\n"
+            "2. ShroudForge Desktop öffnen und den betroffenen Spielordner auswählen. "
+            "Unter Einstellungen > Wiederherstellen der Gamefiles auf \"Geprüfte Gamefiles als Original sichern\" klicken. "
+            "Erst danach das Spiel erneut starten.\n\n"
+            "Möchtest du mit Mods spielen, deaktiviere stattdessen den Vanilla-Modus in ShroudForge. "
+            "Die .bak-Dateien nicht einfach löschen oder umbenennen.\n\n"
+            "Die genaue Fehlerursache steht im Log unten, etwa ein fehlendes Backup oder ein Zugriffsfehler.";
+    }
+    return "Start without mods (Vanilla) stopped: The original game files could not be verified or restored.\n\n"
+        "Vanilla requires verified originals for the current game version. "
+        "Old .bak files (enshrouded.kfc.bak and enshrouded.kfc_resources.bak) are working copies for mods. "
+        "They may already be modified and are not verified originals. "
+        "Verified originals are stored separately under shroudforge/backups/originals.\n\n"
+        "If the original backup is missing:\n"
+        "1. Close the game and verify its files through Steam.\n"
+        "2. Open ShroudForge Desktop and select the affected game folder. "
+        "Under Settings > Restore Gamefiles, select \"Save verified Gamefiles as originals\". "
+        "Only then start the game again.\n\n"
+        "To play with mods instead, disable Vanilla mode in ShroudForge. "
+        "Do not simply delete or rename the .bak files.\n\n"
+        "The log below contains the exact cause, such as a missing backup or an access error.";
+}
+
 DWORD WINAPI run(void*) {
     // Never touch KFC files until the main thread is parked outside loader lock.
     // A late-loaded proxy cannot safely prepare assets for an already running game.
@@ -85,7 +123,7 @@ DWORD WINAPI run(void*) {
     if (vanilla) {
         const bool prepared = shroudforge_prepare_vanilla(root.c_str());
         if (!prepared) {
-            startup_failed(root, "vanilla-preparation", "Could not verify and restore the original game files. See the ShroudForge log.");
+            startup_failed(root, "vanilla-preparation", vanilla_preparation_error(root));
             return 1;
         }
         clear_runtime_heartbeat(root);
