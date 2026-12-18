@@ -155,14 +155,32 @@ fn enqueue_mod_update(
         return Err("invalid mod project or package ID".into());
     }
     let config = shroudforge_loader_config::config::read_loader(root)?;
-    let version = config["modules"]["updates"]["mods"]["latestUpdates"]
+    let available_update = config["modules"]["updates"]["mods"]["latestUpdates"]
         .as_array()
         .and_then(|updates| {
             updates.iter().find(|update| {
-                update["modId"] == mod_id
+                update["projectId"] == project_id
+                    && update["modId"] == mod_id
                     && version_id.is_none_or(|id| update["latestVersionId"] == id)
             })
-        })
+        });
+    let version_id = match version_id {
+        Some(version_id) => version_id,
+        None => available_update
+            .filter(|update| {
+                let current = update["currentVersion"].as_str();
+                current.is_some_and(|current| {
+                    shroudforge_package::package_lookup::find_mod_package(root, mod_id)
+                        .and_then(|package| {
+                            shroudforge_package::config::read_manifest_path(root, &package).ok()
+                        })
+                        .is_some_and(|manifest| manifest.version.to_string() == current)
+                })
+            })
+            .and_then(|update| update["latestVersionId"].as_str())
+            .ok_or("No current update is available for this mod. Check for updates again.")?,
+    };
+    let version = available_update
         .map(update_version_label)
         .unwrap_or_default();
     enqueue_update_item(
@@ -179,5 +197,30 @@ fn update_version_label(update: &serde_json::Value) -> String {
     match current {
         Some(current) if !latest.is_empty() => format!("{current} → {latest}"),
         _ => latest.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn update_without_version_requires_an_available_update() {
+        let root = tempfile::tempdir().unwrap();
+        shroudforge_loader_config::config::initialize_loader_config(root.path()).unwrap();
+        let error = super::request_mod_update(
+            root.path(),
+            "example-project",
+            "example-mod",
+            "Example Mod",
+            serde_json::json!({}),
+            None,
+        )
+        .unwrap_err();
+        assert!(error.contains("No current update is available"));
+        assert!(
+            crate::update_queue_storage::read_update_queue_value(root.path())["items"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
     }
 }

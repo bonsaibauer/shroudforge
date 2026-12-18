@@ -15,6 +15,7 @@ import { Segmented } from '../../ui-resources/choose-segment'
 import { useEffect, useState } from 'react'
 import { ModSetting, settingIsEnabled } from './edit-mod-setting'
 import { useModSettings } from './save-mod-settings'
+import type { ModUpdate } from '../../updater/ui/update-types'
 import linkOrder from '../mod_link_order.json'
 
 const releaseChannelMessages: Record<ModReleaseChannel, TranslationKey> = {
@@ -46,12 +47,16 @@ export function ModPage({
   status,
   dependencyStates,
   remoteTarget,
+  update,
+  updateQueued,
   onEnableRequest,
 }: {
   mod: ModInfo
   status?: { state: string; code?: string; detail: string }
   dependencyStates: Record<string, { state: string; detail: string }>
   remoteTarget: 'client' | 'server'
+  update?: ModUpdate
+  updateQueued?: boolean
   onEnableRequest?(requestId: string | void): void
 }) {
   const { t } = useI18n()
@@ -188,14 +193,15 @@ export function ModPage({
         }
         actions={
           <>
-            {remoteTarget === 'client' && mod.source === 'shroudedit' && (
+            {remoteTarget === 'client' && mod.source === 'shroudedit' && update && (
               <button
                 className="button ghost"
+                disabled={updateQueued}
                 onClick={() =>
-                  postRequest('update-mod', { modId: mod.id, title: mod.name })
+                  postRequest('update-mod', { modId: mod.id, title: mod.name, versionId: update.latestVersionId })
                 }
               >
-                {t('updates.queue.addMod')}
+                {t(updateQueued ? 'updates.queue.added' : 'updates.queue.addMod')}
               </button>
             )}
             {remoteTarget === 'client' && (

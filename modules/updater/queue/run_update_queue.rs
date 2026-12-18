@@ -109,7 +109,15 @@ fn prepare_item(
             let project_id = payload["projectId"]
                 .as_str()
                 .ok_or("queue item has no project ID")?;
-            let version = payload["versionId"].as_str();
+            let version = payload["versionId"]
+                .as_str()
+                .filter(|version| !version.is_empty());
+            if item["kind"] == "mod" && item["operation"] == "update" && version.is_none() {
+                return Err(
+                    "The queued mod update has no version. Check for updates and queue it again."
+                        .into(),
+                );
+            }
             match item["kind"].as_str() {
                 Some("mod") => crate::install_catalog_mod::prepare_mod_from_catalog(
                     root,
@@ -577,6 +585,26 @@ mod queue_result_tests {
             Ok(())
         }).unwrap();
         root
+    }
+
+    #[test]
+    fn queued_mod_update_without_version_stops_before_download() {
+        let root = tempfile::tempdir().unwrap();
+        let item = json!({
+            "kind": "mod",
+            "operation": "update",
+            "payload": {
+                "projectId": "example-project",
+                "modId": "example-mod",
+                "provider": crate::provider_config::CatalogProviderConfig::default()
+            }
+        });
+        let error = match prepare_item(root.path(), &item, "example-update") {
+            Err(error) => error,
+            Ok(_) => panic!("a versionless mod update must not be prepared"),
+        };
+        assert!(error.contains("has no version"));
+        assert!(!shroudforge_loader_config::paths::updates_dir(root.path()).exists());
     }
 
     #[test]

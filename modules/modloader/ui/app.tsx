@@ -46,7 +46,7 @@ import {
 } from './show-sentry-settings'
 import { isAnimatedTheme, themeForTarget } from './themes/theme-types'
 import type { AnimatedThemeId, ThemeId } from './themes/theme-types'
-import type { UpdaterCommand } from '../../updater/ui/update-types'
+import type { ModUpdate, UpdaterCommand } from '../../updater/ui/update-types'
 import './styles.css'
 
 const SHOW_SHROUDEDIT_COMING_SOON = true
@@ -479,6 +479,12 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
       : serverAdminAuthenticated && serverView !== null,
   )
   const activeMod = displayedMods.find((mod) => (mod.instanceKey ?? mod.id) === selectedMod)
+  const activeModUpdate = activeMod && (activeData.settings.modulePreferences?.updates?.mods?.latestUpdates as ModUpdate[] | undefined)
+    ?.find((update) => update.modId === activeMod.id && update.currentVersion === activeMod.version
+      && update.latestVersion !== activeMod.version && Boolean(update.latestVersionId))
+  const activeModUpdateQueued = Boolean(activeModUpdate && activeData.updateQueue?.items.some((item) =>
+    item.id === `mod-update:${activeModUpdate.projectId}:${activeModUpdate.modId}`
+      && !['complete', 'cancelled', 'error'].includes(item.state)))
   const compatibilityStatus = compatibilityNavigationStatus(activeData)
   const runtimeCheck = activeData.configuration?.checks.find((check) => check.id === 'runtime')
   const clientRuntimeCheck = data.configuration?.checks.find((check) => check.id === 'runtime')
@@ -1043,6 +1049,8 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                   status={activeData.configuration?.modStates?.[activeMod.instanceKey ?? activeMod.id] ?? activeData.configuration?.modStates?.[activeMod.id]}
                   dependencyStates={activeData.configuration?.modStates || {}}
                   remoteTarget={remoteTarget}
+                  update={activeModUpdate || undefined}
+                  updateQueued={activeModUpdateQueued}
                   onEnableRequest={rememberThemeEffectRequest}
                 />}
               </>
