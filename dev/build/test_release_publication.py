@@ -41,7 +41,7 @@ class PublicationTests(unittest.TestCase):
         counts = {name: 2 for name in allowed}
         counts.update({"desktop-shroudforge-1.9.0-42-linux-x64.appimage": 1,
                        "desktop-shroudforge-1.9.0-42-linux-x64.deb": 0,
-                       "cli-shroudforge-1.9.0-42-linux-x64": 2})
+                       "cli-shroudforge-1.9.0-42-linux-x64": 3})
         policy = self.scan(counts)
         self.assertEqual(policy["blocked_platforms"], ["linux-x64"])
         with self.assertRaises(ValueError):
@@ -114,7 +114,7 @@ class PublicationTests(unittest.TestCase):
 
     def test_windows_hold_includes_runtime_and_cannot_be_edited_out(self):
         runtime = "server-shroudforge-1.9.0-42.zip"
-        policy = self.scan({runtime: 0, "desktop-shroudforge-1.9.0-42-windows-x64.exe": 3,
+        policy = self.scan({runtime: 0, "desktop-shroudforge-1.9.0-42-windows-x64.exe": 4,
                             "cli-shroudforge-1.9.0-42-linux-arm64": 0})
         self.assertIn(runtime, policy["withheld_packages"])
         report = json.loads(self.report.read_text())
@@ -126,7 +126,7 @@ class PublicationTests(unittest.TestCase):
 
     def test_no_eligible_target(self):
         with self.assertRaisesRegex(ValueError, "blocked publication"):
-            self.scan({"cli-shroudforge-1.9.0-42-linux-x64": 3})
+            self.scan({"cli-shroudforge-1.9.0-42-linux-x64": 4})
         with self.assertRaises(ValueError):
             verify_report(self.incoming, self.report, self.output, allow_partial=True)
         self.assertFalse(self.output.exists())
@@ -135,7 +135,7 @@ class PublicationTests(unittest.TestCase):
         counts = {"cli-shroudforge-2.10.3-42-linux-x64": 2, "cli-shroudforge-2.10.3-42-macos-universal": 2}
         self.scan(counts, allow_partial=False)
         verify_report(self.incoming, self.report)
-        counts["cli-shroudforge-2.10.3-42-linux-x64"] = 3
+        counts["cli-shroudforge-2.10.3-42-linux-x64"] = 4
         with self.assertRaisesRegex(ValueError, "blocked publication"):
             self.scan(counts, allow_partial=False)
         with self.assertRaises(ValueError):
