@@ -30,17 +30,6 @@
       ]
     },
     {
-      "id": "shroudforge-discord-2",
-      "kind": "notice.discord",
-      "beta": false,
-      "englishOnly": false,
-      "title": "Meet the Enshrouded modding community",
-      "message": "Talk mods, swap ideas, or ask for a hand when something is confusing. The Enshrouded Modding Discord brings players and mod authors together. Joining is completely optional, and you are welcome to just listen in first.",
-      "level": "info",
-      "actionUrl": "https://discord.com/invite/jH2gNJYnt2",
-      "actionLabelKey": "news.notice.discord.join"
-    },
-    {
       "id": "shroudforge-nexusmods-1",
       "kind": "notice.nexusMods",
       "beta": false,
@@ -84,32 +73,18 @@
       ]
     },
     {
-      "id": "shroudforge-configuration-2",
+      "id": "shroudforge-first-mod-1",
       "kind": "notice.configuration",
       "beta": false,
       "englishOnly": false,
-      "title": "Thinking about making your own mod?",
-      "message": "Every mod starts with mod.json: its name, version, author, dependencies, and the features it needs. ShroudForge-specific switches, settings, buttons, and links live in the optional extended.mod.json. The Modloader can display those settings for players, and your Lua code can read them through the ShroudForge API. You do not need to learn every field at once. Start with the working Hello Ember template, then read the extended.mod.json guide to see how settings are defined and shown in the Modloader.",
+      "title": "Ready to make your first mod, {username}? 🛠️",
+      "message": "Build a small mod in a few steps: create mod.json, add one Lua file, and see it in the Modloader. Then add settings or explore the ShroudForge API when you are ready.",
       "level": "info",
       "links": [
-        { "labelKey": "news.link.firstMod", "url": "https://bonsaibauer.github.io/shroudforge/{locale}/#first" },
-        { "labelKey": "news.link.extendedModJson", "url": "https://bonsaibauer.github.io/shroudforge/{locale}/#doc-extended-mod-json-guide" },
-        { "labelKey": "news.link.api", "url": "https://shroudforge.net/tools/modding/api-reference/" }
-      ]
-    },
-    {
-      "id": "shroudforge-mods-guide-2",
-      "kind": "notice.modsGuide",
-      "beta": false,
-      "englishOnly": false,
-      "title": "Five included mods 🧩",
-      "message": "ShroudForge includes five mods. Find their settings and details under Installed Mods.\n\n• SF Survival: Adjust stamina, mana, breath, frost, regeneration, weapon durability, and fall damage.\n• SF Unlimited Flight: Tune glider controls and flight values. Optionally gain altitude without glider stamina drain.\n• SF Crafting Essentials: Change production times, remove recipe costs, and keep supported items when used.\n• SF Unlock Blueprints: Set recipe unlocks to the first Flame Altar hint. Off by default and requires a restart.\n• World Editor: Capture, save, rotate, and place world blueprints.\n\nGame asset changes are prepared before launch.",
-      "level": "info",
-      "actions": [
-        { "id": "open-installed-mods", "kind": "open-installed-mods" }
-      ],
-      "links": [
-        { "labelKey": "news.link.modsGuide", "url": "https://bonsaibauer.github.io/shroudforge/{locale}/#doc-builtin-mods-guide" }
+        { "labelKey": "news.link.firstMod.start", "url": "https://wiki.shroudforge.net/index.php?title=Build_your_first_mod" },
+        { "labelKey": "news.link.firstMod.manifest", "url": "https://wiki.shroudforge.net/index.php/Mod.json" },
+        { "labelKey": "news.link.firstMod.settings", "url": "https://wiki.shroudforge.net/index.php/Extended.mod.json" },
+        { "labelKey": "news.link.firstMod.api", "url": "https://shroudforge.net/tools/modding/api-reference/?gameBuild=1287369&apiVersion=1.0.0" }
       ]
     },
     {
@@ -120,31 +95,6 @@
       "title": "Multiplayer support for the five standard ShroudForge mods",
       "message": "All five mods currently included with ShroudForge support multiplayer. See the server guides for setup details.",
       "level": "info"
-    },
-    {
-      "id": "shroudforge-apply-settings-2",
-      "kind": "notice.applySettings",
-      "beta": false,
-      "englishOnly": false,
-      "title": "When do changes take effect?",
-      "message": "Your choices are saved as soon as you apply them. What happens next depends on the mod: runtime-only mods can apply settings live when their code reads the current value from a lifecycle or action callback. Asset changes are prepared before the next game start, so close Enshrouded before preparing them. If a mod's status says that a restart is needed, the change is saved and waiting for the next session.",
-      "level": "info",
-      "links": [
-        { "labelKey": "news.link.playerGuide", "url": "https://bonsaibauer.github.io/shroudforge/{locale}/#play" },
-        { "labelKey": "news.link.settings", "url": "https://bonsaibauer.github.io/shroudforge/{locale}/#doc-setting-controls" }
-      ]
-    },
-    {
-      "id": "shroudforge-mod-support-1",
-      "kind": "notice.feedback",
-      "beta": false,
-      "englishOnly": false,
-      "title": "Which mods work with your setup?",
-      "message": "I am sorry if the updater has caused problems for you. It is still less polished and reliable than I want it to be. I am doing my best to make it smoother, step by step. I work on ShroudForge in my spare time, and your feedback helps me improve it.\n\nIf you have a moment, please share which mods work for you. Choose ST (Shroudtopia), EML (Enshrouded Mod Loader), SF (ShroudForge), or Other, then select Yes, No, or Problem. If something went wrong, you can choose a short problem category and add a sentence. Even a quick \"Mod X works\" helps a lot.\n\nThank you for testing and helping out. I really appreciate it. 💚",
-      "level": "info",
-      "links": [
-        { "labelKey": "news.link.modCompatibility", "url": "https://github.com/bonsaibauer/shroudforge/issues/new?template=mod_support.yml" }
-      ]
     },
     {
       "id": "shroudforge-support-2",

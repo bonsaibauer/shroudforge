@@ -7,22 +7,12 @@ import { EcosystemBadge } from '../../ui-resources/show-ecosystem-badge'
 import { Icon } from '../../ui-resources/show-icon'
 import { ContributorList } from './show-contributors'
 import buyMeACoffeeButton from './assets/buymeacoffee-button.png'
-import modSupportFeedbackDe from './assets/mod-support-feedback.de.svg'
-import modSupportFeedbackEn from './assets/mod-support-feedback.en.svg'
-import modSupportFeedbackEs from './assets/mod-support-feedback.es.svg'
-import modSupportFeedbackFr from './assets/mod-support-feedback.fr.svg'
+import firstModBanner from './assets/first-mod-banner.svg'
 import multiplayerSupportBanner from './assets/multiplayer-support.svg'
 import creativeModeBanner from './assets/creative-mode-banner.png'
 import wikiCommunityBanner from './assets/wiki-community-banner.svg'
 import nexusModsBanner from '../../../assets/nexusmods-enshrouded-banner.jpg'
 import translationsBanner from './assets/translations-fink.svg'
-
-const modSupportFeedbackBanners: Record<string, string> = {
-  de: modSupportFeedbackDe,
-  en: modSupportFeedbackEn,
-  es: modSupportFeedbackEs,
-  fr: modSupportFeedbackFr,
-}
 
 export function noticeIcon(item: NewsItem) {
   if (item.level === 'error') return 'issue'
@@ -37,22 +27,14 @@ export function noticeIcon(item: NewsItem) {
   switch (item.kind) {
     case 'notice.welcome':
       return 'heart'
-    case 'notice.modsGuide':
-      return 'installed'
     case 'notice.configuration':
-      return 'settings'
-    case 'notice.discord':
-      return 'discord'
+      return 'code'
     case 'notice.localization':
       return 'discover'
     case 'notice.multiplayerSupport':
       return 'server'
     case 'notice.nexusMods':
       return 'discover'
-    case 'notice.applySettings':
-      return 'refresh'
-    case 'notice.feedback':
-      return 'issue'
     case 'notice.support':
       return 'coffee'
     case 'mod.remove.success':
@@ -86,9 +68,6 @@ export function NoticeCard({
     item.kind === 'notice.support'
       ? links.find((link) => link.labelKey === 'news.link.buyCoffee')
       : undefined
-  const modSupportLink = links.find(
-    (link) => link.labelKey === 'news.link.modCompatibility',
-  )
   const localizationLink =
     item.kind === 'notice.localization'
       ? links.find((link) => link.labelKey === 'news.localization.contribute')
@@ -180,6 +159,14 @@ export function NoticeCard({
             loading="lazy"
           />
         )}
+        {!compact && item.kind === 'notice.configuration' && (
+          <img
+            className="notice-artwork"
+            src={firstModBanner}
+            alt=""
+            loading="lazy"
+          />
+        )}
         {!compact && item.kind === 'notice.nexusMods' && item.actionUrl && (
           <button
             className="notice-banner"
@@ -202,25 +189,6 @@ export function NoticeCard({
             }
           >
             <img src={wikiCommunityBanner} alt="" loading="lazy" />
-          </button>
-        )}
-        {!compact && modSupportLink?.url && (
-          <button
-            className="notice-banner"
-            type="button"
-            aria-label={cardT('news.link.modCompatibility')}
-            onClick={() =>
-              postRequest('open-url', { url: localizedUrl(modSupportLink.url!) })
-            }
-          >
-            <img
-              src={
-                modSupportFeedbackBanners[locale] ??
-                modSupportFeedbackBanners.en
-              }
-              alt=""
-              loading="lazy"
-            />
           </button>
         )}
         {item.kind !== 'notice.multiplayerSupport' && <p>{message}</p>}
