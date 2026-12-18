@@ -58,15 +58,15 @@ Platform packages start with ShroudForge 1.9.0. Open the download page for the f
 
 | # | Mod | Author | What it does | Downloads |
 | ---: | --- | --- | --- | ---: |
-| 1 | [Shroudforge - Unified Tweaks (EML)](https://www.nexusmods.com/enshrouded/mods/185) | GTCanarious | Inspired by Ember and antisocialian tweaks, this is a full compilation of in-game tweaks fully customizable by… | 8,402 |
-| 2 | [Hands-Free Lantern](https://www.nexusmods.com/enshrouded/mods/235) | ColonelCousland | Adds a Lantern equipment slot and a craftable Lantern that hangs on your belt, so your hands stay free for weapons… | 6,698 |
-| 3 | [Quiver and Spellbook - Ammo Slots](https://www.nexusmods.com/enshrouded/mods/240) | ColonelCousland | A real quiver and spellbook: the Arrow and Spell slots hold up to 9 stacks each, kept out of your backpack. The next… | 3,986 |
+| 1 | [Shroudforge - Unified Tweaks (EML)](https://www.nexusmods.com/enshrouded/mods/185) | GTCanarious | Inspired by Ember and antisocialian tweaks, this is a full compilation of in-game tweaks fully customizable by… | 8,405 |
+| 2 | [Hands-Free Lantern](https://www.nexusmods.com/enshrouded/mods/235) | ColonelCousland | Adds a Lantern equipment slot and a craftable Lantern that hangs on your belt, so your hands stay free for weapons… | 6,699 |
+| 3 | [Quiver and Spellbook - Ammo Slots](https://www.nexusmods.com/enshrouded/mods/240) | ColonelCousland | A real quiver and spellbook: the Arrow and Spell slots hold up to 9 stacks each, kept out of your backpack. The next… | 3,987 |
 | 4 | [Building Tools](https://www.nexusmods.com/enshrouded/mods/221) | SirYoggi | Replace blocks with another material, build and remove whole lines, floors, walls, boxes and hollow rooms in one go… | 3,673 |
 | 5 | [Combat Tweaks](https://www.nexusmods.com/enshrouded/mods/187) | Karbantms | Dodge, block or jump out of your attacks mid-swing, disable finisher camera, adjust bow reticle and more.… | 2,663 |
 | 6 | [Climb Anywhere](https://www.nexusmods.com/enshrouded/mods/214) | 2al2al | Climb any steep surface - cliffs, mountains, boulders, walls and pillars: Customizable stamina cost. Customizable… | 2,455 |
 | 7 | [Transmogrification Station](https://www.nexusmods.com/enshrouded/mods/304) | DandalfDev | Give any weapon the look of another while keeping its stats, perks and upgrades. Put the weapon whose stats you want… | 1,365 |
 | 8 | [Wardrobe - Transmog Weapons and Armors](https://www.nexusmods.com/enshrouded/mods/251) | ColonelCousland | Transmog for Enshrouded: change how your armor, weapons and tools look without changing their stats. A native… | 1,293 |
-| 9 | [Loot Rarity Leveler - Better Loot Rarity and Level](https://www.nexusmods.com/enshrouded/mods/399) | dawgs2820 | Makes random loot drop at higher rarity and level: chests, enemies, elites and bosses. Set the rarity odds, a… | 1,091 |
+| 9 | [Loot Rarity Leveler - Better Loot Rarity and Level](https://www.nexusmods.com/enshrouded/mods/399) | dawgs2820 | Makes random loot drop at higher rarity and level: chests, enemies, elites and bosses. Set the rarity odds, a… | 1,092 |
 | 10 | [Eternal harvest (Shroudforge)](https://www.nexusmods.com/enshrouded/mods/287) | Vuulz | Crops regrow after being harvested. | 795 |
 | 11 | [SpiderHook - Grappling Hook Anywhere](https://www.nexusmods.com/enshrouded/mods/305) | notrix | SpiderHook - Grapple to any wall, cliff or building - not just the anchor points the game gives you. Aim at a wall… | 772 |
 | 12 | [Shroudforge plus Creative Mode (Compatibility Patcher)](https://www.nexusmods.com/enshrouded/mods/148) | Bigdaddy2I42 | Compatibility Patcher | 730 |
@@ -92,7 +92,7 @@ Platform packages start with ShroudForge 1.9.0. Open the download page for the f
 | 26 | [Camera Tweaks](https://www.nexusmods.com/enshrouded/mods/315) | Gam3Junkie | Moves the third-person camera off to one side like an over-the-shoulder view. You can select a preset for which side… | 306 |
 | 27 | [Smart Workshop](https://www.nexusmods.com/enshrouded/mods/361) | MicDrop7 | Automates your production stations: refills kilns, smelters, looms and more from your base's chests, collects… | 300 |
 | 28 | [Elemental Armaments](https://www.nexusmods.com/enshrouded/mods/339) | thecrius | Wands and staves light up with their element. Swords, axes, maces, hammers and daggers with fire, ice, shock, poison… | 292 |
-| 29 | [Emily the Flameborn](https://www.nexusmods.com/enshrouded/mods/223) | oofnish | Use Emily Fray's appearance as your character's appearance in game! Supports either replacing an existing appearance… | 263 |
+| 29 | [Emily the Flameborn](https://www.nexusmods.com/enshrouded/mods/223) | oofnish | Use Emily Fray's appearance as your character's appearance in game! Supports either replacing an existing appearance… | 266 |
 | 30 | [Warriors' Poise](https://www.nexusmods.com/enshrouded/mods/308) | thecrius | Melee that lets you stand your ground. Your armour and shield give poise that absorbs hits before they interrupt… | 261 |
 | 31 | [Axe Swing](https://www.nexusmods.com/enshrouded/mods/198) | LasurDragon | Unlocks wide axe attack outside of combat | 260 |
 | 32 | [Mineral Production Boxes -- 30 Configurable Resource Output Boxes (ShroudForge)](https://www.nexusmods.com/enshrouded/mods/347) | ElectoralBrandenburg | Craft dedicated resource-producing boxes in Enshrouded. Select up to 30 resources through ShroudForge's whitelist… | 178 |
@@ -108,8 +108,8 @@ Platform packages start with ShroudForge 1.9.0. Open the download page for the f
 | 42 | [A World of Flavour - Schleckermaul](https://www.nexusmods.com/enshrouded/mods/400) | eXpliqs | Bring international flavors to Embervale! Schleckermaul adds delicious dishes from around the world to cook and… | 81 |
 | 43 | [Dark Warlock](https://www.nexusmods.com/enshrouded/mods/346) | eXpliqs | Unleash forbidden dark magic, summon a Fell Sicklescythe, and pay the price. How far will you go? | 79 |
 | 44 | [Self-made diving medicine solution](https://www.nexusmods.com/enshrouded/mods/368) | ElectoralBrandenburg | Based on the original diving endurance potion, the oxygen content has been increased. It can better support… | 53 |
-| 45 | [White Underwear (Female Only)](https://www.nexusmods.com/enshrouded/mods/535) | vvp485 | Replaces the default brown female base underwear with clean, pure white while keeping original fabric folds and… | 17 |
-| 46 | [Flameborn Skills - Skill tree expansion and balance](https://www.nexusmods.com/enshrouded/mods/542) | Andyroll | Adds over 60 new nodes to the skill tree, aimed at providing new gameplay options for players without upsetting the… | 12 |
+| 45 | [Flameborn Skills - Skill tree expansion and balance](https://www.nexusmods.com/enshrouded/mods/542) | Andyroll | Adds over 60 new nodes to the skill tree, aimed at providing new gameplay options for players without upsetting the… | 23 |
+| 46 | [White Underwear (Female Only)](https://www.nexusmods.com/enshrouded/mods/535) | vvp485 | Replaces the default brown female base underwear with clean, pure white while keeping original fabric folds and… | 18 |
 
 </details>
 <!-- nexus:mods:end -->
