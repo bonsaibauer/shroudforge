@@ -13,6 +13,7 @@ type ToastMessage = {
   id: number
   message: string
   level: CommandResult['level']
+  count: number
   ecosystem?: 'EML' | 'SF'
   batchKey?: string
 }
@@ -78,6 +79,7 @@ export function useCommandToasts() {
       id: ++nextId.current,
       message,
       level: result.level,
+      count: 1,
       ecosystem: result.ecosystem || undefined,
       batchKey: result.batchKey,
     }
@@ -85,6 +87,8 @@ export function useCommandToasts() {
       const key = JSON.stringify([toast.message, toast.ecosystem])
       const existingId = errorToastIds.current.get(key)
       if (existingId !== undefined) {
+        setMessages((current) => current.map((entry) => entry.id === existingId
+          ? { ...entry, count: entry.count + 1 } : entry))
         scheduleDismiss(existingId, ERROR_TOAST_DURATION_MS)
         return
       }
@@ -144,6 +148,7 @@ export function Toasts({
           <div className="toast-message-label">
             <EcosystemBadge ecosystem={message.ecosystem} />
             <span className="state-pill neutral">{message.level.toUpperCase()}</span>
+            {message.count > 1 && <span className="toast-count">x{message.count}</span>}
           </div>
           <div className="toast-message-content">
             <div className="toast-message-text">{message.message}</div>
