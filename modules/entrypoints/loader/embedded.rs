@@ -205,6 +205,7 @@ impl ModLoader {
             && self.api.is_none()
             && let Some(runtime) = &mut self.runtime
         {
+            let game = environment.game_dir().as_std_path();
             self.desktop_hotkeys = desktop_hotkeys::DesktopHotkeys::open(game);
             self.discord_presence = discord_presence::DiscordPresence::start(
                 game.to_path_buf(),

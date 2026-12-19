@@ -123,6 +123,7 @@ fn native_package_runtime(
         processed_reload_request: None,
         // The final synchronous status drains any write queued by unload.
         publish_on_drop: true,
+        discord_presence: None,
     };
     (fixture, runtime, probe)
 }
