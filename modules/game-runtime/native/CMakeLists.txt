@@ -201,6 +201,7 @@ endif()
 # Keep OBJECT linkage, including the embedded license resource. Export build
 # inputs only, without the dependencies' source-tree include directories.
 install(TARGETS kfc-runtime Zydis Zycore shroudforge-game-profile-discovery
+    shroudforge-overlay-shader SPIRV-Tools-static
     OBJECTS DESTINATION objects COMPONENT shroudforge-native-inputs
     ARCHIVE DESTINATION lib COMPONENT shroudforge-native-inputs)
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/native-inputs.cmake" [=[
@@ -212,7 +213,7 @@ if(NOT native_objects)
 endif()
 add_library(kfc-runtime OBJECT IMPORTED GLOBAL)
 set_property(TARGET kfc-runtime PROPERTY IMPORTED_OBJECTS "${native_objects}")
-foreach(library Zydis Zycore shroudforge-game-profile-discovery)
+foreach(library Zydis Zycore shroudforge-game-profile-discovery shroudforge-overlay-shader SPIRV-Tools)
     set(location "${CMAKE_CURRENT_LIST_DIR}/lib/${library}.lib")
     if(NOT EXISTS "${location}")
         message(FATAL_ERROR "Native input library is missing: ${location}")
@@ -221,6 +222,8 @@ foreach(library Zydis Zycore shroudforge-game-profile-discovery)
     set_property(TARGET ${library} PROPERTY IMPORTED_LOCATION "${location}")
 endforeach()
 set_property(TARGET Zydis PROPERTY INTERFACE_LINK_LIBRARIES Zycore)
+set_property(TARGET shroudforge-overlay-shader PROPERTY INTERFACE_LINK_LIBRARIES SPIRV-Tools)
+set_property(TARGET kfc-runtime PROPERTY INTERFACE_LINK_LIBRARIES "shroudforge-overlay-shader;gdi32;user32")
 ]=])
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/native-inputs.cmake" DESTINATION . COMPONENT shroudforge-native-inputs)
 

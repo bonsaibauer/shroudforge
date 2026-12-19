@@ -120,6 +120,12 @@ jobs:
         shell: pwsh
         run: .\dev\build\build_kfc_runtime.ps1 -ExportBuildInputs
 
+      - name: Check native runtime and bootstrap contracts
+        shell: pwsh
+        run: |
+          & pwsh -NoProfile -File dev/tests/run_workspace_tests.ps1 -TestGroup Native
+          if ($LASTEXITCODE -ne 0) { throw 'Native runtime and bootstrap tests failed.' }
+
       - uses: actions/upload-artifact@v7
         with:
           name: shroudforge-native-inputs-${{ github.run_id }}
@@ -165,12 +171,6 @@ jobs:
       - name: Build merged dbghelp DLL
         shell: pwsh
         run: .\dev\build\build_windows_bootstrap.ps1 -NativeInputDirectory build/native-inputs
-
-      - name: Check native runtime and bootstrap contracts
-        shell: pwsh
-        run: |
-          & pwsh -NoProfile -File dev/tests/run_workspace_tests.ps1 -TestGroup Native
-          if ($LASTEXITCODE -ne 0) { throw 'Native runtime and bootstrap tests failed.' }
 
       - name: Save merged game runtime
         uses: actions/upload-artifact@v7
