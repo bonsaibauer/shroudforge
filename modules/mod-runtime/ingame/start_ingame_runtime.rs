@@ -33,8 +33,7 @@ impl IngameRuntime {
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false);
         let mut diagnostics =
-            shroudforge_runtime_diagnostics::Session::new(env.game_dir().as_std_path())
-                .with_background_io();
+            shroudforge_runtime_diagnostics::Session::new(env.game_dir().as_std_path()).with_background_io();
         let file_name: String = file_name.into();
         let state = AppState::new(
             env.clone(),
@@ -51,7 +50,6 @@ impl IngameRuntime {
                     export: export_enabled,
                     export_dir: None,
                     phase: RuntimePhase::Ingame,
-                    // runtime mods' exports are not the pregame pass's
                     export_touches: None,
                 },
             },
@@ -122,8 +120,7 @@ impl IngameRuntime {
                 )
             })
             .collect();
-        let package_revisions =
-            super::watch_package_revisions::PackageRevisions::start(root.clone());
+        let package_revisions = super::watch_package_revisions::PackageRevisions::start(root.clone());
         let runtime = Self {
             diagnostics,
             runner,
