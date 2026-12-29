@@ -27,6 +27,8 @@ pub struct PlanV2 {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     Admitted,
+    Deferred,
+    Loading,
     Taken,
     Committed,
     Creating,
@@ -170,7 +172,6 @@ fn inspect(
         return Err("Client map and graphics services cannot start in a server process".into());
     }
     // Include ordinary DLL-only packages as well as manifest-backed packages.
-    // The same ordered executor loads these retained inputs before preparation.
     files.extend(dll_plan.entries.iter().map(|entry| entry.path.clone()));
     files.insert(shroudforge_loader_config::paths::native_runtime_library(
         root,
@@ -287,15 +288,38 @@ pub fn prepare(root: &Path, server: bool) -> Result<(), String> {
     let Some(admission) = Admission::capture(root, server)? else {
         return crate::native_dlls::prepare_startup(root, server);
     };
-    let dll_identity = admission.identity["dlls"].clone();
-    {
-        let mut current = state()?;
-        if current.is_some() {
-            return Err("Selected startup was already admitted".into());
-        }
-        *current = Some(admission);
+    // Map preflight must see the original image before any renderer can register.
+    let mut current = state()?;
+    if current.is_some() {
+        return Err("Selected startup was already admitted".into());
     }
+    let defer = admission.plan.services & MAP != 0;
+    *current = Some(admission);
+    if defer {
+        return Ok(());
+    }
+    load_libraries(root, current, Phase::Admitted)
+}
 
+/// Called while the entry thread is still parked, after native preparation.
+pub fn load_deferred_libraries(root: &Path) -> Result<(), String> {
+    load_libraries(root, state()?, Phase::Taken)
+}
+
+fn load_libraries(
+    root: &Path,
+    mut current: MutexGuard<'_, Option<Admission>>,
+    next: Phase,
+) -> Result<(), String> {
+    let admission = current.as_mut().ok_or("No admitted startup")?;
+    if next == Phase::Taken {
+        admission.transition(root, Phase::Deferred, Phase::Loading)?;
+    } else {
+        admission.phase = Phase::Loading;
+    }
+    let server = admission.plan.process_role == 2;
+    let dll_identity = admission.identity["dlls"].clone();
+    drop(current);
     // Never hold the admission lock while calling package code.
     let result = crate::native_dlls::prepare_selected_startup(root, server, &dll_identity)
         .and_then(|()| crate::native_dlls::registered_native_plugins(root, server));
@@ -304,7 +328,7 @@ pub fn prepare(root: &Path, server: bool) -> Result<(), String> {
     result
         .and_then(|plugins| {
             admission.plugins = plugins;
-            admission.verify()
+            admission.transition(root, Phase::Loading, next)
         })
         .inspect_err(|_| admission.phase = Phase::Failed)?;
     if admission.plan.services == METADATA {
@@ -319,7 +343,12 @@ pub fn take(root: &Path) -> Result<Option<PlanV2>, String> {
     let Some(admission) = state.as_mut() else {
         return Ok(None);
     };
-    admission.transition(root, Phase::Admitted, Phase::Taken)?;
+    let next = if admission.plan.services & MAP != 0 {
+        Phase::Deferred
+    } else {
+        Phase::Taken
+    };
+    admission.transition(root, Phase::Admitted, next)?;
     Ok(Some(admission.plan))
 }
 pub fn commit(root: &Path, completed: u32) -> Result<(), String> {
@@ -358,6 +387,7 @@ pub fn after_create(success: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shroudforge_loader_config::paths::native_runtime_library;
     use std::io::Read;
     struct Fixture(PathBuf);
     impl Fixture {
@@ -367,7 +397,11 @@ mod tests {
             let package = root.join("mods/probe");
             fs::create_dir_all(&package).unwrap();
             fs::create_dir_all(root.join("shroudforge")).unwrap();
-            fs::write(root.join("dbghelp.dll"), b"inert fixture; never loaded").unwrap();
+            fs::write(
+                native_runtime_library(&root),
+                b"inert fixture; never loaded",
+            )
+            .unwrap();
             fs::write(
                 package.join("mod.json"),
                 serde_json::to_vec(&serde_json::json!({
@@ -417,7 +451,7 @@ mod tests {
         fs::write(&config, b"[Settings]\nValue=1\n").unwrap();
         fs::write(&log, b"old log").unwrap();
         let mut admission = Admission::capture(&fixture.0, false).unwrap().unwrap();
-        let runtime = canonical(&fixture.0.join("dbghelp.dll")).unwrap();
+        let runtime = canonical(&native_runtime_library(&fixture.0)).unwrap();
         assert!(admission.inputs.iter().any(|input| input.path == runtime));
         // Existing mod-owned outputs remain writable before initialization.
         fs::write(&config, b"[Settings]\nValue=2\n").unwrap();
@@ -658,6 +692,13 @@ mod tests {
         prepare(&fixture.0, false).unwrap();
         let plan = take(&fixture.0).unwrap().unwrap();
         assert_eq!(plan.services, METADATA | MAP);
+        assert!(commit(&fixture.0, plan.services).is_err());
+        assert!(load_deferred_libraries(&fixture.0).is_err());
+        *state().unwrap() = None;
+
+        prepare(&fixture.0, false).unwrap();
+        assert_eq!(take(&fixture.0).unwrap().unwrap(), plan);
+        load_deferred_libraries(&fixture.0).unwrap();
         commit(&fixture.0, plan.services).unwrap();
         let env = before_create(&fixture.0).unwrap().unwrap();
         assert!(env.mod_registry().contains_key("probe"));

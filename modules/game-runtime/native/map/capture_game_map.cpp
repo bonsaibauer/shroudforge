@@ -262,20 +262,46 @@ bool FogEntryValidated(std::uint32_t phase,std::uint8_t identity[SF_EXECUTABLE_S
     return ExecutableSpanValidation::Services().ValidateGuard(static_cast<std::uint32_t>(address-image_base),
         expected,actual.data(),actual.size(),phase,identity);
 }
+void __fastcall fog_callback(void*,const float*,float) noexcept;
+bool FogInputOwned() {
+    if (!execution() || !image_base) return false;
+    const auto& call=execution()->hooks[5];
+    if (!SharedCallOwned(call.rva,call.target,reinterpret_cast<void*>(&fog_callback))) return false;
+    // The verified five-byte CALL is the only change allowed in the caller.
+    for (const auto& guard:map_profile->views[5].guards) {
+        if (guard.rva>call.rva) continue;
+        const auto offset=std::size_t(call.rva-guard.rva);
+        if (offset+5>guard.bytes.size()) continue;
+        std::vector<std::uint8_t> bytes(guard.bytes.size());
+        return ReadMemory(image_base+guard.rva,bytes.data(),bytes.size()) &&
+            !std::memcmp(bytes.data(),guard.bytes.data(),offset) &&
+            !std::memcmp(bytes.data()+offset+5,guard.bytes.data()+offset+5,bytes.size()-offset-5);
+    }
+    return false;
+}
 void __fastcall fog_callback(void* fog,const float* position,float radius) noexcept {
     const auto generation=capture_generation.load();
     const auto now=GetTickCount64();
     const bool sample=accepting.load(std::memory_order_acquire) && throttle(last_fog,now,500);
     std::array<std::uint8_t,SF_EXECUTABLE_SPAN_VALIDATION_MAX_BYTES> identity_before{};
     const bool owner_before=FogEntryValidated(SF_EXECUTABLE_SPAN_PHASE_BEFORE_ORIGINAL,identity_before.data());
+    // A changed downstream entry permits only a verified, pre-call snapshot.
+    const auto publish=[&] {
+        try {
+            if (!owner_before && !FogInputOwned()) return;
+            auto snapshot=std::make_shared<FogSnapshot>();
+            if (ReadFog(reinterpret_cast<std::uintptr_t>(fog),*snapshot) && (owner_before || FogInputOwned()) &&
+                accepting.load(std::memory_order_acquire) && generation==capture_generation.load())
+                store.PublishFog(generation,std::move(snapshot),now);
+        } catch (...) {}
+    };
+    if (sample && generation && !owner_before) publish();
     fog_update(fog,position,radius);
     std::array<std::uint8_t,SF_EXECUTABLE_SPAN_VALIDATION_MAX_BYTES> identity_after{};
     const bool owner_after=FogEntryValidated(SF_EXECUTABLE_SPAN_PHASE_AFTER_ORIGINAL,identity_after.data());
     if (!sample || !accepting.load(std::memory_order_acquire) || generation!=capture_generation.load() ||
         !owner_before || !owner_after || identity_before!=identity_after) return;
-    try { auto snapshot=std::make_shared<FogSnapshot>();
-        if (ReadFog(reinterpret_cast<std::uintptr_t>(fog),*snapshot)) store.PublishFog(generation,std::move(snapshot),now);
-    } catch (...) {}
+    publish();
 }
 bool world_array(std::uintptr_t state,std::size_t offset,bool custom,std::vector<SFMapMarkerV1>& markers,unsigned maximum=2048) {
     std::uintptr_t entries{}; std::uint64_t count{};
@@ -557,6 +583,9 @@ void DisableCapture(std::uint64_t owner) {
 void UpdateCaptureSession(std::uint64_t session,bool gameplay,bool menu,bool focused) {
     std::lock_guard control(control_mutex);
     if (!accepting.load()) return;
+    // Render frames resample display visibility at submission. The acquired
+    // service frame must never grant controls from display-only evidence.
+    gameplay = gameplay && HudInputAllowed(GetTickCount64());
     if (source_session != session) {
         capture_generation.store(0); source_session=session;
         const auto next=session ? ++next_generation : 0;

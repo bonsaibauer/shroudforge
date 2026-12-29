@@ -43,16 +43,15 @@ pub unsafe extern "C" fn shroudforge_take_startup_services_v2(
     })
     .unwrap_or(2)
 }
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn shroudforge_commit_startup_services_v2(
+unsafe fn transition(
     game: *const u16,
-    completed: u32,
+    action: impl FnOnce(&std::path::Path) -> Result<(), String> + std::panic::UnwindSafe,
 ) -> bool {
     std::panic::catch_unwind(|| {
         let Some(root) = (unsafe { root(game) }) else {
             return false;
         };
-        match startup_services::commit(&root, completed) {
+        match action(&root) {
             Ok(()) => true,
             Err(error) => {
                 let _ = shroudforge_logging::append(&root, 'E', "startup-services", &error);
@@ -61,4 +60,17 @@ pub unsafe extern "C" fn shroudforge_commit_startup_services_v2(
         }
     })
     .unwrap_or(false)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shroudforge_load_deferred_libraries_v2(game: *const u16) -> bool {
+    unsafe { transition(game, startup_services::load_deferred_libraries) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shroudforge_commit_startup_services_v2(
+    game: *const u16,
+    completed: u32,
+) -> bool {
+    unsafe { transition(game, |root| startup_services::commit(root, completed)) }
 }

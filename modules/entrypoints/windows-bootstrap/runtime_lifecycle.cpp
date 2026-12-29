@@ -168,12 +168,6 @@ DWORD WINAPI run(void*) {
         startup_failed(root, "startup-preparation", "Startup preparation failed. See the preceding asset or DLL Manager error. Game startup was stopped before releasing the entrypoint");
         return 1;
     }
-    startup_stage(root, "directinput-chain-init");
-    std::string directinput_error;
-    if (!DirectInputChain::Install(directinput_error)) {
-        startup_failed(root, "directinput-chain-init", directinput_error);
-        return 1;
-    }
     // Install native hooks while the executable entrypoint is still parked.
     // Releasing it first races hook writes against short-lived startup threads.
     startup_stage(root, "native-provider-init");
@@ -183,13 +177,30 @@ DWORD WINAPI run(void*) {
         startup_failed(root, "selected-startup-admission", "Startup service selection was refused");
         return 1;
     }
+    EngineHooks::HeldEntryProof proof{};
     if (selected_mode == 1) {
-        const auto proof = StartupGate::CaptureHeldEntryProof();
+        proof = StartupGate::CaptureHeldEntryProof();
         if (!KfcRuntimeBridge::PrepareSelected(plan, proof)) {
             KfcRuntimeBridge::Shutdown();
             startup_failed(root, "selected-native-preparation", KfcRuntimeBridge::Status());
             return 1;
         }
+        if ((plan.services & SelectedStartup::MapCapture) &&
+            !shroudforge_load_deferred_libraries_v2(root.c_str())) {
+            KfcRuntimeBridge::Shutdown();
+            startup_failed(root, "selected-package-loading", "Admitted package loading failed");
+            return 1;
+        }
+    }
+    // A deferred package can register the DirectInput provider.
+    startup_stage(root, "directinput-chain-init");
+    std::string directinput_error;
+    if (!DirectInputChain::Install(directinput_error)) {
+        if (selected_mode == 1) KfcRuntimeBridge::Shutdown();
+        startup_failed(root, "directinput-chain-init", directinput_error);
+        return 1;
+    }
+    if (selected_mode == 1) {
         selected_continuation = {root, plan};
         if (!StartupGate::ArmPostRestore(proof.parked_thread_id, complete_selected, &selected_continuation)) {
             KfcRuntimeBridge::Shutdown();
