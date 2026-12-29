@@ -17,8 +17,8 @@ function releaseFixture(build = "42") {
   return {
     tag, version: "1.2.3", build, prerelease: false,
     asset: { name, url: `${base}/${name}`, size: 1234, downloadCount: 0 },
-    checksum: { name: `${name}.sha256`, url: `${base}/${name}.sha256` },
-    securityReport: { name: reportName, url: `${base}/${reportName}` },
+    checksum: archiveSha256,
+    securityReport: { name: reportName, url: `${base}/${reportName}`, checksum: bundleSha256 },
   };
 }
 
@@ -214,25 +214,25 @@ function mockEvidence(t, { bundle, bundleChecksum, archiveChecksum, reportStatus
   const release = releaseFixture();
   bundle ??= zipSync({ "unified/release-security-report.json": strToU8(JSON.stringify(reportFixture())) });
   bundleChecksum ??= createHash("sha256").update(bundle).digest("hex");
+  release.checksum = archiveChecksum ?? archiveSha256;
+  release.securityReport.checksum = bundleChecksum;
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     calls.push({ url, options });
-    if (url === release.checksum.url) return new Response(archiveChecksum ?? `${archiveSha256}  ${release.asset.name}\n`);
-    if (url === `${release.securityReport.url}.sha256`) return new Response(`${bundleChecksum}  ${release.securityReport.name}\n`);
     if (url === release.securityReport.url) return new Response(bundle, { status: reportStatus });
     throw new Error("Unexpected network request");
   });
   return { release, calls };
 }
 
-test("reader verifies both sidecars and reads only the unified JSON from the existing bundle", async t => {
+test("reader uses GitHub digests and downloads only the security report bundle", async t => {
   const { release, calls } = mockEvidence(t);
   const result = (await readSecurityReports([release], repository))[release.tag];
   assert.equal(result.state, "available");
   assert.equal(result.status, "clean");
   assert.equal(result.archiveSha256, archiveSha256);
   assert.match(result.bundleSha256, /^[a-f\d]{64}$/);
-  assert.deepEqual(calls.map(call => call.url), [release.checksum.url, `${release.securityReport.url}.sha256`, release.securityReport.url]);
+  assert.deepEqual(calls.map(call => call.url), [release.securityReport.url]);
   assert.equal(calls.some(call => call.options.headers.Authorization), false);
 });
 
@@ -244,12 +244,12 @@ test("bundle corruption is invalid evidence rather than a clean scan", async t =
   assert.equal(result.virusTotal, null);
 });
 
-test("a SHA sidecar naming another package cannot provide a scan lookup", async t => {
+test("an invalid GitHub digest cannot provide a scan lookup", async t => {
   const { release, calls } = mockEvidence(t, { archiveChecksum: `${archiveSha256}  another.zip\n` });
   const result = (await readSecurityReports([release], repository))[release.tag];
   assert.equal(result.state, "invalid");
   assert.equal(result.lookupUrl, null);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 0);
 });
 
 test("report download failures remain unavailable and preserve a separately verified lookup", async t => {
@@ -275,23 +275,15 @@ test("an oversized uncompressed ZIP member is rejected before extraction", async
   assert.match(result.message, /uncompressed.*size/);
 });
 
-test("legacy checksum lookups use at most four concurrent public downloads", async t => {
+test("checksum lookups without security bundles need no downloads", async t => {
   const releases = Array.from({ length: 9 }, (_, index) => ({ ...releaseFixture(String(index + 1)), securityReport: null }));
-  let active = 0;
-  let maximumActive = 0;
   let calls = 0;
-  t.mock.method(globalThis, "fetch", async url => {
-    active++;
+  t.mock.method(globalThis, "fetch", async () => {
     calls++;
-    maximumActive = Math.max(active, maximumActive);
-    await new Promise(resolve => setTimeout(resolve, 2));
-    active--;
-    const name = decodeURIComponent(new URL(url).pathname.split("/").at(-1)).slice(0, -".sha256".length);
-    return new Response(`${archiveSha256}  ${name}\n`);
+    throw new Error("Checksum lookups must not download files");
   });
   const results = await readSecurityReports(releases, repository);
-  assert.equal(calls, releases.length);
-  assert.equal(maximumActive, 4);
+  assert.equal(calls, 0);
   for (const result of Object.values(results)) {
     assert.equal(result.state, "missing");
     assert.equal(result.virusTotal, null);

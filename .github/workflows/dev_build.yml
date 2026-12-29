@@ -365,7 +365,6 @@ jobs:
           compression-level: 0
           path: |
             build/shroudforge-*.zip
-            build/shroudforge-*.zip.sha256
           if-no-files-found: error
 
   virustotal:
@@ -639,6 +638,8 @@ jobs:
           retention-days: 1
 
   security-report:
+    outputs:
+      sha256: ${{ steps.bundle.outputs.sha256 }}
     name: Unified release security report
     if: always()
     needs: [build, native, proxies, rust, diagnostics, security, release_scan, defender, clamav, virustotal]
@@ -711,6 +712,7 @@ jobs:
         run: python3 dev/build/write_release_security_report.py aggregate --reports-dir security-reports --output-dir security-reports/unified
 
       - name: Package security reports for the release
+        id: bundle
         if: always()
         shell: bash
         env:
@@ -721,6 +723,8 @@ jobs:
             --reports-directory security-reports \
             --archive-path "release-assets/security-report-${RELEASE_VERSION}-${RUN_ID}.zip"
 
+          echo "sha256=$(sha256sum "release-assets/security-report-${RELEASE_VERSION}-${RUN_ID}.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Save release security report bundle
         if: always()
         uses: actions/upload-artifact@v7
@@ -729,7 +733,6 @@ jobs:
           compression-level: 0
           path: |
             release-assets/*.zip
-            release-assets/*.zip.sha256
           if-no-files-found: error
           retention-days: 90
 
@@ -769,10 +772,11 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.build.outputs.version }}
           RUN_ID: ${{ github.run_id }}
+          EXPECTED_SHA256: ${{ needs.security-report.outputs.sha256 }}
         run: |
           archive="release-security-report/security-report-${RELEASE_VERSION}-${RUN_ID}.zip"
-          sidecar="$(basename -- "$archive").sha256"
-          (cd release-security-report && sha256sum --check "$sidecar")
+          [[ "$EXPECTED_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$archive" | sha256sum --check --strict
           python3 -m zipfile -e "$archive" release-security-report/unpacked
           test -s release-security-report/unpacked/release-body.md
 
@@ -785,13 +789,26 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: |
             build/shroudforge-*.zip
-            build/shroudforge-*.zip.sha256
             release-security-report/*.zip
-            release-security-report/*.zip.sha256
           body_path: changelog/${{ needs.build.outputs.version }}.md
           generate_release_notes: true
           prerelease: true
           make_latest: false
+
+      - name: Publish checksum for existing legacy updaters
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          channel="dev"
+          tag="v${RELEASE_VERSION}-${channel}.${RUN_ID}"
+          name="shroudforge-${RELEASE_VERSION}-${RUN_ID}.zip"
+          digest="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq ".assets[] | select(.name == \"$name\") | .digest")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf '%s  %s\n' "${digest#sha256:}" "$name" > "$RUNNER_TEMP/$name.sha256"
+          gh release upload "$tag" "$RUNNER_TEMP/$name.sha256" --repo "$GITHUB_REPOSITORY" --clobber
 
   website:
     name: Deploy development download website after prerelease

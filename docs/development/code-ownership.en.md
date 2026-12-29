@@ -299,10 +299,10 @@ The main Rust test invocation excludes `shroudforge-runtime-diagnostics`, whose 
 | Fingerprint component build inputs | `./dev/build/get_component_cache_context.ps1` | Computes source/toolchain keys for proxy, SDL and external Rust dependency caches. |
 | Scan release ZIP files with the VirusTotal API | `./dev/build/scan_release_with_virustotal.sh` | Uploads each run's release ZIP, waits for the API analysis, and writes the full final Analysis response together with its machine-readable summary in one JSON report. |
 | Write per-scanner and unified release security reports | `./dev/build/write_release_security_report.py` | Normalizes scanner output and writes scanner findings, job outcomes, and unified Markdown and JSON reports. |
-| Package release security reports | `./dev/build/package_release_security_report.py` | Bundles the displayed report and all available scanner files into one release ZIP and writes its SHA-256 sidecar. |
+| Package release security reports | `./dev/build/package_release_security_report.py` | Bundles the displayed report and all available scanner files into one release ZIP. Its SHA-256 is passed through the existing GitHub job output for verification before publication. |
 | Locate Visual Studio | `./dev/build/find_visual_studio.ps1` | Finds the installed x64 C++ toolchain for native builds. |
 | Prepare the parser submodule | `./dev/parser/prepare_parser.ps1` | Accepts the pinned parser integration or applies the recorded patch to the legacy revision. |
-| Package existing build outputs | `./dev/build/package_release.ps1` | Stages product files, writes the version manifest, and creates the ZIP and checksum. |
+| Package existing build outputs | `./dev/build/package_release.ps1` | Stages product files, writes the version manifest, and creates the ZIP without checksum sidecars. |
 | Run workspace tests | `./dev/tests/run_workspace_tests.ps1` | Runs the bootstrap checks and Rust workspace tests. |
 | Build for the automatic dev prerelease | `./dev/build/dev_build.ps1` | Runs the same full build, tests, and packaging as the release entry point. |
 | Build for a manual release | `./dev/build/release_build.ps1` | Runs the same full build, tests, and packaging as the dev entry point. |

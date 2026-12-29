@@ -326,12 +326,7 @@ impl PreparedInstaller {
             return Err("This installer cannot run on this computer".into());
         }
         let url = installer.download_url(shroudforge_release_feed::SHROUDFORGE_PROJECT_ID)?;
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(30))
-            .user_agent("ShroudForge desktop migration")
-            .build()
-            .map_err(|error| error.to_string())?;
-        let checksum = shroudforge_release_feed::fetch_checksum(&client, &format!("{url}.sha256"))?;
+        let checksum = &installer.checksum;
         let folder = download_folder()?;
         std::fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
         let file = tempfile::NamedTempFile::new_in(&folder).map_err(|error| error.to_string())?;
@@ -339,7 +334,7 @@ impl PreparedInstaller {
             root,
             &installer.version,
             &url,
-            &checksum,
+            checksum,
             file.path(),
         )?;
         let path = folder.join(&installer.name);

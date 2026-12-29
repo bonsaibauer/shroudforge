@@ -52,13 +52,9 @@ pub(crate) fn headless_check_system_updates(
                 .and_then(|value| value["build"].as_str()?.parse().ok())
         })
         .unwrap_or(0);
-    let cached_release = config.pointer("/modules/updates/system/latestRelease");
     let (result, installers) = crate::fetch_system_release::fetch_with_desktop_installers(
         &provider,
         current_version,
-        cached_release.and_then(|release| release["version"].as_str()),
-        cached_release.and_then(|release| release["checksum"].as_str()),
-        cached_release.and_then(|release| release["downloadUrl"].as_str()),
         current_version == "1.8.6"
             && crate::prepare_desktop_migration::is_migratable_legacy_installation(root),
     )?;

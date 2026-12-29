@@ -1,20 +1,11 @@
 #!/usr/bin/env python3
-"""Bundle release security reports and write a SHA-256 sidecar."""
+"""Bundle release security reports."""
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def package_report(reports_directory: Path, archive_path: Path, required_release: bool) -> None:
@@ -47,9 +38,6 @@ def package_report(reports_directory: Path, archive_path: Path, required_release
         for path in report_files:
             archive.write(path, path.relative_to(reports_directory).as_posix())
         archive.writestr("release-body.md", report_body)
-
-    checksum_path = Path(f"{archive_path}.sha256")
-    checksum_path.write_text(f"{sha256_file(archive_path)}  {archive_path.name}\n", encoding="ascii")
 
 
 def main() -> None:

@@ -73,6 +73,8 @@ jobs:
             [.assets[]? | select(.name == $name)] as $matches
             | ($matches | length) == 1
               and $matches[0].state == "uploaded"
+              and ($matches[0].digest | type) == "string"
+              and ($matches[0].digest | test("^sha256:[a-f0-9]{64}$"))
               and ($matches[0].size | type) == "number"
               and $matches[0].size > 0
               and $matches[0].browser_download_url == "https://github.com/\($repository)/releases/download/\($tag)/\($name)";
@@ -81,8 +83,7 @@ jobs:
             | select(.draft == false and .prerelease == true)
             | (.tag_name | strings | capture("^v(?<major>0|[1-9][0-9]*)\\.(?<minor>0|[1-9][0-9]*)\\.(?<patch>0|[1-9][0-9]*)-dev\\.(?<build>0|[1-9][0-9]*)$")) as $version
             | "shroudforge-\($version.major).\($version.minor).\($version.patch)-\($version.build).zip" as $archive
-            | select(uploaded_asset($archive; $repository; .tag_name)
-                and uploaded_asset("\($archive).sha256"; $repository; .tag_name))
+            | select(uploaded_asset($archive; $repository; .tag_name))
             | select(.html_url == "https://github.com/\($repository)/releases/tag/\(.tag_name)")
             | select((.published_at | type) == "string" and .published_at != "")
             | {

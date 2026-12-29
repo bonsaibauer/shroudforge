@@ -48,3 +48,28 @@ Der Vergleich mit `A:/Github/shroudforge` hat eine Lücke nach der Entfernung de
 Vollständig für diese Korrektur gelesen wurden in 1.9.0 `modules/updater/system-updates/fetch_system_release.rs`, `headless_check.rs`, `queue_installation.rs` und `requests.rs`. Gezielte Abgleiche betrafen die Desktop-Einstiege, Paketvalidierung, Release-Veröffentlichung und Git-Historie. In 1.8.6 wurden die Übergabe und die Updateoberfläche mit `show-updates.tsx`, `show-system-installation-actions.tsx` und `list-available-updates.ts` geprüft.
 
 Die 13 vorhandenen Legacy-Prüfungen des Windows-Updaters bestehen einschließlich der erweiterten Client- und Serverpaketauswahl. Ein direkter Aufruf der 1.8.6-Updateberechnung bestätigt den normalen Übergangseintrag und den Updatezähler. Die Suche in den UI-Aufrufern bestätigt, dass der separate Migrationsknopf bereits entfernt ist. `git diff --check` ist in beiden Arbeitsständen erfolgreich. Ein Installerdurchlauf mit neu veröffentlichten Paketen steht aus.
+
+
+## SHA-256 aus GitHub-Metadaten
+
+Der Update-Check lädt die Release-Liste als JSON. Die erwartete Prüfsumme kommt aus `assets[].digest` des ausgewählten Pakets, im Format `sha256:<64 Hexzeichen>`. Neue Updater laden keine `.sha256`-Datei mehr herunter und verwenden keinen getrennten Prüfsummencache. Bei jeder tatsächlichen Prüfung gilt der aktuelle Digest aus der Antwort. Version, URL und Prüfsumme werden wie bisher gemeinsam unter `modules.updates.system.latestRelease` gespeichert. Sperre, Prüfabstand und Zeitstempel koordinieren automatische und manuelle Prüfungen weiterhin pro Installation.
+
+Der Download erfolgt über den vorhandenen Warteschlangenablauf. Dabei wird der SHA-256 über die empfangenen Bytes berechnet und mit der gespeicherten Prüfsumme verglichen. Eine Abweichung verhindert die Installation. Die vorhandenen Einstellungen für automatisches Einreihen und Herunterladen gelten weiter. Ein Prüfvorgang allein lädt kein Releasepaket zur Versionsbestimmung herunter.
+
+Im Arbeitsstand `A:/17 Cloud/OneDrive/Desktop/1.8.6/shroudforge` übernimmt auch die bestehende Desktop-Installerauswahl den GitHub-Digest. Der ausgewählte Installer wird mit seiner Prüfsumme in `desktop-installers.json` gespeichert und beim Einreihen vollständig in den vorhandenen Queue-Eintrag übernommen. Der Download liest diesen festgelegten Hash. Alte Installerauswahlen ohne gültigen Hash erfordern eine erneute Update-Prüfung.
+
+Die Paketnamen bestimmen weiterhin die Kompatibilität. 1.8.5 hat keine Versionsobergrenze und sucht das allgemeine `shroudforge-<Version>-<Build>.zip`. Ab 1.9.0 gibt es dieses Paket nicht. Die Umstellung des Hash-Verfahrens erweitert diese Paketauswahl nicht. Der besondere Installerablauf in 1.8.6 bleibt vom normalen Legacy-Paketpfad getrennt.
+
+Builds und Scans erzeugen keine zusätzlichen Prüfsummendateien. Der Streaming-Scanner prüft den GitHub-Digest des empfangenen Actions-Artefakts, bevor er dessen Pakete extrahiert. Vor der Veröffentlichung vergleicht die bestehende Freigabe den aktuellen Paketinhalt direkt mit dem Hash im abgeschlossenen Scanbericht. Das Security-Report-ZIP wird über einen Hash im GitHub-Joboutput geprüft. Die Website übernimmt Paket- und Report-Digests aus der Release-API und prüft das geladene Report-ZIP damit.
+
+Eine Kompatibilitätsausgabe ist ausschließlich für das öffentliche 1.8.6-Komplett-ZIP nötig. Die unveränderte 1.8.5 erwartet dessen `.sha256` zwingend. Der 1.8.6-Veröffentlichungsschritt erzeugt diese Datei erst aus dem GitHub-Digest des bereits hochgeladenen ZIPs. Sie wird nicht durch Build- oder Scan-Artefakte transportiert. 1.9.0 veröffentlicht keine solchen Zusatzdateien.
+
+| Auslöser | Bisher | Jetzt |
+| --- | --- | --- |
+| Normaler Systemcheck mit neuem Paket | Eine Release-Liste und eine SHA-Datei | Eine Release-Liste einschließlich Digest |
+| Wiederholter Systemcheck desselben Pakets | Eine Release-Liste, gegebenenfalls alter gespeicherter Hash | Eine Release-Liste mit aktuellem Digest |
+| Check im Prüfabstand oder bei belegter Sperre | Keine neue Anfrage | Keine neue Anfrage |
+| 1.8.6-Installerauswahl | Metadaten, SHA-Datei erst beim Installerdownload | Digest bereits in den Metadaten |
+| Gewählter 1.8.6-Installerdownload | SHA-Datei und Installer | Nur Installer |
+| Reparatur oder fest gewählter Build in 1.9.0 | Tag-Anfragen, gegebenenfalls Listensuche und SHA-Datei | Dieselben Metadatenanfragen einschließlich Digest |
+| Website mit Security-Report | SHA-Dateien und Report-ZIP | Nur Report-ZIP zusätzlich zu den Release-Metadaten |

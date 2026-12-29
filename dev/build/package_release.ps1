@@ -34,7 +34,6 @@ function Copy-ModInstallGuide([string]$Destination) {
 
 $package = Join-Path $root 'build\package'
 $archive = Join-Path $root "build\shroudforge-$version-$BuildNumber.zip"
-$checksum = "$archive.sha256"
 Assert-BuildPath $package
 Assert-BuildPath $archive
 Remove-Item -LiteralPath $package -Recurse -Force -ErrorAction SilentlyContinue
@@ -92,9 +91,7 @@ try {
 } finally {
     $releaseZip.Dispose()
 }
-$archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-Set-Content -LiteralPath $checksum -Value "$archiveHash  $([IO.Path]::GetFileName($archive))" -Encoding ascii
 Assert-BuildPath $package
 Remove-Item -LiteralPath $package -Recurse -Force
 
-Write-Host "ShroudForge $version-$BuildNumber built and packaged: $archive ($checksum)"
+Write-Host "ShroudForge $version-$BuildNumber built and packaged: $archive"

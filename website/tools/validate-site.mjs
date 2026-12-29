@@ -146,9 +146,8 @@ async function validate() {
     published_at: release.publishedAt,
     html_url: release.releaseUrl,
     assets: [
-      { name: release.asset.name, state: "uploaded", browser_download_url: release.asset.url, size: release.asset.size, download_count: release.asset.downloadCount },
-      { name: release.checksum.name, state: "uploaded", browser_download_url: release.checksum.url },
-      ...(release.securityReport ? [{ name: release.securityReport.name, state: "uploaded", browser_download_url: release.securityReport.url }] : []),
+      { name: release.asset.name, state: "uploaded", browser_download_url: release.asset.url, size: release.asset.size, download_count: release.asset.downloadCount, digest: `sha256:${release.checksum}` },
+      ...(release.securityReport ? [{ name: release.securityReport.name, state: "uploaded", browser_download_url: release.securityReport.url, digest: `sha256:${release.securityReport.checksum}` }] : []),
     ],
   }));
   const normalized = normalizeReleases(raw, config.repository);
@@ -159,7 +158,7 @@ async function validate() {
     const release = feed.releases[index];
     if (index) assert(compareReleases(feed.releases[index - 1], release) <= 0, "Website releases are not sorted by descending version and build.");
     assert(links.has(release.asset.url), `Release download is not rendered: ${release.tag}`);
-    assert(links.has(release.checksum.url), `Release checksum is not rendered: ${release.tag}`);
+    assert(html.includes(release.checksum), `Release checksum is not rendered: ${release.tag}`);
     assert(links.has(release.releaseUrl), `Release notes are not rendered: ${release.tag}`);
   }
   const recommended = feed.releases.find(release => !release.prerelease);

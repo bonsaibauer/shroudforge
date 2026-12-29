@@ -5,6 +5,7 @@ export type DesktopInstaller = {
   architecture: 'x64' | 'arm64' | 'universal'
   format: 'exe' | 'appimage' | 'deb' | 'dmg'
   prerelease: boolean
+  checksum: string
   canInstall: boolean
   recommended: boolean
 }

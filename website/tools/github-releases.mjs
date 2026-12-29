@@ -23,6 +23,11 @@ function isGithubUrl(value, expectedPath) {
   }
 }
 
+function assetChecksum(asset) {
+  const match = typeof asset?.digest === "string" && asset.digest.match(/^sha256:([a-f\d]{64})$/i);
+  return match ? match[1].toLowerCase() : null;
+}
+
 function findAsset(assets, name, repository, tag) {
   const matches = assets.filter(asset => asset?.name === name);
   if (matches.length !== 1) return null;
@@ -45,7 +50,7 @@ function normalizeRelease(release, repository) {
   }
   const assetName = `shroudforge-${version}-${build}.zip`;
   const asset = findAsset(release.assets, assetName, repository, tag);
-  const checksum = findAsset(release.assets, `${assetName}.sha256`, repository, tag);
+  const checksum = assetChecksum(asset);
   if (!asset || !checksum || !Number.isSafeInteger(asset.size) || asset.size <= 0 ||
       !Number.isSafeInteger(asset.download_count) || asset.download_count < 0) return null;
   if (!isGithubUrl(release.html_url, `/${repository}/releases/tag/${tag}`)) return null;
@@ -65,8 +70,8 @@ function normalizeRelease(release, repository) {
       size: asset.size,
       downloadCount: asset.download_count,
     },
-    checksum: { name: checksum.name, url: checksum.browser_download_url },
-    securityReport: securityReport ? { name: securityReport.name, url: securityReport.browser_download_url } : null,
+    checksum,
+    securityReport: securityReport ? { name: securityReport.name, url: securityReport.browser_download_url, checksum: assetChecksum(securityReport) } : null,
   };
 }
 

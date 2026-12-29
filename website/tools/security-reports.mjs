@@ -3,7 +3,6 @@ import { unzipSync } from "fflate";
 import { validateRepository } from "./github-releases.mjs";
 
 const maximumReportBytes = 5 * 1024 * 1024;
-const maximumChecksumBytes = 4096;
 const unifiedReportPath = "unified/release-security-report.json";
 const scanStatuses = new Set(["clean", "findings", "warning", "error", "skipped", "unknown"]);
 const jobStatuses = new Set(["success", "failure", "cancelled", "skipped", "unknown"]);
@@ -243,18 +242,6 @@ async function fetchBytes(url, maximumBytes) {
   return bytes;
 }
 
-function parseChecksum(bytes, expectedName) {
-  let text;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).trimEnd();
-  } catch {
-    throw new EvidenceError("invalid", "A published checksum file is malformed.");
-  }
-  const match = text.match(/^([a-f\d]{64})[ \t]+\*?([^\r\n]+)$/i);
-  requireValid(match && match[2] === expectedName, "A published checksum file does not identify the expected archive.");
-  return match[1].toLowerCase();
-}
-
 function readUnifiedReport(bytes) {
   let selected = 0;
   let totalSize = 0;
@@ -279,9 +266,8 @@ function readUnifiedReport(bytes) {
 async function readReleaseReport(release, repository) {
   const context = { archiveSha256: null, bundleSha256: null };
   try {
-    requireValid(release.checksum?.name === `${release.asset.name}.sha256` && validDownloadUrl(release.checksum.url, repository, release, release.checksum.name),
-      "The release checksum URL is invalid.");
-    context.archiveSha256 = parseChecksum(await fetchBytes(release.checksum.url, maximumChecksumBytes), release.asset.name);
+    requireValid(sha256(release.checksum), "The release has no valid GitHub SHA-256 digest.");
+    context.archiveSha256 = sha256(release.checksum);
   } catch (error) {
     if (!release.securityReport) return summary("missing", "No security report was published and the release checksum could not be verified.");
     return summary(error instanceof EvidenceError ? error.state : "unavailable", error instanceof EvidenceError ? error.message : "Published security evidence could not be read.");
@@ -291,7 +277,8 @@ async function readReleaseReport(release, repository) {
     const reportName = `security-report-${release.version}-${release.build}.zip`;
     requireValid(release.securityReport.name === reportName && validDownloadUrl(release.securityReport.url, repository, release, reportName),
       "The published security report URL is invalid.");
-    context.bundleSha256 = parseChecksum(await fetchBytes(`${release.securityReport.url}.sha256`, maximumChecksumBytes), reportName);
+    requireValid(sha256(release.securityReport.checksum), "The security report has no valid GitHub SHA-256 digest.");
+    context.bundleSha256 = sha256(release.securityReport.checksum);
     const bytes = await fetchBytes(release.securityReport.url, maximumReportBytes);
     requireValid(createHash("sha256").update(bytes).digest("hex") === context.bundleSha256, "The security report bundle checksum does not match its published checksum.");
     return normalizeSecurityReport(readUnifiedReport(bytes), release, repository, context);
