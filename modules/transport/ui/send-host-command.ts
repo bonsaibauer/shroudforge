@@ -1,5 +1,7 @@
 export const post = (command: string, payload: Record<string, unknown> = {}) =>
-  window.ipc?.postMessage(JSON.stringify({ command, ...payload }))
+  window.__shroudforgeDesktopPost
+    ? void window.__shroudforgeDesktopPost({ command, ...payload })
+    : window.ipc?.postMessage(JSON.stringify({ command, ...payload }))
 
 export let requestSequence = 0
 

@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
 members = [
+    "modules/entrypoints/desktop",
+    "modules/entrypoints/cli",
+    "modules/server-management",
     "modules/entrypoints/loader",
     "modules/game-runtime/compatibility",
     "modules/game-runtime/bridge",
@@ -13,6 +16,7 @@ members = [
     "modules/debug-console",
     "modules/modloader",
     "modules/modloader/ui",
+    "modules/schematics",
     "modules/updater",
     "modules/updater/release-feed",
     "modules/runtime-diagnostics",
@@ -37,6 +41,7 @@ serde_json = { version = "1.0", features = ["preserve_order"] }
 thiserror = "2.0"
 semver = { version = "1.0", features = ["serde"] }
 shroudforge-package = { path = "modules/modloader" }
+shroudforge-schematics = { path = "modules/schematics" }
 
 shroudforge-loader-config = { path = "modules/loader-config" }
 shroudforge-logging = { path = "modules/logging" }
@@ -48,4 +53,5 @@ shroudforge-release-feed = { path = "modules/updater/release-feed" }
 shroudforge-player-name = { path = "modules/player-name" }
 shroudforge-window-management = { path = "modules/window-management" }
 shroudforge-hotkeys = { path = "modules/hotkeys" }
-winres = "0.1.12"
+embed-resource = "3.0.12"
+sentry = { version = "=0.49.0", default-features = false, features = ["backtrace", "panic", "tracing", "transport"] }

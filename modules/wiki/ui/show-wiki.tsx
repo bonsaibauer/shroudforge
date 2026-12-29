@@ -410,6 +410,28 @@ export function WikiPage({
     setArticleRetryAttempt((attempt) => attempt + 1)
   }
 
+  const showPagination =
+    apiSettings.enabled && !selected && hasLoadedPages && visiblePages.length > 0
+  const renderPagination = () => (
+    <nav className="wiki-pagination" aria-label={t('wiki.pagination')}>
+      <label className="wiki-page-size">
+        <span>{t('wiki.itemsPerPage')}</span>
+        <select value={itemsPerPage} onChange={(event) => changeItemsPerPage(event.currentTarget.value)}>
+          {WIKI_PAGE_SIZE_OPTIONS.map((option) => <option value={option} key={option}>{option}</option>)}
+        </select>
+      </label>
+      <div className="wiki-page-controls">
+        <button type="button" className="button ghost" aria-label={t('wiki.previousPage')}
+          disabled={displayedPage <= 1 || loadingPages || refreshingPages}
+          onClick={() => setCurrentPage(displayedPage - 1)}>‹</button>
+        <span aria-live="polite">{t('wiki.pageIndicator', { current: displayedPage, total: pageCount })}</span>
+        <button type="button" className="button ghost" aria-label={t('wiki.nextPage')}
+          disabled={displayedPage >= pageCount || loadingPages || refreshingPages}
+          onClick={() => setCurrentPage(displayedPage + 1)}>›</button>
+      </div>
+    </nav>
+  )
+
   return <>
     <PageHeader eyebrow={t('nav.modloader')} title={t('nav.wiki')} subtitle={t('wiki.subtitle')}
       actions={<WikiActions
@@ -453,7 +475,10 @@ export function WikiPage({
           </select>
         </label>
       </div>
-      <p className="wiki-result-count" aria-live="polite">{t('wiki.resultsCount', { count: visiblePages.length })}</p>
+      <div className="wiki-results-toolbar">
+        <p className="wiki-result-count" aria-live="polite">{t('wiki.resultsCount', { count: visiblePages.length })}</p>
+        {showPagination && renderPagination()}
+      </div>
       <div className="wiki-article-list" aria-busy={loadingPages || refreshingPages}>
         {pageItems.map((item) => <button type="button" className="wiki-article-link" key={item.pageTitle}
           onClick={() => selectArticle(item.pageTitle)}>
@@ -462,24 +487,7 @@ export function WikiPage({
           <Icon name="wiki" />
         </button>)}
       </div>
-      {hasLoadedPages && visiblePages.length > 0 && <nav className="wiki-pagination"
-        aria-label={t('wiki.pagination')}>
-        <label className="wiki-page-size">
-          <span>{t('wiki.itemsPerPage')}</span>
-          <select value={itemsPerPage} onChange={(event) => changeItemsPerPage(event.currentTarget.value)}>
-            {WIKI_PAGE_SIZE_OPTIONS.map((option) => <option value={option} key={option}>{option}</option>)}
-          </select>
-        </label>
-        <div className="wiki-page-controls">
-          <button type="button" className="button ghost" aria-label={t('wiki.previousPage')}
-            disabled={displayedPage <= 1 || loadingPages || refreshingPages}
-            onClick={() => setCurrentPage(displayedPage - 1)}>‹</button>
-          <span aria-live="polite">{t('wiki.pageIndicator', { current: displayedPage, total: pageCount })}</span>
-          <button type="button" className="button ghost" aria-label={t('wiki.nextPage')}
-            disabled={displayedPage >= pageCount || loadingPages || refreshingPages}
-            onClick={() => setCurrentPage(displayedPage + 1)}>›</button>
-        </div>
-      </nav>}
+      {showPagination && renderPagination()}
       {listFailed && <><p className="hint" role="alert">{t('wiki.loadFailed')}</p>
         <button type="button" className="button ghost" onClick={retryList}>{t('updater.retry')}</button></>}
       {!listFailed && hasLoadedPages && visiblePages.length === 0 && <p className="hint">{t('wiki.empty')}</p>}

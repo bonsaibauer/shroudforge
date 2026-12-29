@@ -28,6 +28,176 @@ export const iconPaths: Record<string, React.ReactNode> = {
       <path d="m8 16 3-3 2 2 3-4" />
     </>
   ),
+  'loader-eml': (
+    <>
+      <path d="M5 5.5 9.5 3h5L19 5.5v13L14.5 21h-5L5 18.5v-13Z" />
+      <path d="m8 7 2 2m6-2-2 2m-5 5h6m-6 3h6M12 3v3" />
+    </>
+  ),
+  'loader-shroudforge': (
+    <>
+      <path d="M13.5 2.5c.7 4.2-2 5.5-3.4 8.1-.7-1.4-1.1-2.7-.8-4.3-3.1 2.4-4.8 5-4.8 8.1A7.5 7.5 0 0 0 12 22a7.5 7.5 0 0 0 7.5-7.6c0-4.2-2.6-7.3-6-11.9Z" />
+      <path d="M12.2 12.1c1.5 2.1 2.4 3.5 2.4 5.1A2.6 2.6 0 0 1 12 19.8a2.6 2.6 0 0 1-2.6-2.6c0-1.5.9-3.1 2.8-5.1Z" fill="currentColor" stroke="none" />
+    </>
+  ),
+  'loader-shroudtopia': (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+      <path d="m12 8 2 4-2 4-2-4 2-4Z" fill="currentColor" stroke="none" />
+    </>
+  ),
+  'category-adventure': (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+    </>
+  ),
+  'category-castle': (
+    <>
+      <path d="M3 21V8h4v3h3V8h4v3h3V8h4v13H3Z" />
+      <path d="M3 8V4h4v4m3 0V4h4v4m3 0V4h4v4M9 21v-5a3 3 0 0 1 6 0v5" />
+    </>
+  ),
+  'category-cursed': (
+    <>
+      <rect x="7" y="7.5" width="10" height="14" rx="5" />
+      <polyline points="2 12.5 4 14.5 7 14.5" />
+      <polyline points="22 12.5 20 14.5 17 14.5" />
+      <polyline points="3 21.5 5 18.5 7 17.5" />
+      <polyline points="21 21.5 19 18.5 17 17.5" />
+      <polyline points="3 8.5 5 10.5 7 11.5" />
+      <polyline points="21 8.5 19 10.5 17 11.5" />
+      <line x1="12" y1="7.5" x2="12" y2="21.5" />
+      <path d="M15.38 8.82A3 3 0 0 0 16 7h0a3 3 0 0 0-3-3h-2a3 3 0 0 0-3 3h0a3 3 0 0 0 .61 1.82" />
+      <line x1="9" y1="4.5" x2="8" y2="2.5" />
+      <line x1="15" y1="4.5" x2="16" y2="2.5" />
+    </>
+  ),
+  'category-decoration': (
+    <>
+      <path d="M3 9 12 2l9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+      <polyline points="9 22 9 12 15 12 15 22" />
+    </>
+  ),
+  'category-economy': (
+    <>
+      <line x1="12" y1="1" x2="12" y2="23" />
+      <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+    </>
+  ),
+  'category-equipment': (
+    <>
+      <path d="m17.573 20.038-13.724-12.125-1.096-5.158L7.838 4.06 19.47 18.206l-1.898 1.832Z" />
+      <path d="m7.45 14.455-3.043 3.661 1.887 1.843 3.717-3.25M16.75 10.82l3.333-2.913 1.123-5.152-5.091 1.28-2.483 2.985M21.131 16.602l-5.187 5.01 2.596-2.508 2.667 2.761M2.828 16.602l5.188 5.01-2.597-2.508-2.667 2.761" />
+    </>
+  ),
+  'category-food': (
+    <>
+      <path d="M2.27 21.7s9.87-3.5 12.73-6.36a4.5 4.5 0 0 0-6.36-6.37C5.77 11.84 2.27 21.7 2.27 21.7zM8.64 14l-2.05-2.04M15.34 15l-2.46-2.46" />
+      <path d="M22 9s-1.33-2-3.5-2C16.86 7 15 9 15 9s1.33 2 3.5 2S22 9 22 9zM15 2s-2 1.33-2 3.5S15 9 15 9s2-1.84 2-3.5C17 3.33 15 2 15 2z" />
+    </>
+  ),
+  'category-game-mechanics': (
+    <>
+      <line x1="4" y1="21" x2="4" y2="14" />
+      <line x1="4" y1="10" x2="4" y2="3" />
+      <line x1="12" y1="21" x2="12" y2="12" />
+      <line x1="12" y1="8" x2="12" y2="3" />
+      <line x1="20" y1="21" x2="20" y2="16" />
+      <line x1="20" y1="12" x2="20" y2="3" />
+      <line x1="1" y1="14" x2="7" y2="14" />
+      <line x1="9" y1="8" x2="15" y2="8" />
+      <line x1="17" y1="16" x2="23" y2="16" />
+    </>
+  ),
+  'category-home': (
+    <>
+      <path d="m2 11 10-8 10 8M5 9v12h14V9M9 21v-7h6v7" />
+      <path d="M17 5V3h3v5" />
+    </>
+  ),
+  'category-library': (
+    <>
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z" />
+    </>
+  ),
+  'category-magic': (
+    <>
+      <path d="M15 4V2m0 14v-2M8 9h2m10 0h2m-4.2 2.8L19 13M15 9h0m2.8-2.8L19 5M3 21l9-9m.2-5.8L11 5" />
+    </>
+  ),
+  'category-management': (
+    <>
+      <rect x="2" y="2" width="20" height="8" rx="2" ry="2" />
+      <rect x="2" y="14" width="20" height="8" rx="2" ry="2" />
+      <line x1="6" y1="6" x2="6.01" y2="6" />
+      <line x1="6" y1="18" x2="6.01" y2="18" />
+    </>
+  ),
+  'category-minigame': (
+    <>
+      <circle cx="12" cy="8" r="7" />
+      <polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88" />
+    </>
+  ),
+  'category-mobs': (
+    <>
+      <rect x="3" y="3" width="18" height="18" />
+      <path d="M6 6h4v4H6zm8 0h4v4h-4zm-4 4h4v2h2v6h-2v-2h-4v2H8v-6h2z" fill="currentColor" />
+    </>
+  ),
+  'category-optimization': (
+    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+  ),
+  'category-social': (
+    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+  ),
+  'category-sparkworks': (
+    <g transform="matrix(1.12 0 0 1.12 -1.44 -1.44)">
+      <circle cx="10" cy="14" r="5" />
+      <circle cx="10" cy="14" r="2.2" />
+      <path d="M10 9V7m0 12v2m5-7h2M5 14H3m10.5-3.5 1.4-1.4m-8.4 8.4-1.4 1.4m8.4-1.4 1.4 1.4m-8.4-8.4L5.1 9.1M19 2.5l.7 1.8 1.8.7-1.8.7L19 7.5l-.7-1.8-1.8-.7 1.8-.7z" />
+    </g>
+  ),
+  'category-storage': (
+    <>
+      <polyline points="21 8 21 21 3 21 3 8" />
+      <rect x="1" y="3" width="22" height="5" />
+      <line x1="10" y1="12" x2="14" y2="12" />
+    </>
+  ),
+  'category-technology': (
+    <>
+      <line x1="22" y1="12" x2="2" y2="12" />
+      <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11Z" />
+      <line x1="6" y1="16" x2="6.01" y2="16" />
+      <line x1="10" y1="16" x2="10.01" y2="16" />
+    </>
+  ),
+  'category-transportation': (
+    <>
+      <rect x="1" y="3" width="15" height="13" />
+      <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
+      <circle cx="5.5" cy="18.5" r="2.5" />
+      <circle cx="18.5" cy="18.5" r="2.5" />
+    </>
+  ),
+  'category-utility': (
+    <>
+      <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+      <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+    </>
+  ),
+  'category-worldgen': (
+    <path d="M3.055 11H5a2 2 0 0 1 2 2v1a2 2 0 0 0 2 2 2 2 0 0 1 2 2v2.945M8 3.935V5.5A2.5 2.5 0 0 0 10.5 8h.5a2 2 0 0 1 2 2 2 2 0 1 0 4 0 2 2 0 0 1 2-2h1.064M15 20.488V18a2 2 0 0 1 2-2h3.064M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+  ),
+  tag: (
+    <>
+      <path d="M20.59 13.41 11 3.83V3H4v7h.83l9.58 9.59a2 2 0 0 0 2.83 0l3.35-3.35a2 2 0 0 0 0-2.83Z" />
+      <circle cx="7.5" cy="6.5" r=".5" />
+    </>
+  ),
   client: (
     <>
       <rect x="3" y="4" width="18" height="13" rx="2" />
@@ -41,15 +211,87 @@ export const iconPaths: Record<string, React.ReactNode> = {
       <path d="M8 7h.01M8 17h.01m4-10h4m-4 10h4" />
     </>
   ),
+  play: <polygon points="5 3 19 12 5 21 5 3" />,
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <line x1="2" y1="12" x2="22" y2="12" />
+      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+    </>
+  ),
+  external: (
+    <>
+      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+      <polyline points="15 3 21 3 21 9" />
+      <line x1="10" y1="14" x2="21" y2="3" />
+    </>
+  ),
+  users: (
+    <>
+      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+      <circle cx="9" cy="7" r="4" />
+      <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+    </>
+  ),
+  user: (
+    <>
+      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+      <circle cx="12" cy="7" r="4" />
+    </>
+  ),
+  shield: <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />,
+  lock: (
+    <>
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </>
+  ),
+  'lock-open': (
+    <>
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+    </>
+  ),
+  chat: <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />,
+  voice: (
+    <>
+      <path d="M12 8 2.96 17.06a2.82 2.82 0 1 0 3.98 3.98L16 12" />
+      <circle cx="17" cy="7" r="5" />
+    </>
+  ),
+  signal: (
+    <>
+      <path d="M2 20h.01" />
+      <path d="M7 20v-4" />
+      <path d="M12 20v-8" />
+      <path d="M17 20V8" />
+      <path d="M22 4v16" />
+    </>
+  ),
   store: (
     <>
-      <path d="M4 10v10h16V10M3 10l2-6h14l2 6" />
-      <path d="M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M9 20v-6h6v6" />
+      <path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5" />
+      <path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" />
+      <path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05" />
     </>
   ),
   heart: (
     <>
       <path d="M20.8 8.7c0 5.5-8.8 11-8.8 11s-8.8-5.5-8.8-11A4.7 4.7 0 0 1 12 6.1a4.7 4.7 0 0 1 8.8 2.6Z" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1m-4-4-4 4m0 0-4-4m4 4V4" />
+    </>
+  ),
+  virustotal: (
+    <path d="M10.87 12L0 22.68h24V1.32H0zm10.73 8.52H5.28l8.637-8.448L5.28 3.48H21.6z" fill="currentColor" stroke="none" />
+  ),
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" />
+      <path d="M3 3v5h5m4-1v5l3 2" />
     </>
   ),
   patreon: (
@@ -135,8 +377,8 @@ export const iconPaths: Record<string, React.ReactNode> = {
   ),
   wiki: (
     <>
-      <path d="M12 5v16M3 4h5a4 4 0 0 1 4 2 4 4 0 0 1 4-2h5v15h-5a4 4 0 0 0-4 2 4 4 0 0 0-4-2H3V4Z" />
-      <path d="M6 8h3M6 12h3m6-4h3m-3 4h3" />
+      <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+      <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
     </>
   ),
   discover: (
@@ -178,8 +420,8 @@ export const iconPaths: Record<string, React.ReactNode> = {
   ),
   copy: (
     <>
-      <rect x="8" y="8" width="12" height="12" rx="2" />
-      <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
     </>
   ),
   refresh: (
@@ -229,7 +471,7 @@ export function Icon({ name }: { name: string }) {
       aria-hidden
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth={name === 'download' ? 2 : 1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
     >

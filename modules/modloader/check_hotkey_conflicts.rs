@@ -3,7 +3,7 @@ use crate::{SettingControl, read_manifest_path};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use shroudforge_hotkeys::Hotkey;
-use std::{fs, path::Path};
+use std::path::Path;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -112,6 +112,9 @@ pub fn validate_hotkey_configuration(
     config: &Value,
     changed_mod: Option<(&str, &Value, Option<bool>)>,
 ) -> Result<(), String> {
+    // Keep validating individual bindings on a Dedicated Server, but do not
+    // reject keyboard conflicts or client-only protected keys there.
+    let check_conflicts = !crate::paths::is_dedicated_server(root);
     let previous_config = crate::config::read_loader(root)?;
     let mut bindings = Vec::new();
     let protected = protected_hotkeys(config);
@@ -127,7 +130,7 @@ pub fn validate_hotkey_configuration(
             let previous_binding = previous_module
                 .and_then(|module| module.get("toggleKey"))
                 .and_then(|value| shroudforge_hotkeys::parse_value(value).ok().flatten());
-            if previous_binding.as_ref() != binding.as_ref() {
+            if check_conflicts && previous_binding.as_ref() != binding.as_ref() {
                 if let Some(binding) = &binding {
                     reject_protected_binding(binding, &protected)?;
                 }
@@ -150,21 +153,14 @@ pub fn validate_hotkey_configuration(
         }
     }
 
-    let packages = match fs::read_dir(crate::paths::mods_dir(root)) {
-        Ok(packages) => Some(packages),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(format!("Could not inspect mod hotkeys: {error}")),
-    };
-    for entry in packages.into_iter().flatten() {
-        let entry = entry.map_err(|error| format!("Could not inspect mod hotkeys: {error}"))?;
-        let package = entry.path();
-        if entry.file_name().to_string_lossy().starts_with('.')
-            || !entry
-                .file_type()
-                .map_err(|error| error.to_string())?
-                .is_dir()
-            || !package.join("mod.json").is_file()
-        {
+    let packages = crate::modpack::package_locations(&crate::paths::mods_dir(root))
+        .map_err(|error| format!("Could not inspect mod hotkeys: {error}"))?;
+    for location in packages {
+        if !location.pack_ready {
+            continue;
+        }
+        let package = location.path;
+        if !package.join("mod.json").is_file() {
             continue;
         }
         let manifest = match read_manifest_path(root, &package) {
@@ -191,7 +187,7 @@ pub fn validate_hotkey_configuration(
                     .setting_values
                     .get(&setting.key)
                     .and_then(|value| shroudforge_hotkeys::parse_value(value).ok().flatten());
-                if previous_binding.as_ref() != binding.as_ref() {
+                if check_conflicts && previous_binding.as_ref() != binding.as_ref() {
                     if let Some(binding) = &binding {
                         reject_protected_binding(binding, &protected)?;
                     }
@@ -265,6 +261,9 @@ pub fn validate_hotkey_configuration(
             }
         }
     }
+    if !check_conflicts {
+        return Ok(());
+    }
     bindings.sort_by(|left, right| left.id.cmp(&right.id));
     for current in bindings.iter().filter(|binding| binding.changed) {
         reject_protected_binding(&current.binding, &protected)?;
@@ -311,12 +310,11 @@ pub fn assess_hotkey_change(
             assess_binding(root, &config, binding, None)
         }
         HotkeyAssessmentTarget::Mod { id, key, values } => {
-            let package = crate::package_lookup::find_mod_package(root, id)
+            let package = crate::package_lookup::find_mod_package_by_reference(root, id)
                 .ok_or("mod package not found")?;
             let manifest = crate::config::read_manifest_path(root, &package)?;
             if !manifest.settings.iter().any(|setting| {
-                setting.key == *key
-                    && matches!(setting.control, Some(SettingControl::Keybind))
+                setting.key == *key && matches!(setting.control, Some(SettingControl::Keybind))
             }) {
                 return Err(format!("'{key}' is not a declared keybind setting"));
             }
@@ -324,7 +322,7 @@ pub fn assess_hotkey_change(
                 .get(key)
                 .ok_or_else(|| format!("Missing hotkey setting '{}.{key}'", id))?;
             let config = crate::config::read_loader(root)?;
-            assess_binding(root, &config, binding, Some((id, values, None)))
+            assess_binding(root, &config, binding, Some((&manifest.id, values, None)))
         }
     }
 }
@@ -336,24 +334,29 @@ fn assess_binding(
     changed_mod: Option<(&str, &Value, Option<bool>)>,
 ) -> Result<HotkeyAssessment, String> {
     let binding = shroudforge_hotkeys::parse_value(value)?;
-    let policy = binding.as_ref().and_then(|binding| {
-        let protected = protected_hotkeys(config);
-        binding.keyboard_scancodes().find_map(|scancode| {
-            protected
-                .cancel
-                .iter()
-                .any(|key| key.scancode == scancode)
-                .then_some(ProtectedHotkeyPolicy::Cancel)
-                .or_else(|| {
-                    protected
-                        .confirm
-                        .iter()
-                        .find(|key| key.scancode == scancode)
-                        .cloned()
-                        .map(ProtectedHotkeyPolicy::Confirm)
-                })
+    let check_conflicts = !crate::paths::is_dedicated_server(root);
+    let policy = if check_conflicts {
+        binding.as_ref().and_then(|binding| {
+            let protected = protected_hotkeys(config);
+            binding.keyboard_scancodes().find_map(|scancode| {
+                protected
+                    .cancel
+                    .iter()
+                    .any(|key| key.scancode == scancode)
+                    .then_some(ProtectedHotkeyPolicy::Cancel)
+                    .or_else(|| {
+                        protected
+                            .confirm
+                            .iter()
+                            .find(|key| key.scancode == scancode)
+                            .cloned()
+                            .map(ProtectedHotkeyPolicy::Confirm)
+                    })
+            })
         })
-    });
+    } else {
+        None
+    };
     if matches!(policy.as_ref(), Some(ProtectedHotkeyPolicy::Cancel)) {
         return Ok(HotkeyAssessment::Cancel);
     }
@@ -363,4 +366,60 @@ fn assess_binding(
         None => HotkeyAssessment::Allowed,
         Some(ProtectedHotkeyPolicy::Cancel) => unreachable!("cancel policy returned above"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    /// An installation with the World Editor module on F2 and a disabled mod
+    /// with a shortcut on F2, the game's executable named `game`.
+    fn installation(game: &str) -> std::path::PathBuf {
+        let root = std::env::temp_dir().join(format!("shroudforge-hotkeys-{game}-{}", uuid_like()));
+        let config_dir = shroudforge_loader_config::paths::config_dir(&root);
+        fs::create_dir_all(&config_dir).unwrap();
+        fs::write(root.join(game), b"").unwrap();
+        fs::write(
+            config_dir.join("modloader-config.json"),
+            br#"{"schemaVersion":1,"modules":{"worldEditor":{"enabled":true,"toggleKey":"SDL:59"}}}"#,
+        )
+        .unwrap();
+        let package = shroudforge_loader_config::paths::mods_dir(&root).join("ring");
+        fs::create_dir_all(package.join("src")).unwrap();
+        fs::write(
+            package.join("mod.json"),
+            br#"{"id":"ring","name":"Ring","version":"1.0.0"}"#,
+        )
+        .unwrap();
+        fs::write(
+            package.join("extended.mod.json"),
+            br#"{"schemaVersion":1,"enabled":false,"settings":{"keyRing":{"value":"SDL:59","label":"Ring","control":"keybind"}}}"#,
+        )
+        .unwrap();
+        fs::write(package.join("src").join("mod.lua"), b"return {}\n").unwrap();
+        root
+    }
+
+    fn uuid_like() -> u128 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    }
+
+    #[test]
+    fn a_dedicated_server_does_not_check_shortcut_conflicts() {
+        for (game, refused) in [("enshrouded.exe", true), ("enshrouded_server.exe", false)] {
+            let root = installation(game);
+            let config = crate::config::read_loader(&root).unwrap();
+            let result = validate_hotkey_configuration(
+                &root,
+                &config,
+                Some(("ring", &serde_json::json!({}), Some(true))),
+            );
+            assert_eq!(result.is_err(), refused, "{game}: {result:?}");
+            fs::remove_dir_all(root).unwrap();
+        }
+    }
 }

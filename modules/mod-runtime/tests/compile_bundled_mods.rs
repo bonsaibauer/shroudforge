@@ -1,9 +1,10 @@
 use mlua::Lua;
 
 #[test]
-fn bundled_lua_compiles() -> mlua::Result<()> {
+fn mod_package_lua_sources_compile() -> mlua::Result<()> {
     let lua = Lua::new();
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/mod-package-sources");
     for entry in walkdir::WalkDir::new(root)
         .into_iter()
         .filter_map(Result::ok)
@@ -22,7 +23,7 @@ fn crafting_scale_updates_loaded_recipes_and_restores_originals() -> mlua::Resul
     let lua = Lua::new();
     lua.globals().set(
         "crafting_source",
-        include_str!("../../../mods/sf-crafting-essentials/src/mod.lua"),
+        include_str!("fixtures/mod-package-sources/crafting-essentials/src/mod.lua"),
     )?;
     lua.globals().set(
         "overrides_source",
@@ -43,7 +44,8 @@ fn crafting_scale_updates_loaded_recipes_and_restores_originals() -> mlua::Resul
 fn world_editor_preserves_blueprints_and_blocks_unavailable_world_changes() -> mlua::Result<()> {
     let lua = Lua::new();
     let sources = lua.create_table()?;
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mods/world-editor/src");
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/mod-package-sources/world-editor/src");
     for entry in std::fs::read_dir(root).unwrap() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|extension| extension == "lua") {
@@ -54,8 +56,15 @@ fn world_editor_preserves_blueprints_and_blocks_unavailable_world_changes() -> m
         }
     }
     lua.globals().set("world_editor_sources", sources)?;
+    lua.globals().set(
+        "world_editor_v8_fixture",
+        include_str!("../../../modules/schematics/schemas/8/manifest.example.json"),
+    )?;
     let extension: serde_json::Value =
-        serde_json::from_str(include_str!("../../../mods/world-editor/extended.mod.json")).unwrap();
+        serde_json::from_str(include_str!(
+            "fixtures/mod-package-sources/world-editor/extended.mod.json"
+        ))
+        .unwrap();
     let settings = lua.create_table()?;
     for (name, definition) in extension["settings"].as_object().unwrap() {
         match &definition["value"] {

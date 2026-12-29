@@ -73,14 +73,21 @@ export type ModDependencyInfo = {
   status: string
 }
 
+export type ModReleaseChannel = 'release' | 'beta' | 'alpha'
+
 export type ModInfo = {
+  instanceKey?: string
+  packId?: string | null
+  nativeOnly?: boolean
   revision: string
   id: string
   name: string
   version: string
+  releaseChannel?: ModReleaseChannel | null
   dependencies: ModDependencyInfo[]
   ecosystem: 'EML' | 'SF'
   target: string
+  environment?: string
   asset: boolean
   runtime: boolean
   description?: string

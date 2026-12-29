@@ -76,7 +76,7 @@ pub(crate) fn stage_mod_in_storage(
 }
 
 pub(crate) struct LocalModStage {
-    path: PathBuf,
+    pub(crate) path: PathBuf,
 }
 
 impl LocalModStage {

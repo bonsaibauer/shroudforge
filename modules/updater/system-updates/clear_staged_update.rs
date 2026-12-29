@@ -1,5 +1,4 @@
 use crate::check_update_cancelled::cancel_path;
-use crate::write_update_status::write_status;
 use std::{fs, io::Write, path::Path};
 
 pub(crate) fn clear_system_update(root: &Path, run_token: Option<&str>) -> Result<(), String> {
@@ -30,10 +29,7 @@ pub(crate) fn clear_system_update(root: &Path, run_token: Option<&str>) -> Resul
     }
     // The worker owns staged files while the queue is running. It removes them
     // after observing this signal, once it has left the active operation.
-    write_status(
-        root,
-        "cancelled",
-        "Cancellation requested. Waiting for the updater to stop safely",
-    );
+    // A request is not a completed cancellation. In particular, a delayed
+    // signal for an old run must not overwrite the current run's status.
     Ok(())
 }

@@ -6,7 +6,8 @@
 #include <algorithm>
 
 namespace WorldRuntime {
-bool SpawnEntity(const std::uint64_t template_uuid[2], const double position[3],
+bool SpawnEntityForSession(std::uint64_t expected_session,
+                 const std::uint64_t template_uuid[2], const double position[3],
                  const double rotation[4], std::uint32_t tracking, std::uint32_t flags,
                  std::uint32_t* entity_handle, std::uint32_t* outcome) {
     if (!outcome) return false;
@@ -14,8 +15,9 @@ bool SpawnEntity(const std::uint64_t template_uuid[2], const double position[3],
     if (!entity_handle) return false;
     *entity_handle = 0;
     if (!template_uuid || !position || !rotation || !tracking || flags) return false;
-    const auto session = KfcRuntimeWorldSessionId();
+    const auto session = expected_session;
     if (!session) return false;
+    if (KfcRuntimeWorldSessionId() != session) { *outcome = 5; return false; }
     ImpactRuntime::BuildingPropSpawnReceipt receipt;
     using Result = ImpactRuntime::BuildingPropSpawnResult;
     auto submitted = Result::Unavailable;
@@ -61,6 +63,13 @@ bool SpawnEntity(const std::uint64_t template_uuid[2], const double position[3],
     EcsRuntime::MarkSessionWriteUncertain(session, "native-building-spawn-readback-unconfirmed");
     return false;
 }
+
+bool SpawnEntity(const std::uint64_t template_uuid[2], const double position[3],
+                 const double rotation[4], std::uint32_t tracking, std::uint32_t flags,
+                 std::uint32_t* entity_handle, std::uint32_t* outcome) {
+    return SpawnEntityForSession(KfcRuntimeWorldSessionId(), template_uuid, position,
+        rotation, tracking, flags, entity_handle, outcome);
+}
 }
 
 extern "C" {
@@ -68,5 +77,13 @@ bool __cdecl KfcRuntimeWorldEntitySpawn(const std::uint64_t* template_uuid, cons
     const double* rotation, std::uint32_t tracking, std::uint32_t flags,
     std::uint32_t* entity_handle, std::uint32_t* outcome) {
     return WorldRuntime::SpawnEntity(template_uuid, position, rotation, tracking, flags, entity_handle, outcome);
+}
+
+bool __cdecl KfcRuntimeWorldEntitySpawnForSession(std::uint64_t expected_session,
+    const std::uint64_t* template_uuid, const double* position, const double* rotation,
+    std::uint32_t tracking, std::uint32_t flags, std::uint32_t* entity_handle,
+    std::uint32_t* outcome) {
+    return WorldRuntime::SpawnEntityForSession(expected_session, template_uuid, position,
+        rotation, tracking, flags, entity_handle, outcome);
 }
 }

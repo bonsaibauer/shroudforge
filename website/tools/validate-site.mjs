@@ -146,9 +146,15 @@ async function validate() {
     published_at: release.publishedAt,
     html_url: release.releaseUrl,
     assets: [
-      { name: release.asset.name, state: "uploaded", browser_download_url: release.asset.url, size: release.asset.size, download_count: release.asset.downloadCount },
-      { name: release.checksum.name, state: "uploaded", browser_download_url: release.checksum.url },
-      ...(release.securityReport ? [{ name: release.securityReport.name, state: "uploaded", browser_download_url: release.securityReport.url }] : []),
+      ...(release.asset ? [
+        { name: release.asset.name, state: "uploaded", browser_download_url: release.asset.url, size: release.asset.size, download_count: release.asset.downloadCount, digest: `sha256:${release.checksum}` },
+      ] : []),
+      ...release.downloads.flatMap((file) => [
+        { name: file.name, state: "uploaded", browser_download_url: file.url, size: file.size, digest: `sha256:${file.checksum}` },
+      ]),
+      ...(release.securityReport ? [
+        { name: release.securityReport.name, state: "uploaded", browser_download_url: release.securityReport.url, digest: `sha256:${release.securityReport.checksum}` },
+      ] : []),
     ],
   }));
   const normalized = normalizeReleases(raw, config.repository);
@@ -158,15 +164,24 @@ async function validate() {
   for (let index = 0; index < feed.releases.length; index++) {
     const release = feed.releases[index];
     if (index) assert(compareReleases(feed.releases[index - 1], release) <= 0, "Website releases are not sorted by descending version and build.");
-    assert(links.has(release.asset.url), `Release download is not rendered: ${release.tag}`);
-    assert(links.has(release.checksum.url), `Release checksum is not rendered: ${release.tag}`);
+    if (release.asset) {
+      assert(links.has(release.asset.url), `Release download is not rendered: ${release.tag}`);
+      assert(html.includes(release.checksum), `Release checksum is not rendered: ${release.tag}`);
+    }
     assert(links.has(release.releaseUrl), `Release notes are not rendered: ${release.tag}`);
+    for (const file of release.downloads) {
+      assert(links.has(file.url), `Platform download is not rendered: ${file.name}`);
+      if (file.checksum) assert(html.includes(file.checksum), `Platform checksum is not rendered: ${file.name}`);
+    }
   }
   const recommended = feed.releases.find(release => !release.prerelease);
   if (recommended) assert(software.softwareVersion === recommended.version, "Software metadata must describe the latest stable version.");
 
   for (const relative of ["assets/styles.css", "assets/filters.js", "assets/installation-guide.js", "assets/mod-settings.css", "assets/mod-settings.js", "assets/schemas.css", "assets/schemas.js", "assets/api-tools.css", "assets/api-tools.js", "assets/theme.js", "assets/hammer.png", "assets/favicon.ico", "assets/inter-latin.woff2", "licenses/Inter-OFL.txt"]) {
     await readRequired(relative);
+  }
+  for (const platform of ["windows", "linux", "macos", "tools"]) {
+    await readRequired(`assets/downloads/icon-${platform}.svg`);
   }
   const previewServer = await fs.readFile(path.resolve(import.meta.dirname, "preview-site.mjs"), "utf8");
   assert(previewServer.includes('".svg": "image/svg+xml"'), "The local website preview must serve SVG badge and Modloader icons with the correct image MIME type.");
@@ -251,6 +266,26 @@ async function validate() {
   }
   await validateLocalLinks(schemaTags, siteUrl, "schemas/index.html");
   const schemaNames = ["manifest.schema.json", "extended.mod.schema.json", "mod-locale.schema.json"];
+  const packSchema = JSON.parse(await readRequired("schemas/1.8.2/modpack.schema.json"));
+  const packExample = JSON.parse(await readRequired("schemas/1.8.2/modpack.example.json"));
+  assert(packSchema.$id === `${siteUrl}/schemas/1.8.2/modpack.schema.json`, "The modpack schema URL must match its published location.");
+  assert(packExample.$schema === packSchema.$id && packExample.id && !('formatVersion' in packExample), "The example must reference the published modpack schema.");
+  assert((await readRequired("schemas/1.8.2/format.txt")).includes("modpack.json"), "The modpack archive contract must be published.");
+  assert(schemaHtml.includes('href="/schemas/1.8.2/modpack.schema.json"'), "The schema catalog must link to the modpack schema.");
+  const blueprintSchema = JSON.parse(await readRequired("schemas/sfbp/8/manifest.schema.json"));
+  const blueprintExample = JSON.parse(await readRequired("schemas/sfbp/8/manifest.example.json"));
+  for (const name of ["manifest.schema.json", "manifest.example.json", "format.txt"]) {
+    const canonicalSource = await fs.readFile(path.resolve(import.meta.dirname, `../../modules/schematics/schemas/8/${name}`), "utf8");
+    assert(await readRequired(`schemas/sfbp/8/${name}`) === canonicalSource, `The published blueprint ${name} must match its canonical schema.`);
+  }
+  assert(blueprintSchema.$id === "https://shroudforge.net/schemas/sfbp/8/manifest.schema.json" && blueprintExample.$schema === blueprintSchema.$id && blueprintExample.formatVersion === 8, "Blueprint format 8 must publish its JSON schema and matching example.");
+  assert(schemaHtml.includes('href="https://shroudforge.net/schemas/sfbp/8/manifest.schema.json"') || schemaHtml.includes(`/schemas/sfbp/8/manifest.schema.json`), "The schema catalog must expose blueprint format 8.");
+  assert((await readRequired("schemas/sfbp/8/format.txt")).includes("formatVersion 8"), "The blueprint format 8 semantic contract must be published.");
+  for (const [sourceName, publishedName] of [["format.txt", "v7.txt"], ["sfbp_v7.lua", "v7.lua"]]) {
+    const legacySource = await fs.readFile(path.resolve(import.meta.dirname, `../../modules/schematics/schemas/7/${sourceName}`), "utf8");
+    assert(await readRequired(`schemas/sfbp/${publishedName}`) === legacySource, `The published legacy blueprint reference ${publishedName} must match its canonical source.`);
+  }
+  assert(schemaHtml.includes("/schemas/sfbp/v7.txt") && schemaHtml.includes("/schemas/sfbp/v7.lua"), "The schema catalog must retain V7 documentation for legacy conversion.");
   const snapshotDirectory = path.resolve(import.meta.dirname, "../schema-snapshots");
   const versions = (await fs.readdir(snapshotDirectory, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name);
   assert(versions.includes(repositoryVersion), "The current versioned schema snapshot is missing.");

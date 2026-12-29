@@ -22,6 +22,7 @@ modules/                       # Product modules and application entrypoints
   entrypoints/                # Loader application and Windows DLL entrypoints
   modloader/                  # Find, read, check and configure mods
     ui/                       # Modloader window and its views
+  schematics/                 # Local SFBP library, validation, Lua API bridge and library view
   player-name/                # Resolve the Modloader name from the published native runtime cache
   updater/                    # Check, download and install updates
     ui/                       # Its update views
@@ -57,7 +58,7 @@ modules/                       # Product modules and application entrypoints
     profiles/                 # Complete approved profiles for individual game builds
   game-profile-discovery/     # Optional native beta-profile preparation from exact cached images
 kfc-parser/                   # Direct parser Git submodule
-mods/                         # Independent Lua mod packages, including world-editor
+mods/                         # Player install guide copied into the release ZIP
 dev/
   build/                      # Product, runtime, website, and complete dev/release build actions
   parser/                     # Prepare the pinned parser submodule integration
@@ -109,7 +110,26 @@ The manifest access declarations are **patch**, **export**, **runtime**, and **r
 
 Runtime mods have separate Lua environments. The loader selects a matching profile automatically or uses the player's selected profile. When the detected build differs, it reports a warning and enables operations that resolve against the live executable. When a mod stops, the loader asks it to clean up and releases its runtime handles.
 
-Native DLL handles are process-owned. `modules/modloader/dll_manager.rs` detects installed native components and resolves INI declarations, local selections, compatibility profiles and `dinput8-chain.ini` into one ordered plan. Chain entries must resolve inside a direct installed mod package. `mod_profiles.rs` reads data-only mod adapters independently of installed files. Manifest overlays preserve existing capabilities and add profile capabilities without duplicates. `modules/mod-runtime/native_dlls.rs` owns loading, canonical path deduplication, DirectInput provider registration and status. Ordinary DLLs own their internal startup. A DLL that belongs to a mod may also export `ShroudforgeModNativeInit` (`modules/mod-runtime/native_bridge/shroudforge_mod_native.h`): the loader calls it once after the load and the DLL registers functions that only the same mod's Lua code reaches through `shroudforge.native`. The bridge grants no game access. The bootstrap prepares this plan before releasing the game entrypoint. DLLs stay loaded until process exit, so changed native selections require a game restart. Reading the inventory never executes DLLs or rewrites mod files.
+Native DLL handles are process-owned. `modules/modloader/dll_manager.rs` detects installed native components and resolves INI declarations, local selections, compatibility profiles and `dinput8-chain.ini` into one ordered plan. Chain entries must resolve inside a direct installed mod package. `mod_profiles.rs` reads data-only mod adapters independently of installed files. Manifest overlays preserve existing capabilities and add profile capabilities without duplicates. `modules/mod-runtime/native_dlls.rs` owns loading, canonical path deduplication, DirectInput provider registration and status. Ordinary DLLs own their internal startup. A DLL that belongs to a mod may also export `ShroudforgeModNativeInit` (`modules/mod-runtime/native_bridge/shroudforge_mod_native.h`): the loader calls it once after the load and the DLL registers functions that only the same mod's Lua code reaches through `shroudforge.native`. Mod bridge ABI 3 appends optional lifecycle-factory registration to the same host table and stores its accepted factory in that DLL's process record. The runtime validates its callback table later on the activation owner thread. No second plugin export is queried. Registration grants no game access. Activation-scoped host services retain their existing package, thread and generation checks. The bootstrap prepares this plan before releasing the game entrypoint. DLLs stay loaded until process exit, so changed native selections require a game restart. Reading the inventory never executes DLLs or rewrites mod files.
+
+Managed native callbacks participate in `modules/mod-runtime/ingame/`'s existing
+package lifecycle. The common dependency plan controls activation. Lua `on_load`
+runs before native initialization. One traversal schedules due Lua updates and
+per-tick native updates. A failure in either uses the same retryable package
+cleanup. Lua unload and automatic override restoration precede native teardown,
+and the active scope remains until both finish. Native-only packages with
+registered callbacks need no empty Lua script. Lua and native map/overlay
+consumers share this activation generation and the same service owner.
+
+Mod bridge ABI4 retains only a reserved unpublished-draft tail which returns
+unsupported. Packages cannot register Stage/Prepare callbacks or query hook
+approval services. Profile-bound framework preparation is internal to the
+existing bootstrap. Lifecycle and Services INI keys are not interpreted.
+Map/overlay preparation comes from the resolved package capability plan.
+Lua functions under runtime.world.map/environment/hud and runtime.overlay use
+the same native store/renderer as SDK adapters. Their canonical declarations
+generate the editor and website API documentation. No second loader, scheduler,
+input registry, notification feed or game-profile catalog is introduced.
 
 ## The two mod information files
 
@@ -127,6 +147,8 @@ An EML package may not have **extended.mod.json**. `ensure_eml_extension.rs` cre
 ## Lua functions and compatibility
 
 Lua declarations and mod execution belong to **modules/mod-runtime/lua/**. EML v1 and ShroudForge v1 keep their versioned contracts. Runtime calls use the standalone **modules/game-runtime/bridge/** crate. The transport module owns its own Lua transport binding. These boundaries keep the same public mod API.
+
+**modules/schematics/** owns SFBP validation, local library file operations, catalog-import metadata, legacy library migration, the library view and the Lua API bridge implementation. The Modloader host supplies UI requests and the updater supplies verified catalog bytes. **modules/mod-runtime/lua/** registers the module-owned bridge in the public ShroudForge API. The World Editor Lua package calls that API and does not access library files itself. The module enabled setting is stored with the other module preferences in **modules/loader-config/**.
 
 The [API reference](https://bonsaibauer.github.io/shroudforge/en/#api) is generated from the current function definitions. EML v1 keeps its established names and behavior. A breaking change to the ShroudForge API requires affected mods to be updated.
 
@@ -156,7 +178,13 @@ setting and assign it in Compatibility → Hotkeys.
 
 ## Offline help and UI events
 
-`modules/game-runtime/native/main-menu/` owns the native Enshrouded **Mods** entry. It resolves the menu builder and entry renderer from the loaded executable's string references and decoded call graph, independently of ECS profiles. The native callback and `shroudforge.ui.toggle_modloader()` signal the same per-game-process event consumed by `modules/modloader/ui/host/native_menu_toggle.rs`. That host also publishes the existing `general.showNativeModMenu` setting through the visibility event. Native lifecycle and diagnostics include the menu binding.
+`modules/game-runtime/native/main-menu/` owns the native Enshrouded **ShroudForge** entry. It resolves the menu builder and entry renderer from the loaded executable's string references and decoded call graph, independently of ECS profiles. Managed clients use `modules/entrypoints/loader/desktop_hotkeys.rs` to consume the open event and publish the existing `general.showNativeModMenu` setting through the visibility event. `modules/loader-config/desktop.rs` activates the single native desktop instance, including Wine-to-host requests. `modules/entrypoints/desktop/activation.rs` validates and routes those requests. Legacy standalone windows retain `modules/modloader/ui/host/native_menu_toggle.rs`. Native lifecycle and diagnostics distinguish installed hooks, visibility and actual drawing.
+
+`modules/loader-config/client_profiles.rs` owns named client mod setups in the existing loader configuration. These are distinct from game-build compatibility profiles. It switches the canonical mods path and profile-owned settings in one atomic configuration write. `client_profile_lease.rs` pins that selection during a game session or mod operation. The existing sidebar picker composes `modules/modloader/ui/client-profiles.tsx`. Package consumers continue using `paths::mods_dir`, and queued mod operations bind the selected profile ID and revision.
+
+`modules/updater/client_profiles.rs` joins this lifecycle to the existing catalog registry and verified recycle-bin backups. Catalog receipts are partitioned by profile in the same state section. Recycled mods retain their original profile identity. Native Unix process checks and configured storage paths share `loader-config/resolve_installation_paths.rs::host_game_path` for Wine path mapping.
+
+`modules/updater/system-updates/queue_installation.rs::resume_client_installation` continues desktop installation through the existing system-update queue and transaction. The Windows NSIS hook invokes the installed desktop's `--finish-installation` entrypoint and waits for completion. Desktop startup resumes pending client installations on all native desktop platforms. There is no separate migration action or file-copy engine.
 
 `modules/game-profile-discovery/` owns optional native `beta_*` profile preparation, exact baseline executable caching, original-image address and layout comparison, proof output, and its inline settings view on the game-profile card. It is linked statically into the existing KFC runtime. The shared runtime catalog reader owns configuration/path inputs and normal-profile precedence. Discovery defaults to enabled and preserves an explicit disabled preference, uses the existing cache and profile catalog, and generates no profile when code/data/layout evidence is unresolved. Developer capture and full-copy review remain under `runtime-diagnostics/diagnostics-jobs/game_inspection/`.
 
@@ -173,9 +201,11 @@ A file contains the implementation of the action named by that file. Related hel
 | Find installed mods | `modules/modloader/find_installed_mods.rs` |
 | Provide the selected character name to Lua and the Modloader | `modules/game-runtime/native/main-menu/resolve_character_selection.cpp` derives the original selected-entry/name contract from the existing menu builder. `manage_native_main_menu.cpp` observes changes during its existing UI callback and owns copied name bytes. The optional ABI, Rust bridge and `runtime.player.name()` read that cache. The existing runtime status publication carries the same value to `modules/player-name/lib.rs`, which applies the Modloader manual/default-name policy without process access or a reader thread. |
 | Read a mod's information and locale catalogs | `modules/modloader/read_mod_manifest.rs`, `modules/modloader/read_mod_locale_catalogs.rs`, `modules/modloader/resolve_mod_locale.rs` |
+| Manage the local SFBP library, validate files, migrate legacy exports or change its Lua API bridge | `modules/schematics/` |
 | Save mod settings | `modules/modloader/save_mod_settings.rs` |
 | Parse SDL scancode shortcuts, observe keyboard input, or edit the shared shortcut field | `modules/hotkeys/` |
 | Check declared module and mod shortcut conflicts | `modules/modloader/check_hotkey_conflicts.rs` |
+| Check a mod's requirement on the installed ShroudForge release | `modules/modloader/require_shroudforge_release.rs` |
 | Change a mod's enabled state | `modules/modloader/set_mod_enabled.rs` |
 | Create a missing EML compatibility extension | `modules/modloader/ensure_eml_extension.rs` |
 | Check the revision, validate, and write changed mod configuration | `modules/modloader/update_mod_configuration.rs` |
@@ -205,6 +235,7 @@ A file contains the implementation of the action named by that file. Related hel
 | Publish or recover a changed game-file set | `modules/game-files/game_file_transaction.rs` |
 | Apply game-file mods before startup | `modules/entrypoints/loader/asset_preparation/prepare_startup_assets.rs` |
 | Select and run a runtime diagnostics job, export its results, or execute Lua, Python, Rust and mod actions | `modules/runtime-diagnostics/diagnostics-jobs/**/*.job.json` defines all built-in jobs using `catalog/diagnostic-job.schema.json` and the shared parser. The module owns `session/`, `catalog/`, `collectors/` and `execution/`. `execution/write_job_exports.rs` owns `JobExports` under the configured exports folder at `diagnostics/<job-id>/`. Messages use the shared Debug Log. Lua jobs live under `world-editor/`, Python jobs and imports under `game_inspection/`, compiled Rust job actions live alongside their definitions under `game_inspection/`, and tests and fixtures remain under `modules/runtime-diagnostics/tests/`. `modules/mod-runtime/ingame/run_diagnostic_job.rs` hosts the active mod sandbox, Rust actions and canonical mod-action call. |
+| Spawn and destroy props on a background thread for `runtime.world.entity.start_spawn` and `start_destroy` | `modules/mod-runtime/lua/ingame/world/change_entities_in_background.rs` |
 | Measure runtime operations | `modules/runtime-diagnostics/collectors/operation_timings.rs` |
 | Report connection health | `modules/transport/report_network_health.rs` |
 | Split logical network messages larger than one Steam packet into fragments | `modules/transport/split_network_message.rs` |
@@ -227,15 +258,33 @@ The native C++ runtime is built and shipped with the loader. It is not a separat
 
 A **profile** is reviewed information for a particular Enshrouded build and target, such as the client. It tells supported native operations which game structures to use. Approved profiles are under **modules/game-runtime/profiles/** and are shipped as JSON files in the configured **runtime/profiles/** directory. Both native readers use this external catalog, without embedded profile copies.
 
+`native/engine-hooks/publish_engine_hook.*` owns executable relay publication
+and guarded reverse restoration for both generic world hooks and map capture.
+Their existing runtime owners keep separate receipt batches and control locks
+because activation and retirement differ. The common publisher owns allocation,
+read/execute protection, relative branches and the checked executable writer.
+Publication never grants game-build approval or held-entry qualification.
+Restoration refuses foreign replacement bytes and retains the affected receipt.
+Published relay allocations remain mapped until process exit.
+
+`modules/game-runtime/native/engine-hooks/owned_span_proof.*` owns the single
+process publication store for native executable-span evidence. Camera
+publication through `owned_executable_span.*`, direct shared-call publication,
+the C observation service and activation proof leases use that same store.
+`owned_executable_span.*` retains the bounded main-image reader and its C-facing
+classification adapter. The package validation registry owns registrations,
+leases and revoke/drain, without keeping a second publication collection.
+Neither API grants a mod authority to install an engine hook.
+
 `modules/game-runtime/native/impact/` owns typed adapters for separately admitted original Impact operations and resolves their callbacks by registered name. `native/ecs/resolve_entity_command_queue.*` validates the original queue and its ownership for those adapters. `native/building/remove_building_prop.cpp` connects entity destruction to the existing ABI and confirms completion through the session-bound entity reader. Queue submission and confirmed world effects are distinct results. The Lua availability policy lives in `modules/mod-runtime/lua/ingame/check_ingame_access.rs`.
 
 `native/code-inventory/resolve_original_call_graph.*` decodes bounded original control flow with Zydis and follows direct calls from registered names. It owns code selection evidence and the shared exact-byte evidence checks used by spawn and voxel writes, not permission to invoke arbitrary functions. `native/impact/submit_building_prop_spawn.*` validates and submits the original building helper with owned command arguments. `native/building/spawn_building_prop.cpp` confirms the exact allocated entity ID and required building components before returning its handle. `native/voxels/write_registered_voxel_grid.*` owns the admitted exact-cell Store writer, aligned chunk preservation, readback, rollback and session fencing. `read_registered_voxel_grid.*` owns the canonical `PinnedRegion` reader used by public reads and writer snapshots/readback. The existing public voxel entrypoint owns bounded retries only for rejection before dispatch.
 
-The Lua World Editor under `mods/world-editor/src/` owns blueprint planning and its session-bound undo journal. `operations.lua` waits for temporary native readiness before placement. `history.lua` restores recorded cells and removes placed props by their handles, independently of the game's bounded undo history. `mod.lua` refreshes readiness and `preview.lua` publishes it through the existing editor-state export.
+The Lua World Editor package is maintained separately in the `shroudforge-mods` repository. Within `world-editor/src/`, `operations.lua` owns blueprint planning and waits for temporary native readiness before placement. `history.lua` restores recorded cells and removes placed props by their handles, independently of the game's bounded undo history. `mod.lua` refreshes readiness and `preview.lua` publishes it through the existing editor-state export.
 
 The dedicated-server coordinators in `operations.lua` and `history.lua` pass the authenticated peer's validated anchor and undo transaction into those same placement and restoration actions. They do not duplicate native feature requirements, grid validation or availability sampling. `p2p.lua` owns framing, transfer integrity, authorization callbacks and result delivery. The editor callback interval is 100 ms. Additional client readiness observations run at most once per two accumulated callback seconds and pause during active work.
 
-The online capture action sends the selection through `p2p.lua`, runs the canonical capture on the server and returns V7 content for client validation and `library.lua::save_capture`. Local and remote captures share unique naming and file writes. `p2p.lua` owns the bounded FIFO request queue, separate peer upload buffers and peer/request receipts. `operations.lua` keeps each peer's latest native undo journal and only activates one journal during a serialized operation. `history.lua` restores and releases only the matching peer's journal. A confirmed journal does not block another paste action. Partial recovery does. These journals remain session-bound and in memory.
+The online capture action sends the selection through `p2p.lua`, runs the canonical capture on the server and returns V8 content for client validation and `library.lua::save_capture`. Local and remote captures share unique naming and file writes. `p2p.lua` validates V8 content before client upload and before server dispatch, then owns the bounded FIFO request queue, separate peer upload buffers and peer/request receipts. `operations.lua` keeps each peer's latest native undo journal and only activates one journal during a serialized operation. `history.lua` restores and releases only the matching peer's journal. A confirmed journal does not block another paste action. Partial recovery does. These journals remain session-bound and in memory.
 
 See [Lua and native runtime](../runtime/native-runtime-and-game-profiles.en.md) for the runtime, interface, and profile workflow.
 
@@ -245,16 +294,12 @@ The release ZIP contains these main program files:
 
 | Installed file | What it is for |
 | --- | --- |
-| **winmm.dll** | Starts the ShroudForge bridge beside Enshrouded. |
-| **dbghelp.dll** | Windows proxy and normal game-imported entry to the ShroudForge bridge. |
-| **dinput8.dll** | Alternative bootstrap and DirectInput chain host for native mods selected by the DLL Manager. |
-| **shroudforge/shroudforge-runtime.dll** | Loader library used by the bridge. |
+| **dinput8.dll** | Single Windows proxy and ShroudForge bootstrap entry. It forwards system DirectInput exports, retains the embedded DbgHelp ABI and hosts the DirectInput chain dispatcher. |
 | **shroudforge/shroudforge.exe** | Main program: launcher, command-line tools, and linked ShroudForge modules. |
 | **shroudforge/shroudforge-updater.exe** | Owns update checks and actions, queued work, versioned migration jobs, and recycle-bin operations. The Modloader UI sends actions to its request mode. |
-| **shroudforge/kfc-runtime.dll** | Native runtime used for approved in-game operations. |
 | **shroudforge/version.json** | Release version and list of files managed by system updates. |
 | **shroudforge/config/modloader-config.json** | Loader and module settings, including custom storage locations. |
-| **mods/<id>/** | Mod packages included in the release. |
+| **mods/README.md** | Install guide for mod packages. |
 
 ShroudForge also creates or updates these working files as you use it:
 
@@ -272,7 +317,7 @@ ShroudForge also creates or updates these working files as you use it:
 
 The Settings → Storage locations page can redirect the mods, status, logs, cache, exports, updates, UI-data, and runtime-data folders. Those paths resolve through `modules/loader-config/resolve_installation_paths.rs`; modules should use that resolver instead of constructing paths themselves. The game install root, configuration file, and injected DLL locations stay fixed because the Windows bootstrap needs them before the configurable storage paths can be read. Selecting a folder changes where new files are written; it does not copy existing files. A custom mods folder outside the game directory may not be discovered by EML.
 
-System updates manage the program files and bundled mods. They do not replace **modloader-config.json**, the selected status file, the write lock, or the mod-update check lock. Bundled mod files are installed under the configured mods folder.
+System releases manage the program files and the **mods/README.md** install guide. They do not replace **modloader-config.json**, the selected status file, the write lock, or the mod-update check lock. Separately installed mod packages stay under the configured Mods folder and use the mod-package installation workflow for updates.
 
 ## Build and development actions
 
@@ -280,37 +325,48 @@ Run commands from the repository root. Each PowerShell file performs the action 
 
 Initialize the Git submodules before building. The pinned parser revision includes the recorded integration, checked with `./dev/parser/prepare_parser.ps1`. The script can also prepare the legacy revision from its recorded patch. Local development and release entrypoints share the full build, tests, and packaging sequence. A version-branch push publishes a prerelease. Manually running the release workflow publishes a regular release and marks it latest. Both entrypoints prepare the parser themselves.
 
-Both GitHub workflows use separate Windows runners for native components, proxy DLLs, the main Rust build and diagnostics tests. The native job builds the runtime and bootstrap and runs the bootstrap tests. The main Rust job calls the selected entrypoint with `-RustOnly -SkipProxies -SkipDiagnostics`, building both frontends and Rust programs and running the main test group. Diagnostics run through `run_workspace_tests.ps1 -RustOnly -TestGroup Diagnostics`. Packaging waits for all four jobs and combines their verified outputs through `package_release.ps1`. The Rust artifact also carries the pinned SDL license required by packaging. The existing malware scans, unified security report and publication gates consume that package.
+Both GitHub workflows use separate Windows runners for native compilation, the proxy static library, the Rust workspace, the merged native entrypoint and diagnostics. `build_kfc_runtime.ps1 -ExportBuildInputs` compiles concurrently with Rust and exports CMake's native objects, embedded license resource and static dependencies as an artifact of the same run. `build_windows_bootstrap.ps1 -NativeInputDirectory` imports those objects and links the proxy, Rust Modloader and KFC runtime into `dinput8.dll`, then CI runs the bootstrap gate checks. Local builds still compile through the same CMake target. The main Rust job calls the selected entrypoint with `-RustOnly -SkipProxies -SkipDiagnostics`, building the frontend and Rust programs and running the main test group. Diagnostics run through `run_workspace_tests.ps1 -RustOnly -TestGroup Diagnostics`. Runtime packaging waits for these jobs, but not desktop platforms, and combines their outputs through `package_release.ps1`. Its artifact also carries the pinned SDL license. Platform packages remain in their original artifacts, avoiding another combined upload. Trivy, VirusTotal and publication consume the packages. Publication still requires all platform builds to succeed.
 
-The shared composite action at `.github/actions/restore-build-caches/action.yml` caches npm downloads and external Rust dependencies. Main and diagnostics jobs have separate immutable dependency-cache scopes, shared across dev and release workflows. Only the main job sets up Node/npm. Rust dependency keys cover the compiler, runner image, SDK/toolset, Cargo configuration and workspace manifests; rust-cache adds lockfile hashes. Node/npm versions and packaging scripts do not invalidate the external Rust dependency cache. Own Rust workspace crates, generated frontends, native runtime outputs and release ZIPs are not cached. Cargo compilation still runs with `--locked` after dependency restore.
+`.github/actions/build-platform/action.yml` owns the shared platform setup, checks, caches, compilation and artifact transfer. `platform-packages.yml` runs platform checks concurrently with packaging for Windows x64, Linux x64/ARM64 and macOS universal. Both macOS builds share one host test job. All checks still gate publication. Native Windows ARM64 is paused in the matrix and receiver inventory. `package_platform.ps1 -MacTarget` builds one architecture using Tauri's `build --no-bundle`, then transfers CLI and desktop binaries in a tar archive preserving executable permissions. The macOS packaging job waits only for those two architectures. `-BundleOnly` merges and verifies both binaries with `lipo`, then invokes Tauri `bundle` once. The existing universal DMG/CLI filenames are unchanged. Compiler inputs and bundle configuration remain in the same packaging script.
 
-`dev/build/get_component_cache_context.ps1` owns the component fingerprints. Proxy DLL caches additionally hash the repository working sources, Git index (including uninitialized submodule revisions), parser sources and local Cargo path dependencies. The proxy wrapper recomputes the context before accepting both DLLs, checks the manifest, lengths and SHA-256 hashes and verifies copied bytes. An outdated supplied context or invalid artifact triggers source compilation. SDL uses a separate exact cache key covering its sources, build recipe, Cargo contract, CMake and toolchain. The hotkey build script independently checks SDL source/recipe hashes, target, CRT, profile and flags, then imports the verified SDL library and private configuration header into its own Cargo output directory. The small keyboard adapter is always built normally. Invalid SDL artifacts trigger the normal pinned-source build. Component caches have no prefix fallback. External file or environment inputs introduced by future custom build scripts must be represented in their fingerprint contracts.
+The shared composite action at `.github/actions/restore-build-caches/action.yml` caches npm downloads and external Rust dependencies. Main, diagnostics and each desktop/CLI platform phase have separate immutable dependency-cache scopes, shared across dev and release workflows. Main and platform jobs set up Node/npm. Main/diagnostics dependency keys cover the compiler, runner image, SDK/toolset, Cargo configuration and workspace manifests. Platform jobs provide their runner OS/architecture/image and build-configuration fingerprint through `toolchain-key`, avoiding the x64 MSVC-specific fingerprint on Linux and macOS. Rust-cache adds compiler, manifest and lockfile hashes. Node/npm versions do not invalidate the external Rust dependency cache. Own Rust workspace crates, generated frontends, native runtime outputs and release packages are not cached. Cargo compilation still runs with `--locked` after dependency restore.
 
-The main Rust test invocation excludes `shroudforge-runtime-diagnostics`, whose test-only `mlua/serialize` feature therefore does not expand the product test graph. Local full builds run both groups by default in the same Cargo target directory. `-SkipProxies` and `-SkipDiagnostics` are valid only with `-RustOnly`; local full packaging cannot accidentally reuse old proxy outputs through these switches. Native runtime compilation accepts `-ParallelJobs` (default 2), capped to the available processor count. SDL uses up to two MSVC compiler processes. Cargo builds and test groups emit `--timings` HTML reports, uploaded independently for main, proxy and diagnostics jobs even when an earlier step fails and reports are available.
+`dev/build/get_component_cache_context.ps1` owns the component fingerprints. The proxy static-library cache hashes repository working sources, Git index (including uninitialized submodule revisions), parser sources and local Cargo path dependencies. The proxy wrapper checks the manifest, lengths and SHA-256 hashes before using the library. An outdated supplied context or invalid artifact triggers source compilation. SDL uses a separate exact cache key covering its sources, build recipe, Cargo contract, CMake and toolchain. The hotkey build script independently checks SDL source/recipe hashes, target, CRT, profile and flags, then imports the verified SDL library and private configuration header into its own Cargo output directory. The small keyboard adapter is always built normally. Invalid SDL artifacts trigger the normal pinned-source build. Component caches have no prefix fallback. External file or environment inputs introduced by future custom build scripts must be represented in their fingerprint contracts.
+
+The main Rust test invocation excludes `shroudforge-runtime-diagnostics`, whose test-only `mlua/serialize` feature therefore does not expand the product test graph. Local full builds run both groups by default in the same Cargo target directory. On Windows, both test groups use the same static CRT Cargo flags and `SHROUDFORGE_STATIC_CRT` value as `build_modloader.ps1`, allowing matching dependency and SDL outputs to be reused in the following product build. The test wrapper restores the previous environment value even after failure. `-SkipProxies` and `-SkipDiagnostics` are valid only with `-RustOnly`; local full packaging cannot accidentally reuse old proxy outputs through these switches. Native runtime compilation accepts `-ParallelJobs` (default 2), capped to the available processor count. SDL uses up to two MSVC compiler processes. Cargo builds and test groups emit `--timings` HTML reports, uploaded independently for main, proxy and diagnostics jobs even when an earlier step fails and reports are available.
+
+VirusTotal uses one scanner for local directories and early CI scanning. With `--receive-artifacts`, `receive_release_artifacts.py` discovers completed final artifacts from the same run and commit, verifies GitHub's Actions artifact digest and exact filenames, and exposes each complete artifact to the scanner. Compilation intermediates never enter the scan. Replacement artifacts, malformed archives, missing packages and failed producer jobs cannot produce a clean result. Uploads and polling overlap with remaining platform builds. All VirusTotal requests share the existing 16-second minimum interval. Dev and release jobs share one repository concurrency group with `queue: max` so their API requests do not compete. Each analysis retains a 20-minute deadline. CI allows up to 60 minutes to receive packages and another 25 minutes after the last artifact arrives, within a 90-minute job limit. Local directory scans retain the 25-minute total budget. These are failure limits, not fixed waits.
+
+The scanner atomically checkpoints received packages, pending/error states, analysis IDs and completed Analysis API responses. An incomplete expected inventory keeps the report in error even if all files received so far are clean. Full response JSON is passed through stdin instead of command arguments. Cancellation, missing evidence and quota exhaustion remain errors and block publication. HTTP 429 stops further requests. Before publishing, the same artifact helper's `--verify-report` compares the complete downloaded package inventory and bytes against the completed VirusTotal report. The scanner and publisher use the same per-platform policy. Four malicious detections across files for one OS/architecture block the complete stable release. Only the development workflow opts into partial publication at both scan and publish time. It withholds the affected platform, including its CLI. The client and server runtime ZIPs belong to Windows x64. One to three malicious detections per platform and suspicious verdicts remain visible for review. Only verified eligible packages enter the empty staging directory. A fully blocked release, incomplete scan or integrity failure stops publication. The security report covers all scanned files. Since 1.9.0, Dev and Stable releases omit the standalone ZIP and its checksum. Version 1.8.6 is the last release for the standalone updater. Website downloads and security evidence use the packages published for each release. No combined upload archive or cached clean verdict replaces a new analysis.
+
+The shared release feed checks client and registered desktop packages against the same GitHub response and the configured prerelease preference. A package needs its exact asset and a valid SHA-256 digest in the release metadata. One queue item covers both updates when they match. If builds differ the client goes first and the next check can offer the desktop update. App-only results cannot supply a repair archive. Desktop installation checks the exact queued tag again. Dedicated servers, standalone packages and package-manager installations retain their existing mechanisms.
+
+The dependency-cache action writes its hit status to the job summary. Cargo timing artifacts cover platform jobs as well as main/proxy/diagnostics builds. `write_build_timing_summary.py` adds an actual-duration snapshot to the existing security-report job, including elapsed time and unweighted runner minutes before publication. Compare a cold and warm GitHub run after workflow changes. Parallel build speedups and additional runner minutes must be measured, not inferred from local checks.
 
 | Action | File | What it does |
 | --- | --- | --- |
-| Build the Modloader and its UI | `./dev/build/build_modloader.ps1` | Builds the Rust workspace and copies the Modloader binaries. |
+| Build the Modloader and its UI | `./dev/build/build_modloader.ps1` | Builds the Rust workspace and copies the Modloader binaries and static runtime library. |
 | Build only the Modloader UI | `./dev/build/build_modloader_frontend.ps1` | Builds the Modloader frontend. |
-| Build the native runtime | `./dev/build/build_kfc_runtime.ps1` | Configures and builds `kfc-runtime.dll`. |
-| Build the Windows bootstrap | `./dev/build/build_windows_bootstrap.ps1` | Builds the Windows bootstrap project. |
-| Build Windows proxies | `./dev/build/build_windows_proxies.ps1` | Builds the EML-compatible proxy DLLs. |
+| Build the native runtime | `./dev/build/build_kfc_runtime.ps1` | Compiles the KFC native objects that are linked into `dinput8.dll`. |
+| Build the Windows bootstrap | `./dev/build/build_windows_bootstrap.ps1` | Links the Rust proxy, Rust Modloader, native KFC runtime and bootstrap into `dinput8.dll`. |
+| Build Windows proxies | `./dev/build/build_windows_proxies.ps1` | Builds the Rust proxy static library used by the final `dinput8.dll` link. |
 | Fingerprint component build inputs | `./dev/build/get_component_cache_context.ps1` | Computes source/toolchain keys for proxy, SDL and external Rust dependency caches. |
-| Scan packaged release files with Microsoft Defender | `./dev/build/scan_release_with_defender.ps1` | Updates Defender signatures, checks service and engine availability, retries failed scans up to three times with a 30-second delay and a Defender recovery attempt, and writes machine-readable scan results. |
-| Scan release ZIP files with the VirusTotal API | `./dev/build/scan_release_with_virustotal.sh` | Uploads each run's release ZIP, waits for the API analysis, and writes the full final Analysis response together with its machine-readable summary in one JSON report. |
-| Write per-scanner and unified release security reports | `./dev/build/write_release_security_report.py` | Normalizes scanner output and writes scanner findings, job outcomes, and unified Markdown and JSON reports. |
-| Package release security reports | `./dev/build/package_release_security_report.py` | Bundles the displayed report and all available scanner files into one release ZIP and writes its SHA-256 sidecar. |
+| Scan release packages with the VirusTotal API | `./dev/build/scan_release_with_virustotal.sh` | Submits each run's runtime, desktop and CLI packages, polls their concurrent analyses with one request throttle, and checkpoints results in the existing JSON report. |
+| Receive and verify final release artifacts | `./dev/build/receive_release_artifacts.py` | Validates same-run package artifacts for early scanning and binds publication to the scanned package hashes. |
+| Summarize measured build timings | `./dev/build/write_build_timing_summary.py` | Writes job durations and runner-minute totals from Actions metadata into the existing job summary. |
+| Write per-scanner and unified release security reports | `./dev/build/write_release_security_report.py` | Normalizes scanner output and writes scanner findings, job outcomes, unified JSON and a Markdown VirusTotal table with one result/link/checksum per package. |
+| Package release security reports | `./dev/build/package_release_security_report.py` | Bundles the displayed report and all available scanner files into one release ZIP. Its SHA-256 is passed through the existing GitHub job output for verification before publication. |
 | Locate Visual Studio | `./dev/build/find_visual_studio.ps1` | Finds the installed x64 C++ toolchain for native builds. |
 | Prepare the parser submodule | `./dev/parser/prepare_parser.ps1` | Accepts the pinned parser integration or applies the recorded patch to the legacy revision. |
-| Package existing build outputs | `./dev/build/package_release.ps1` | Stages product files, writes the version manifest, and creates the ZIP and checksum. |
+| Package existing build outputs | `./dev/build/package_release.ps1` | Stages product files, writes the version manifest, and creates the ZIP without checksum sidecars. |
 | Run workspace tests | `./dev/tests/run_workspace_tests.ps1` | Runs the bootstrap checks and Rust workspace tests. |
 | Build for the automatic dev prerelease | `./dev/build/dev_build.ps1` | Runs the same full build, tests, and packaging as the release entry point. |
 | Build for a manual release | `./dev/build/release_build.ps1` | Runs the same full build, tests, and packaging as the dev entry point. |
 | Build and validate the website | `./dev/build/check_website.ps1` | Runs the website build and validation command. |
 
-`dev/build/find_visual_studio.ps1` is a shared helper called by the native runtime and Windows bootstrap build actions. It locates the installed C++ toolchain and is not a separate product build.
+`dev/build/find_visual_studio.ps1` is a shared helper called by the native object and merged Windows entrypoint build actions. It locates the installed C++ toolchain and is not a separate product build.
 
-Both build entry points call the same concrete build actions. The default local full build starts independent frontend, proxy, native runtime and bootstrap phases in parallel. Tests are an explicit action, `dev/tests/run_workspace_tests.ps1`, whose `-RustOnly` switch leaves bootstrap checks to the native CI job. Nothing in these instructions creates a second game installation.
+Both build entry points call the same concrete build actions. The default local full build compiles the frontend and proxy static library in parallel, builds the Rust workspace, then compiles the native objects while linking the single `dinput8.dll`. Tests are an explicit action, `dev/tests/run_workspace_tests.ps1`, whose `-RustOnly` switch leaves bootstrap checks to the native CI job. Nothing in these instructions creates a second game installation.
 
 For executable inspection, captures and profile preparation, start with [dev/profiles/README.md](../../dev/profiles/README.md). Sources, capture inputs and generated outputs have separate owners. Approved runtime profiles remain in **modules/game-runtime/profiles/**. Local captures remain in **dev/profiles/captures/**. Generated release and website files belong in **build/**.
 

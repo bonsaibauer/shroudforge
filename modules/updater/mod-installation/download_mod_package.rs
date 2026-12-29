@@ -62,6 +62,26 @@ pub fn download_catalog_version(
     update_mod_id: Option<&str>,
     queue_item_id: &str,
 ) -> Result<(String, PathBuf), String> {
+    download_catalog_version_into(
+        root,
+        provider,
+        client,
+        resolved,
+        update_mod_id,
+        queue_item_id,
+        None,
+    )
+}
+
+pub(crate) fn download_catalog_version_into(
+    root: &Path,
+    provider: &CatalogProviderConfig,
+    client: &reqwest::blocking::Client,
+    resolved: &ResolvedContent,
+    update_mod_id: Option<&str>,
+    queue_item_id: &str,
+    destination_parent: Option<&Path>,
+) -> Result<(String, PathBuf), String> {
     shroudforge_updater::check_update_cancelled(root)?;
     shroudforge_updater::set_active_queue_item_state(
         root,
@@ -90,6 +110,13 @@ pub fn download_catalog_version(
     if version.id != resolved.version_id || version.project_id != resolved.project_id {
         return Err("Version metadata does not belong to the resolved project".into());
     }
+    crate::set_update_item_state::record_catalog_version(
+        root,
+        queue_item_id,
+        &version.project_id,
+        &version.id,
+        &version._version_number,
+    )?;
     let file = version
         .files
         .iter()
@@ -123,6 +150,7 @@ pub fn download_catalog_version(
     let mut hasher = ModHashVerifier::new(&file.hashes)?;
     crate::download_response_body::download_response_body(
         root,
+        Some(queue_item_id).filter(|id| !id.is_empty()),
         download_client.get(&file.url),
         MAX_MOD_BYTES,
         Duration::from_secs(30),
@@ -149,16 +177,47 @@ pub fn download_catalog_version(
     shroudforge_updater::set_active_queue_item_state(
         root,
         queue_item_id,
-        "installing",
+        "extracting",
         Some("Download verified. Preparing mod installation"),
     )?;
 
+    install_archive(
+        root,
+        &temporary,
+        &downloads,
+        update_mod_id,
+        destination_parent,
+        Some((client, provider, resolved, &version)),
+    )
+}
+
+/// Import a locally chosen archive into an isolated server workspace.
+pub fn stage_server_mod(root: &Path, archive: &Path) -> Result<(String, PathBuf), String> {
+    if fs::metadata(archive).map_err(|e| e.to_string())?.len() > MAX_MOD_BYTES {
+        return Err("Mod package exceeds 512 MiB".into());
+    }
+    install_archive(root, archive, root, None, None, None)
+}
+
+fn install_archive(
+    root: &Path,
+    temporary: &Path,
+    downloads: &Path,
+    update_mod_id: Option<&str>,
+    destination_parent: Option<&Path>,
+    catalog: Option<(
+        &reqwest::blocking::Client,
+        &CatalogProviderConfig,
+        &ResolvedContent,
+        &ApiVersion,
+    )>,
+) -> Result<(String, PathBuf), String> {
     let mods = shroudforge_loader_config::paths::mods_dir(root);
     fs::create_dir_all(&mods).map_err(|error| error.to_string())?;
     let staging_root = if update_mod_id.is_some() {
         shroudforge_loader_config::paths::updates_dir(root).join("mod-staging")
     } else {
-        downloads.clone()
+        downloads.to_path_buf()
     };
     fs::create_dir_all(&staging_root).map_err(|error| error.to_string())?;
     let transaction = SystemTime::now()
@@ -171,14 +230,51 @@ pub fn download_catalog_version(
         path: extraction.clone(),
         keep: false,
     };
-    extract_zip(root, &temporary, &extraction)?;
+    extract_zip(root, temporary, &extraction)?;
     shroudforge_updater::check_update_cancelled(root)?;
     let package = select_extracted_package(root, &extraction, update_mod_id)?;
     let manifest = shroudforge_package::config::read_manifest_path(root, &package)
         .map_err(|error| format!("Invalid mod.json: {error}"))?;
     shroudforge_package::validate_manifest(&manifest)
         .map_err(|error| format!("Invalid mod manifest: {error}"))?;
-    if update_mod_id.is_none() && find_mod_package(root, &manifest.id).is_some() {
+    if let Some((client, provider, resolved, version)) = catalog {
+        let project_slug = crate::install_catalog_mod::catalog_project_slug(
+            client,
+            provider,
+            &resolved.project_id,
+        )?;
+        if manifest.id != project_slug {
+            return Err(format!(
+                "mod.json ID '{}' differs from ShroudEdit project slug '{}'",
+                manifest.id, project_slug
+            ));
+        }
+        if manifest.version.to_string() != version._version_number {
+            return Err(format!(
+                "mod.json version '{}' differs from published version '{}'",
+                manifest.version, version._version_number
+            ));
+        }
+    } else if !manifest.target.supports_process(true)
+        || manifest
+            .environment
+            .is_some_and(|e| !e.process_target().supports_process(true))
+    {
+        return Err("This mod does not support dedicated servers".into());
+    }
+    if let Some(game_version) = crate::mod_installation::catalog::current_game_version(root)
+        && !manifest.game_versions.is_empty()
+        && !manifest.game_versions.contains(&game_version)
+    {
+        return Err(format!(
+            "Mod '{}' does not support installed game version {game_version}",
+            manifest.id
+        ));
+    }
+    if update_mod_id.is_none()
+        && destination_parent.is_none()
+        && find_mod_package(root, &manifest.id).is_some()
+    {
         return Err(format!("Mod '{}' is already installed", manifest.name));
     }
     if let Some(expected_id) = update_mod_id
@@ -235,7 +331,7 @@ pub fn download_catalog_version(
     // belong to extraction and are removed by its guard.
     drop(extraction_cleanup);
     shroudforge_updater::check_update_cancelled(root)?;
-    let destination = mods.join(&manifest.id);
+    let destination = destination_parent.unwrap_or(&mods).join(&manifest.id);
     if let Some(expected_id) = update_mod_id {
         if manifest.id != expected_id {
             return Err("updated mod identity changed".into());
@@ -279,7 +375,7 @@ fn valid_native_ini_entrypoint(package: &Path) -> Result<bool, String> {
 }
 
 /// Archive layout belongs to installation. The running mod loader sees folders only.
-fn select_extracted_package(
+pub(crate) fn select_extracted_package(
     root: &Path,
     extraction: &Path,
     expected_id: Option<&str>,
@@ -366,4 +462,42 @@ fn import_profile_companions(
         );
     }
     Ok(())
+}
+
+#[test]
+fn server_import_requires_one_compatible_package_and_an_entrypoint() {
+    for (count, target, entry, ok) in [
+        (1, "server", true, true),
+        (2, "server", true, false),
+        (0, "server", true, false),
+        (1, "client", true, false),
+        (1, "server", false, false),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let archive = root.path().join("input.zip");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        for i in 0..count {
+            zip.start_file(format!("wrapper/{i}/mod.json"), options)
+                .unwrap();
+            let manifest = serde_json::json!({"id":"example","name":"Example","version":"1.0.0"});
+            zip.write_all(manifest.to_string().as_bytes()).unwrap();
+            zip.start_file(format!("wrapper/{i}/extended.mod.json"), options)
+                .unwrap();
+            zip.write_all(
+                serde_json::json!({"schemaVersion":1,"enabled":true,"targets":[target]})
+                    .to_string()
+                    .as_bytes(),
+            )
+            .unwrap();
+            if entry {
+                zip.start_file(format!("wrapper/{i}/src/mod.lua"), options)
+                    .unwrap();
+            }
+        }
+        drop(zip.finish().unwrap());
+        let result = stage_server_mod(root.path(), &archive);
+        assert_eq!(result.is_ok(), ok, "{count} {target} {entry}: {result:?}");
+        assert_eq!(root.path().join("mods/example/src/mod.lua").is_file(), ok);
+    }
 }

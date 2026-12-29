@@ -6,6 +6,9 @@ use std::{fs, io::Write, path::Path, process::Stdio};
 const STALE_WORKER_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
 
 pub fn run() -> Result<(), String> {
+    if let Ok(arguments) = Arguments::read() {
+        let _ = shroudforge_logging::initialize(&arguments.root, false);
+    }
     let result = run_install();
     if let Err(error) = &result
         && let Ok(arguments) = Arguments::read()
@@ -17,6 +20,13 @@ pub fn run() -> Result<(), String> {
                 "Update download cancelled. Queue cleared",
             );
         } else {
+            crate::telemetry::report_update_failure(
+                &arguments.root,
+                "system-updater",
+                "system_update_install_failed",
+                "replace",
+                error,
+            );
             super::scheduled::write_status(&arguments.root, "error", error);
             append_log(
                 &arguments.root,
@@ -45,7 +55,7 @@ pub(crate) fn hand_off_installed_process(root: &Path) -> Result<bool, String> {
     if !managed_mode && !direct_window {
         return Ok(false);
     }
-    if !crate::ui::host::window::is_game_root(root) {
+    if !crate::installation::is_game_root(root) {
         return Ok(false);
     }
     let current = std::env::current_exe().map_err(|error| error.to_string())?;
@@ -237,7 +247,7 @@ pub(crate) fn run_shroudforge_data_purge_worker(
         let root = root
             .canonicalize()
             .map_err(|error| format!("could not resolve the Enshrouded folder: {error}"))?;
-        if !crate::ui::host::window::is_game_root(&root) {
+        if !crate::installation::is_game_root(&root) {
             return Err(format!(
                 "refusing to purge ShroudForge data outside an Enshrouded folder: {}",
                 root.display()

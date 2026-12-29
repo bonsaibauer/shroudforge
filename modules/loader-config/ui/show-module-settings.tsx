@@ -30,6 +30,7 @@ import { UpdatePreferences } from '../../updater/ui/edit-update-preferences'
 import { KeybindInput } from '../../hotkeys/ui/edit-keybind'
 import { refreshWikiSearchCache, WIKI_PAGE_SIZE_OPTIONS } from '../../wiki/mediawiki-api'
 import { WikiActions } from '../../wiki/ui/show-wiki-actions'
+import { SentryModuleSettings } from '../../modloader/ui/show-sentry-settings'
 
 function WindowGeometryControls({
   module,
@@ -106,6 +107,7 @@ export function AdvancedSettingsEditor({
     debugConsole: 'settings.modules.debugConsole.title',
     worldEditor: 'settings.modules.worldEditor.title',
     modloaderUi: 'settings.modules.modloaderUi.title',
+    schematics: 'settings.modules.schematics.title',
     wiki: 'settings.modules.serverTargetVisibility.moduleWiki',
     network: 'settings.modules.network.title',
     runtimeDiagnostics: 'settings.modules.runtimeDiagnostics.title',
@@ -199,11 +201,13 @@ export function ModulePreferencesEditor({
   settings,
   setSettings,
   notifyCommandResult,
+  serverAdminAuthenticated,
 }: {
   data: Snapshot
   settings: Settings
   setSettings(v: Settings): void
   notifyCommandResult(result: CommandResult): void
+  serverAdminAuthenticated: boolean
 }) {
   const { t, locale } = useI18n()
   const prefs = settings.modulePreferences || {}
@@ -273,6 +277,7 @@ export function ModulePreferencesEditor({
     ...worldEditorSettingsFields,
     ['modloaderUi', 'toggleKey', 'settings.modules.field.hotkey'],
     ['modloaderUi', 'refreshMilliseconds', 'settings.modules.field.refresh'],
+    ['schematics', 'conversionMode', 'settings.modules.schematics.conversionMode', ['automatic', 'manual']],
     ['wiki', 'itemsPerPage', 'wiki.itemsPerPage', WIKI_PAGE_SIZE_OPTIONS.map(String)],
     ['wiki', 'refreshIntervalMinutes', 'settings.modules.field.wikiRefreshMinutes'],
   ]
@@ -281,11 +286,12 @@ export function ModulePreferencesEditor({
     visible: boolean,
   ) => postRequest('set-window-visibility', { module, visible })
   const moduleEnabled = (module: string) =>
-    prefs[module]?.enabled ?? (module === 'debugConsole' || module === 'wiki')
+    prefs[module]?.enabled ?? (module === 'debugConsole' || module === 'wiki' || module === 'schematics')
   const serverTargetSelected = prefs.modloaderUi?.remoteTarget === 'server'
   const target = serverTargetSelected ? 'server' : 'client'
   const targetUi = resolveUiTargetSettings(settings.targetUi)
   const updaterAvailable = data.release.updaterAvailable === true
+  const sentryRemote = data.mode === 'SERVER' && data.installationTarget === 'client'
   const updatesEnabled = moduleEnabled('updates') && updaterAvailable
   const ranges: Record<string, [number, number]> = {
     intervalMilliseconds: [500, 60000],
@@ -300,6 +306,12 @@ export function ModulePreferencesEditor({
     isTargetUiVisible('modules', module, target, targetUi)
   return (
     <>
+      <SentryModuleSettings
+        value={sentryRemote ? data.sentryRemote : data.sentryLocal}
+        remote={sentryRemote}
+        authenticated={serverAdminAuthenticated}
+        target={sentryRemote ? 'server' : 'local'}
+      />
       {visibleInTarget('updates') && <UpdatePreferences
         system={system}
         automatic={automatic}
@@ -325,7 +337,7 @@ export function ModulePreferencesEditor({
         change={change}
       />}
       <div className="settings-module-list">
-        {(['debugConsole', 'worldEditor', 'modloaderUi', 'wiki', 'runtimeDiagnostics'] as const)
+        {(['debugConsole', 'worldEditor', 'modloaderUi', 'schematics', 'wiki', 'runtimeDiagnostics'] as const)
           .filter(visibleInTarget)
           .map((module) => (
           <Card key={module} title={t(`settings.modules.${module}.title`)}>
@@ -365,6 +377,11 @@ export function ModulePreferencesEditor({
               {module === 'debugConsole' && (
                 <p className="hint settings-module-hint">
                   {t('settings.modules.debugConsole.popupHint')}
+                </p>
+              )}
+              {module === 'schematics' && (
+                <p className="hint settings-module-hint">
+                  {t('settings.modules.schematics.conversionModeHint')}
                 </p>
               )}
               {fields
@@ -407,6 +424,10 @@ export function ModulePreferencesEditor({
                                 ? t(
                                     `settings.modules.debugConsole.popupMode.${option}` as TranslationKey,
                                   )
+                                : key === 'conversionMode'
+                                  ? t(
+                                      `settings.modules.schematics.conversionMode.${option}` as TranslationKey,
+                                    )
                                 : option}
                             </option>
                           ))}

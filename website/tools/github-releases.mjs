@@ -12,6 +12,16 @@ export function validateRepository(repository) {
   return repository;
 }
 
+export function releasePackages(release) {
+  if (!release.asset) return release.downloads;
+  return [...(release.downloads || []), { ...release.asset, group: "tools", label: "Standalone ZIP", checksum: release.checksum }];
+}
+
+export function releasePackageLabel(file) {
+  const platform = { windows: "Windows", linux: "Linux", macos: "macOS" }[file.group];
+  return platform ? `${platform} ${file.label}` : file.label;
+}
+
 function isGithubUrl(value, expectedPath) {
   try {
     const url = new URL(value);
@@ -23,6 +33,11 @@ function isGithubUrl(value, expectedPath) {
   }
 }
 
+function assetChecksum(asset) {
+  const match = typeof asset?.digest === "string" && asset.digest.match(/^sha256:([a-f\d]{64})$/i);
+  return match ? match[1].toLowerCase() : null;
+}
+
 function findAsset(assets, name, repository, tag) {
   const matches = assets.filter(asset => asset?.name === name);
   if (matches.length !== 1) return null;
@@ -30,14 +45,67 @@ function findAsset(assets, name, repository, tag) {
   return asset.state === "uploaded" && isGithubUrl(asset.browser_download_url, `/${repository}/releases/download/${tag}/${name}`) ? asset : null;
 }
 
+export function isStandaloneZipRetired(version) {
+  const [major, minor] = version.split(".").map(BigInt);
+  return major > 1n || (major === 1n && minor >= 9n);
+}
+
+export function platformDefinitions(version, build) {
+  const suffix = `${version}-${build}`;
+  const platforms = [
+    { key: "windows", label: "Windows", arch: "x64", formats: [["exe", "Installer"]] },
+    { key: "windows", label: "Windows", arch: "ARM64", formats: [["exe", "Installer"]] },
+    { key: "linux", label: "Linux", arch: "x64", formats: [["appimage", "AppImage"], ["deb", "DEB"]] },
+    { key: "linux", label: "Linux", arch: "ARM64", formats: [["appimage", "AppImage"], ["deb", "DEB"]] },
+    { key: "macos", label: "macOS", arch: "Universal", formats: [["dmg", "DMG"]] },
+  ];
+  const definitions = platforms.flatMap(({ key, label, arch, formats }) => [
+    ...formats.map(([extension, format]) => ({
+      platform: `${key}-${arch.toLowerCase()}`,
+      group: key,
+      label: `${arch} ${format}`,
+      name: `desktop-shroudforge-${suffix}-${key}-${arch.toLowerCase()}.${extension}`,
+    })),
+    {
+      platform: `${key}-${arch.toLowerCase()}`,
+      group: "tools",
+      label: `CLI · ${label} ${arch}`,
+      name: `cli-shroudforge-${suffix}-${key}-${arch.toLowerCase()}${key === "windows" ? ".exe" : ""}`,
+    },
+  ]);
+  definitions.push(
+    { platform: "windows-x64", group: "tools", label: "Managed client ZIP", name: `client-shroudforge-${suffix}.zip` },
+    { platform: "windows-x64", group: "tools", label: "Dedicated server ZIP", name: `server-shroudforge-${suffix}.zip` },
+  );
+  if (!isStandaloneZipRetired(version)) {
+    definitions.push({ platform: "windows-x64", group: "tools", label: "Standalone ZIP", name: `shroudforge-${suffix}.zip` });
+  }
+  return definitions;
+}
+
+function platformDownloads(assets, repository, tag, version, build) {
+  return platformDefinitions(version, build).flatMap(({ group, label, name }) => {
+    if (name.startsWith("shroudforge-")) return [];
+    const file = findAsset(assets, name, repository, tag);
+    if (!file || !Number.isSafeInteger(file.size) || file.size <= 0) return [];
+    const checksum = assetChecksum(file);
+    return [{
+      group, label, name, url: file.browser_download_url, size: file.size,
+      checksum,
+    }];
+  });
+}
+
 function normalizeRelease(release, repository) {
   if (!release || typeof release !== "object" || release.draft || typeof release.prerelease !== "boolean") return null;
   const match = typeof release.tag_name === "string" && release.tag_name.match(tagPattern);
   if (!match || !Array.isArray(release.assets)) return null;
-  const [, version, , taggedBuild] = match;
+  const [, version, kind, taggedBuild] = match;
+  const standaloneZipRetired = isStandaloneZipRetired(version);
   const tag = release.tag_name;
   let build = taggedBuild;
   if (build === undefined) {
+    if (standaloneZipRetired) return null;
     const archivePattern = new RegExp(`^shroudforge-${version.replaceAll(".", "\\.")}-(${integer})\\.zip$`);
     const candidates = release.assets.map(asset => typeof asset?.name === "string" ? asset.name.match(archivePattern) : null).filter(Boolean);
     if (candidates.length !== 1) return null;
@@ -45,13 +113,20 @@ function normalizeRelease(release, repository) {
   }
   const assetName = `shroudforge-${version}-${build}.zip`;
   const asset = findAsset(release.assets, assetName, repository, tag);
-  const checksum = findAsset(release.assets, `${assetName}.sha256`, repository, tag);
-  if (!asset || !checksum || !Number.isSafeInteger(asset.size) || asset.size <= 0 ||
-      !Number.isSafeInteger(asset.download_count) || asset.download_count < 0) return null;
+  const checksum = assetChecksum(asset);
+  const downloads = platformDownloads(release.assets, repository, tag, version, build);
+  if (release.assets.some(file => file?.name === assetName || file?.name === `${assetName}.sha256`)) {
+    if (standaloneZipRetired || !asset || !checksum || !Number.isSafeInteger(asset.size) || asset.size <= 0 ||
+        !Number.isSafeInteger(asset.download_count) || asset.download_count < 0) return null;
+  } else {
+    const channelAllowsNoStandaloneZip = release.prerelease ? kind === "dev" : standaloneZipRetired && kind === "build";
+    if (!channelAllowsNoStandaloneZip || !downloads.length || downloads.some(file => !file.checksum)) return null;
+  }
   if (!isGithubUrl(release.html_url, `/${repository}/releases/tag/${tag}`)) return null;
   const published = typeof release.published_at === "string" ? new Date(release.published_at) : null;
   if (!published || !Number.isFinite(published.getTime())) return null;
   const securityReport = findAsset(release.assets, `security-report-${version}-${build}.zip`, repository, tag);
+  if (!asset && (!securityReport || !assetChecksum(securityReport))) return null;
   return {
     tag,
     version,
@@ -59,14 +134,15 @@ function normalizeRelease(release, repository) {
     prerelease: release.prerelease,
     publishedAt: published.toISOString(),
     releaseUrl: release.html_url,
-    asset: {
+    asset: asset && {
       name: asset.name,
       url: asset.browser_download_url,
       size: asset.size,
       downloadCount: asset.download_count,
     },
-    checksum: { name: checksum.name, url: checksum.browser_download_url },
-    securityReport: securityReport ? { name: securityReport.name, url: securityReport.browser_download_url } : null,
+    checksum,
+    downloads,
+    securityReport: securityReport ? { name: securityReport.name, url: securityReport.browser_download_url, checksum: assetChecksum(securityReport) } : null,
   };
 }
 

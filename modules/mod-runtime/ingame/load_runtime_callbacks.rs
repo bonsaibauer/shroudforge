@@ -8,7 +8,10 @@ pub(super) fn load_runtime_callbacks(
     runner: &LuaModRunner,
     diagnostics: &mut shroudforge_runtime_diagnostics::Session,
     errors: &mut serde_json::Map<String, serde_json::Value>,
+    is_server: bool,
 ) -> anyhow::Result<Vec<Lifecycle>> {
+    let root = env.game_dir().as_std_path();
+    let role = if is_server { "server" } else { "client" };
     let mut lifecycle = Vec::new();
     for id in runner.runtime_mod_ids() {
         tracing::debug!(target: "shroudforge::runtime", mod_id = %id,
@@ -21,6 +24,15 @@ pub(super) fn load_runtime_callbacks(
                 value
             }
             Err(error) => {
+                shroudforge_logging::capture_diagnostic_error(
+                    root,
+                    shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+                    role,
+                    "runtime-mod",
+                    "mod_entrypoint_failed",
+                    "module-load",
+                    Some(&id),
+                );
                 errors.insert(
                     id.clone(),
                     format!("module initialization failed: {error}").into(),
@@ -34,6 +46,15 @@ pub(super) fn load_runtime_callbacks(
             Value::Table(table) => Some(table),
             Value::Nil => None,
             _ => {
+                shroudforge_logging::capture_diagnostic_error(
+                    root,
+                    shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+                    role,
+                    "runtime-mod",
+                    "invalid_entrypoint_return",
+                    "module-load",
+                    Some(&id),
+                );
                 tracing::error!(target: "shroudforge::runtime", mod_id = %id,
                 "entrypoint must return a lifecycle table or nil");
                 errors.insert(
@@ -51,6 +72,15 @@ pub(super) fn load_runtime_callbacks(
             Ok(Some(value)) if (8..=1000).contains(&value) => value,
             Ok(None) => 50,
             Ok(Some(_)) | Err(_) => {
+                shroudforge_logging::capture_diagnostic_error(
+                    root,
+                    shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+                    role,
+                    "runtime-mod",
+                    "invalid_update_interval",
+                    "lifecycle-validation",
+                    Some(&id),
+                );
                 errors.insert(
                     id.clone(),
                     "update_interval_ms must be an integer from 8 to 1000".into(),
@@ -65,6 +95,15 @@ pub(super) fn load_runtime_callbacks(
         ) {
             (Ok(load), Ok(update), Ok(unload)) => (load, update, unload),
             _ => {
+                shroudforge_logging::capture_diagnostic_error(
+                    root,
+                    shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+                    role,
+                    "runtime-mod",
+                    "invalid_lifecycle_callback",
+                    "lifecycle-validation",
+                    Some(&id),
+                );
                 tracing::error!(target: "shroudforge::runtime", mod_id = %id,
                 "invalid lifecycle. Scope discarded");
                 errors.insert(id.clone(), "invalid lifecycle".into());
@@ -83,6 +122,7 @@ pub(super) fn load_runtime_callbacks(
                     item.info().dependencies.iter().find(|dependency| {
                         !dependency.optional.unwrap_or(false)
                             && dependency.id != "shroudforge-api"
+                            && dependency.id != mod_loader::SHROUDFORGE_RELEASE_DEPENDENCY
                             && errors.contains_key(&dependency.id)
                     })
                 })
@@ -115,10 +155,27 @@ pub(super) fn load_runtime_callbacks(
         if enabled {
             let result = item.activate_runtime_mod(&runner.lua, Some(diagnostics))?;
             if let Err(error) = result {
+                shroudforge_logging::capture_diagnostic_error(
+                    root,
+                    shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+                    role,
+                    "runtime-mod",
+                    "mod_on_load_failed",
+                    "on-load",
+                    Some(&id),
+                );
                 tracing::error!(target: "shroudforge::runtime", mod_id = %id,
                 "on_load failed. Rolling back scope: {error}");
                 errors.insert(id.clone(), format!("on_load failed: {error}").into());
                 if let Err(cleanup) = item.rollback_failed_activation(&runner.lua) {
+                    shroudforge_logging::capture_diagnostic_warning(
+                        root,
+                        shroudforge_logging::DiagnosticCategory::SelectedWarnings,
+                        role,
+                        "runtime-mod",
+                        "mod_activation_rollback_pending",
+                        "rollback",
+                    );
                     tracing::error!(target: "shroudforge::runtime", mod_id = %id,
                     "Rollback is pending and will be retried: {cleanup}");
                 } else {

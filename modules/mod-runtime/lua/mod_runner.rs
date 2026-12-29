@@ -70,7 +70,12 @@ impl LuaModRunner {
                 "Running mod",
             );
 
-            self.state.require_mod(&r#mod.info().id, &self.lua)?;
+            self.state
+                .require_mod(&r#mod.info().id, &self.lua)
+                .inspect_err(|_| {
+                    shroudforge_logging::diagnostic_mod_failure(&r#mod.info().id);
+                    shroudforge_logging::diagnostic_step('E', "run-mod-entrypoint");
+                })?;
         }
 
         Ok(())
@@ -93,6 +98,21 @@ impl LuaModRunner {
     }
 
     pub(crate) fn load_runtime_module(&self, id: &str) -> mlua::Result<crate::lua::LuaValue> {
+        let mods = self.state.mods();
+        let target = mods
+            .get(id)
+            .ok_or_else(|| mlua::Error::runtime("runtime package is not loaded"))?;
+        let has_lua = target.fs().exists("src/mod.lua");
+        drop(mods);
+        if !has_lua
+            && self
+                .lua
+                .app_data_ref::<AppState>()
+                .unwrap()
+                .native_plugin_has_callbacks(id)
+        {
+            return Ok(mlua::Value::Nil);
+        }
         self.state.require_mod(id, &self.lua)
     }
 
@@ -100,7 +120,10 @@ impl LuaModRunner {
         for r#mod in mods {
             tracing::debug!(target: "shroudforge::runtime", stage = "runner-setup",
                 mod_id = %r#mod.info().id, "Preparing runtime mod environment");
-            self.setup_mod(r#mod)?;
+            self.setup_mod(r#mod).inspect_err(|_| {
+                shroudforge_logging::diagnostic_mod_failure(&r#mod.info().id);
+                shroudforge_logging::diagnostic_step('E', "prepare-mod-environment");
+            })?;
             tracing::debug!(target: "shroudforge::runtime", stage = "runner-setup",
                 mod_id = %r#mod.info().id, "Runtime mod environment ready");
         }

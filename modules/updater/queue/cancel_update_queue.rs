@@ -1,9 +1,6 @@
-#[cfg(windows)]
 use crate::scheduled;
-#[cfg(windows)]
 use crate::update_queue_storage::update_update_queue;
 
-#[cfg(windows)]
 pub fn cancel_update_queue(root: &std::path::Path) -> Result<(), String> {
     let queue = match crate::try_read_update_queue_value(root) {
         Ok(queue) if queue["run"]["state"] == "running" => queue,
@@ -32,11 +29,6 @@ pub fn cancel_update_queue(root: &std::path::Path) -> Result<(), String> {
         })?;
     }
     Ok(())
-}
-
-#[cfg(not(windows))]
-pub fn cancel_update_queue(_: &std::path::Path) -> Result<(), String> {
-    Err("update queue is available on Windows only".into())
 }
 
 #[cfg(all(test, windows))]

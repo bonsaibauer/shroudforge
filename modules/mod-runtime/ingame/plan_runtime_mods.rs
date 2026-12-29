@@ -16,6 +16,23 @@ pub(super) fn plan_runtime_mods<'a>(
     tracing::debug!(target: "shroudforge::runtime", stage = "runtime-plan", planned_mods = plan.len(), "Runtime startup stage completed");
     let mut errors = serde_json::Map::new();
     for issue in plan_errors {
+        let code = if matches!(
+            issue.code.as_str(),
+            "dependency-version" | "conflict-or-plan-error" | "compatibility-rules"
+        ) {
+            "mod_compatibility_blocked"
+        } else {
+            "mod_startup_plan_blocked"
+        };
+        shroudforge_logging::capture_diagnostic_error(
+            root,
+            shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+            if is_server { "server" } else { "client" },
+            "runtime-mod",
+            code,
+            "compatibility-plan",
+            Some(&issue.mod_id),
+        );
         tracing::warn!(target: "shroudforge::runtime", mod_id = %issue.mod_id,
         code = %issue.code, detail = %issue.detail, "Mod is blocked by its execution plan");
         errors.insert(
@@ -54,7 +71,10 @@ pub(super) fn plan_runtime_mods<'a>(
             continue;
         }
         let blocked_dependency = item.info().dependencies.iter().find_map(|dependency| {
-            if dependency.id == "shroudforge-api" || dependency.optional.unwrap_or(false) {
+            if dependency.id == "shroudforge-api"
+                || dependency.id == mod_loader::SHROUDFORGE_RELEASE_DEPENDENCY
+                || dependency.optional.unwrap_or(false)
+            {
                 return None;
             }
             let candidate = env.mod_registry().get(&dependency.id);
@@ -70,6 +90,15 @@ pub(super) fn plan_runtime_mods<'a>(
             }
         });
         if let Some(detail) = blocked_dependency {
+            shroudforge_logging::capture_diagnostic_error(
+                root,
+                shroudforge_logging::DiagnosticCategory::ModStartupErrors,
+                if is_server { "server" } else { "client" },
+                "runtime-mod",
+                "mod_dependency_blocked",
+                "dependency-plan",
+                Some(&item.info().id),
+            );
             tracing::warn!(target: "shroudforge::runtime", mod_id = %item.info().id,
             detail = %detail, "Runtime mod activation skipped");
             errors.insert(

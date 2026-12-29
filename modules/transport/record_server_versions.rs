@@ -3,6 +3,7 @@
 //! page reads, and logged when it changes. The admin's Server view already
 //! shows every player's check; this lets the player see their own.
 
+#[cfg(test)]
 use std::fs;
 use std::path::Path;
 
@@ -28,10 +29,7 @@ pub(crate) fn record_server_versions(
         "peer": peer.to_string(),
         "check": check,
     });
-    let written = file
-        .parent()
-        .map_or(Ok(()), fs::create_dir_all)
-        .and_then(|()| fs::write(&file, serde_json::to_vec(&document).unwrap_or_default()));
+    let written = shroudforge_loader_config::config::write_json(&file, &document);
     if let Err(error) = written {
         tracing::warn!(target: "shroudforge::network", %error, "Could not keep the server's version check");
         return;
@@ -47,9 +45,8 @@ pub(crate) fn record_server_versions(
 
 /// Forgets the check once the game no longer joins that server.
 pub(crate) fn forget_server_versions(root: &Path, last: &mut Option<serde_json::Value>) {
-    if last.take().is_some() {
-        let _ = fs::remove_file(shroudforge_loader_config::paths::server_versions_file(root));
-    }
+    *last = None;
+    let _ = std::fs::remove_file(shroudforge_loader_config::paths::server_versions_file(root));
 }
 
 fn describe_issues(check: &serde_json::Value) -> String {

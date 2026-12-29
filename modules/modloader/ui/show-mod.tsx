@@ -1,10 +1,11 @@
-import type { ModInfo, SettingDefinition } from './mod-types'
+import type { ModInfo, ModReleaseChannel, SettingDefinition } from './mod-types'
 import { postRequest } from '../../transport/ui/send-host-command'
 import { TranslationKey, useI18n } from '../../ui-resources/i18n'
 import { LinkDefinition } from './ui-snapshot'
 import { Card } from '../../ui-resources/show-card'
 import { HeaderLink } from '../../ui-resources/show-header-link'
 import { Icon } from '../../ui-resources/show-icon'
+import { EnvironmentBadge } from '../../ui-resources/show-environment-badge'
 import { PageHeader } from '../../ui-resources/show-page-header'
 import { SettingSwitch } from '../../ui-resources/edit-setting'
 import { ModIcon } from './show-mod-icon'
@@ -14,22 +15,53 @@ import { Segmented } from '../../ui-resources/choose-segment'
 import { useEffect, useState } from 'react'
 import { ModSetting, settingIsEnabled } from './edit-mod-setting'
 import { useModSettings } from './save-mod-settings'
+import type { ModUpdate } from '../../updater/ui/update-types'
 import linkOrder from '../mod_link_order.json'
+
+const releaseChannelMessages: Record<ModReleaseChannel, TranslationKey> = {
+  release: 'mod.channel.release',
+  beta: 'mod.channel.beta',
+  alpha: 'mod.channel.alpha',
+}
+
+export function NativeModPage({ mod, openDllManager, remoteTarget }: { mod: ModInfo; openDllManager: () => void; remoteTarget: 'client' | 'server' }) {
+  const { t } = useI18n()
+  return <>
+    <PageHeader eyebrow="MOD" title={<span className="mod-title-lockup"><ModIcon mod={mod} variant="page" /><span>{mod.name}</span></span>}
+      subtitle={mod.packId ?? mod.id}
+      actions={<>
+        <button className="button" onClick={openDllManager}>{t('nav.compatibility')}</button>
+        {remoteTarget === 'client' && <button className="button danger" onClick={() => {
+          if (window.confirm(t('mod.remove.confirm', { name: mod.name })))
+            postRequest('remove-mod', { modId: mod.instanceKey ?? mod.id })
+        }}>{t('mod.remove')}</button>}
+      </>} />
+    <Card title={t('compatibility.dllManager.title')}>
+      <p className="hint">{t('compatibility.dllManager.chooseFiles')}</p>
+    </Card>
+  </>
+}
 
 export function ModPage({
   mod,
   status,
   dependencyStates,
   remoteTarget,
+  update,
+  updateQueued,
+  onEnableRequest,
 }: {
   mod: ModInfo
   status?: { state: string; code?: string; detail: string }
   dependencyStates: Record<string, { state: string; detail: string }>
   remoteTarget: 'client' | 'server'
+  update?: ModUpdate
+  updateQueued?: boolean
+  onEnableRequest?(requestId: string | void): void
 }) {
   const { t } = useI18n()
   const { enabled, values, save, updateSetting, setEnabled } =
-    useModSettings(mod)
+    useModSettings(mod, onEnableRequest)
   const groupedKeys = new Set(mod.groups.flatMap((group) => group.settings))
   const groups = [
     ...mod.groups,
@@ -52,7 +84,7 @@ export function ModPage({
   const hasSettingsTab = settingsGroups.length > 0 || tabGroups.length === 0
   const defaultTab = hasSettingsTab ? 'settings' : 'group-0'
   const [pageTab, setPageTab] = useState(defaultTab)
-  useEffect(() => setPageTab(defaultTab), [mod.id, defaultTab])
+  useEffect(() => setPageTab(defaultTab), [mod.instanceKey, defaultTab])
   const validTabs = new Set([
     'information',
     'dependencies',
@@ -71,7 +103,7 @@ export function ModPage({
         : []
   const remove = () => {
     if (window.confirm(t('mod.remove.confirm', { name: mod.name })))
-      postRequest('remove-mod', { modId: mod.id })
+      postRequest('remove-mod', { modId: mod.instanceKey ?? mod.id })
   }
   const disablePending = status?.code === 'native-dll-disable-pending'
   const stateCode =
@@ -103,12 +135,6 @@ export function ModPage({
           ? 'mod.mode.waitingWorld'
           : `mod.mode.${stateCode}`,
   )
-  const target =
-    mod.target === 'client'
-      ? 'Client'
-      : mod.target === 'server'
-        ? 'Server'
-        : 'Client, Server'
   const visibleLinks = linkOrder.flatMap((key) => {
     const definition = linkDefinitions[key],
       url = mod.links?.[key]
@@ -167,14 +193,16 @@ export function ModPage({
         }
         actions={
           <>
-            {remoteTarget === 'client' && mod.source === 'shroudedit' && (
+            {remoteTarget === 'client' && mod.source === 'shroudedit' && update && (
               <button
-                className="button ghost"
+                className={updateQueued ? 'button ghost' : 'button mod-update-available'}
+                disabled={updateQueued}
+                title={updateQueued ? undefined : t('updates.queue.addMod')}
                 onClick={() =>
-                  postRequest('update-mod', { modId: mod.id, title: mod.name })
+                  postRequest('update-mod', { modId: mod.id, title: mod.name, versionId: update.latestVersionId })
                 }
               >
-                {t('updates.queue.addMod')}
+                {t(updateQueued ? 'updates.queue.added' : 'updates.mods.available')}
               </button>
             )}
             {remoteTarget === 'client' && (
@@ -186,7 +214,7 @@ export function ModPage({
               className="button"
               onClick={() => {
                 if (remoteTarget === 'client') save()
-                postRequest('refresh-mod', { modId: mod.id })
+                postRequest('refresh-mod', { modId: mod.instanceKey ?? mod.id })
               }}
             >
               {t('common.refresh')}
@@ -198,17 +226,24 @@ export function ModPage({
         }
       />
       <section className="mod-status-row">
-        <strong
-          className={'mod-state-chip ' + stateCode}
-          title={
-            status?.code === 'native-dll-disable-pending'
-              ? t('mod.status.disablePending')
-              : status?.detail
-          }
-        >
-          {stateCode === 'restart' && <Icon name="refresh" />}
-          {stateLabel}
-        </strong>
+        <div className="mod-status-badges">
+          <strong
+            className={'mod-state-chip ' + stateCode}
+            title={
+              status?.code === 'native-dll-disable-pending'
+                ? t('mod.status.disablePending')
+                : status?.detail
+            }
+          >
+            {stateCode === 'restart' && <Icon name="refresh" />}
+            {stateLabel}
+          </strong>
+          {mod.releaseChannel && (
+            <strong className={`mod-state-chip mod-channel-chip ${mod.releaseChannel}`}>
+              {t(releaseChannelMessages[mod.releaseChannel])}
+            </strong>
+          )}
+        </div>
         <div className="mod-enable-group">
           <span>{t('common.active')}</span>
           <SettingSwitch
@@ -246,10 +281,7 @@ export function ModPage({
               <Icon name="version" />
               {mod.version}
             </span>
-            <span className="mod-info-badge target">
-              <Icon name={mod.target === 'server' ? 'server' : 'client'} />
-              {target}
-            </span>
+            <EnvironmentBadge environment={mod.environment} target={mod.target} />
             {mod.asset && (
               <span className="mod-info-badge asset">
                 <Icon name="blueprint" />
@@ -315,7 +347,7 @@ export function ModPage({
                         value={values[definition.key]}
                         assessmentTarget={{
                           scope: 'mod',
-                          modId: mod.id,
+                          modId: mod.instanceKey ?? mod.id,
                           key: definition.key,
                           revision: mod.revision,
                           values,
@@ -325,7 +357,7 @@ export function ModPage({
                         contexts={mod.inputContexts}
                         onReserve={(device, reserved) =>
                           postRequest('save-key-reservation', {
-                            modId: mod.id,
+                            modId: mod.instanceKey ?? mod.id,
                             key: definition.key,
                             device,
                             enabled: reserved,

@@ -16,13 +16,24 @@ pub use system_updates_requests::*;
 
 #[path = "system-updates/queue_installation.rs"]
 mod queue_installation;
-pub use queue_installation::{queue_latest_installation, queue_uninstall};
+pub use queue_installation::{
+    queue_latest_installation, queue_remote_server_installation, queue_uninstall,
+    resume_client_installation, start_latest_server_installation, start_local_server_installation,
+};
 
 #[path = "mod-installation/requests.rs"]
 mod mod_installation_requests;
 pub use mod_installation_requests::*;
 
 mod download_response_body;
+pub mod installation;
+
+#[path = "mod-installation/install_catalog_schematic.rs"]
+mod install_catalog_schematic;
+#[path = "mod-installation/install_modpack.rs"]
+mod install_modpack;
+#[path = "mod-installation/read_modpack.rs"]
+mod read_modpack;
 
 #[path = "windows/entry.rs"]
 mod windows_entry;
@@ -40,7 +51,6 @@ mod windows;
 #[path = "windows/restore_gamefiles.rs"]
 mod restore_worker;
 
-#[cfg(windows)]
 #[path = "system-updates/install_system_update.rs"]
 mod system_install;
 
@@ -48,13 +58,68 @@ mod system_install;
 #[path = "system-updates/uninstall_system.rs"]
 mod system_uninstall;
 
-#[cfg(windows)]
 #[path = "system-updates/stage_system_update.rs"]
 mod system_stage;
+pub use shroudforge_release_feed::{Package as ReleasePackage, Platform};
+pub use system_stage::download_verified;
+
+/// Platform handoff belongs to the installed app. Standalone and server
+/// workers never register a desktop installer.
+pub type DesktopHandoff = Box<dyn FnOnce() -> Result<(), String>>;
+pub type PrepareDesktop =
+    fn(&std::path::Path, &serde_json::Value) -> Result<Option<DesktopHandoff>, String>;
+static DESKTOP_UPDATE: std::sync::OnceLock<PrepareDesktop> = std::sync::OnceLock::new();
+static DESKTOP_VERSION: std::sync::OnceLock<(&'static str, u64, Platform)> =
+    std::sync::OnceLock::new();
+pub fn register_desktop_update(
+    prepare: PrepareDesktop,
+    version: &'static str,
+    build: u64,
+    platform: Platform,
+) {
+    let _ = DESKTOP_UPDATE.set(prepare);
+    let _ = DESKTOP_VERSION.set((version, build, platform));
+}
+
+pub fn platform_release(
+    package: ReleasePackage,
+    prerelease: bool,
+    version: &str,
+    build: u64,
+) -> Result<Option<release::Release>, String> {
+    let mut provider = provider_config::default_system_provider();
+    provider.include_prereleases = prerelease;
+    fetch_system_release::fetch_for_installation(
+        package,
+        &provider,
+        version,
+        Some(build),
+        None,
+    )
+    .map(|selected| {
+        selected.map(|(release, _)| release).filter(|release| {
+            release.base_version == version
+                && release.build == build
+                && release.prerelease == prerelease
+        })
+    })
+}
+
+#[cfg(not(windows))]
+#[path = "queue/portable_worker.rs"]
+mod scheduled;
+#[cfg(not(windows))]
+pub(crate) use scheduled::acquire_queue_worker_mutex;
+#[cfg(not(windows))]
+pub use scheduled::run_scheduled_worker;
 
 #[cfg(windows)]
 #[path = "windows/scheduler.rs"]
 mod scheduled;
+#[cfg(windows)]
+pub use scheduled::reopen_desktop_after_failure;
+#[cfg(windows)]
+pub use scheduled::use_desktop_worker;
 
 #[path = "system-updates/check.rs"]
 pub mod configured_check;
@@ -68,8 +133,11 @@ pub mod update_check;
 
 pub mod catalog_item;
 pub mod provider_config;
+mod telemetry;
 
+mod client_profiles;
 mod recycle_bin;
+pub use client_profiles::change_client_profile;
 
 pub(crate) const UPDATE_MODULE_DISABLED_MESSAGE: &str = "Updates module is disabled in Settings. The update service is unavailable until it is enabled.";
 
@@ -113,11 +181,24 @@ pub fn run_request(
     root: &std::path::Path,
     request: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    let _profile = shroudforge_loader_config::client_profiles::acquire(root, false)?;
+    let _diagnostics = shroudforge_logging::begin_diagnostic_operation("updater-request");
+    shroudforge_logging::diagnostic_step('I', "request-started");
+    let _ = shroudforge_logging::initialize(root, false);
     if !root.is_dir() {
         return Err("updater request root is not a directory".into());
     }
-    #[cfg(windows)]
-    if let Err(error) = maintenance_jobs::run_after_install(root) {
+    if (crate::read_update_queue_value(root)["run"]["state"] != "running"
+        || request["command"] == "run-post-install-maintenance")
+        && let Err(error) = maintenance_jobs::run_after_install(root)
+    {
+        crate::telemetry::report_update_failure(
+            root,
+            "updater-maintenance",
+            "updater_migration_failed",
+            "post-install-maintenance",
+            &error,
+        );
         let _ = shroudforge_logging::append(
             root,
             'E',
@@ -144,7 +225,10 @@ pub fn run_request(
         "queue-latest-installation"
             | "queue-uninstall"
             | "start-update-queue"
+            | "cancel-update"
             | "recycle-game-asset-backups"
+            | "convert-schematic"
+            | "convert-automatic-schematics"
     ) && let Err(error) = updates_module_status(root)
     {
         let disabled = error == UPDATE_MODULE_DISABLED_MESSAGE;
@@ -162,39 +246,32 @@ pub fn run_request(
     }
     let result: Result<serde_json::Value, String> = (|| match command {
         "check-system-update" => {
-            #[cfg(windows)]
-            {
-                let mode = if request["manual"].as_bool().unwrap_or(true) {
-                    update_check::SystemUpdateCheckMode::Manual
-                } else {
-                    update_check::SystemUpdateCheckMode::Automatic
+            let mode = if request["manual"].as_bool().unwrap_or(true) {
+                update_check::SystemUpdateCheckMode::Manual
+            } else {
+                update_check::SystemUpdateCheckMode::Automatic
+            };
+            headless_check_system_updates(root, mode).map(|message| {
+                let release = shroudforge_loader_config::config::read_loader(root)
+                    .ok()
+                    .and_then(|config| {
+                        config
+                            .pointer("/modules/updates/system/latestRelease")
+                            .cloned()
+                    });
+                let success_message = match release {
+                    Some(value) if value["updateAvailable"].as_bool() == Some(true) => {
+                        "updates.check.available"
+                    }
+                    Some(value) if value.is_null() => "updates.check.none",
+                    _ if message.contains("No compatible") => "updates.check.none",
+                    _ => "updates.check.upToDate",
                 };
-                headless_check_system_updates(root, mode).map(|message| {
-                    let release = shroudforge_loader_config::config::read_loader(root)
-                        .ok()
-                        .and_then(|config| {
-                            config
-                                .pointer("/modules/updates/system/latestRelease")
-                                .cloned()
-                        });
-                    let success_message = match release {
-                        Some(value) if value["updateAvailable"].as_bool() == Some(true) => {
-                            "updates.check.available"
-                        }
-                        Some(value) if value.is_null() => "updates.check.none",
-                        _ if message.contains("No compatible") => "updates.check.none",
-                        _ => "updates.check.upToDate",
-                    };
-                    serde_json::json!({
-                        "message": message,
-                        "successMessage": success_message
-                    })
+                serde_json::json!({
+                    "message": message,
+                    "successMessage": success_message
                 })
-            }
-            #[cfg(not(windows))]
-            {
-                Err("system update checks are unavailable on this platform".into())
-            }
+            })
         }
         "check-mod-updates" => mod_installation::catalog::check_catalog_mod_updates(
             root,
@@ -208,6 +285,44 @@ pub fn run_request(
             };
             result
         }),
+        "check-all-updates" => {
+            let mut errors = Vec::new();
+            for check in [
+                "check-system-update",
+                "check-mod-updates",
+                "check-schematic-updates",
+                "check-modpack-updates",
+            ] {
+                if let Err(error) =
+                    run_request(root, &serde_json::json!({"command":check,"manual":true}))
+                {
+                    errors.push(format!("{check}: {error}"));
+                }
+            }
+            if errors.is_empty() {
+                Ok(serde_json::json!({"successMessage":"updates.mods.checked"}))
+            } else {
+                Err(errors.join("; "))
+            }
+        }
+        "check-schematic-updates" | "check-modpack-updates" => {
+            let content_type = if command == "check-schematic-updates" {
+                "schematic"
+            } else {
+                "modpack"
+            };
+            mod_installation::check_catalog_content_updates::check_catalog_content_updates(
+                root,
+                content_type,
+                request["manual"].as_bool().unwrap_or(true),
+            )
+            .map(|mut result| {
+                result["successMessage"] = "updates.mods.checked".into();
+                result
+            })
+        }
+        "clear-catalog-cache" => mod_installation::catalog::clear_catalog_api_cache(root)
+            .map(|()| serde_json::json!({"cleared":true,"successMessage":"discover.cacheCleared"})),
         "install-system-update" => (|| {
             let release = checked_system_release(root)?;
             let version = request_string(&release, "version")?.to_owned();
@@ -230,16 +345,36 @@ pub fn run_request(
                     serde_json::from_value::<provider_config::CatalogProviderConfig>(value)
                         .map_err(|error| format!("invalid catalog provider: {error}"))
                 })?;
-            let query = request
-                .get("query")
-                .and_then(serde_json::Value::as_str)
-                .ok_or("catalog search request is missing its query")?
-                .trim()
-                .chars()
-                .take(100)
-                .collect::<String>();
-            let items = mod_installation::catalog::fetch_catalog(&provider, &query)?;
-            Ok(serde_json::json!({"query":query,"items":items}))
+            let search =
+                serde_json::from_value::<mod_installation::catalog::CatalogSearchParameters>(
+                    request.clone(),
+                )
+                .map_err(|error| format!("invalid catalog search filters: {error}"))?;
+            let result = mod_installation::catalog::fetch_catalog(root, &provider, search)?;
+            serde_json::to_value(result).map_err(|error| error.to_string())
+        })(),
+        "load-catalog-project" => (|| {
+            if !update_check::updates_enabled(root) {
+                return Err(UPDATE_MODULE_DISABLED_MESSAGE.into());
+            }
+            let provider = read_request_provider(request)?;
+            let project_id = request_string(request, "projectId")?;
+            mod_installation::catalog::fetch_catalog_project(root, &provider, project_id)
+        })(),
+        "preview-modpack" => (|| {
+            let provider = read_request_provider(request)?;
+            let project_id = request_string(request, "projectId")?;
+            let version_id = request_string(request, "versionId")?;
+            let client = reqwest::blocking::Client::builder()
+                .timeout(std::time::Duration::from_secs(30))
+                .build()
+                .map_err(|error| error.to_string())?;
+            let pack = install_modpack::download_sfpack_manifest(
+                root, &client, &provider, project_id, version_id,
+            )?;
+            let mut preview = serde_json::to_value(pack).map_err(|error| error.to_string())?;
+            preview["catalogVersionId"] = version_id.into();
+            Ok(preview)
         })(),
         "install-mod" => (|| {
             let provider = read_request_provider(request)?;
@@ -250,24 +385,153 @@ pub fn run_request(
                 .get("title")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or(project_id);
-            request_mod_install(root, project_id, title, provider)?;
+            let version_id = request.get("versionId").and_then(serde_json::Value::as_str);
+            let content_type = request
+                .get("contentType")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("mod");
+            let optional_mods = request
+                .get("optionalMods")
+                .and_then(serde_json::Value::as_array)
+                .map(|items| {
+                    items
+                        .iter()
+                        .map(|item| {
+                            item.as_str()
+                                .map(str::to_owned)
+                                .ok_or("optional mod ID must be text")
+                        })
+                        .collect::<Result<Vec<_>, _>>()
+                })
+                .transpose()?;
+            let item = prepare_mod_install_queue_item(
+                root,
+                project_id,
+                title,
+                provider,
+                version_id,
+                content_type,
+                optional_mods.as_deref(),
+            )?;
+            let id = item["id"]
+                .as_str()
+                .ok_or("prepared mod install queue item has no ID")?
+                .to_owned();
+            start_update_queue_with_item(root, &[id], false, false, item)?;
             Ok(
-                serde_json::json!({"message":format!("Mod installation for {project_id} added to the update queue.")}),
+                serde_json::json!({"started":true,"successMessage":"updates.queue.started","message":format!("Installation started for {project_id}.")}),
             )
+        })(),
+        "install-mods" => (|| {
+            let provider = read_request_provider(request)?;
+            let provider = serde_json::to_value(provider)
+                .map_err(|error| format!("could not serialize catalog provider: {error}"))?;
+            let requested_mods = request
+                .get("mods")
+                .and_then(serde_json::Value::as_array)
+                .ok_or("selected mod installation request is missing its mod list")?;
+            if requested_mods.is_empty() || requested_mods.len() > 32 {
+                return Err("select between 1 and 32 mods to install".into());
+            }
+            let mut ids = Vec::with_capacity(requested_mods.len());
+            let mut items = Vec::with_capacity(requested_mods.len());
+            let mut project_ids = std::collections::HashSet::with_capacity(requested_mods.len());
+            for requested in requested_mods {
+                let project_id = requested
+                    .get("projectId")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or("selected mod is missing its project ID")?;
+                if !project_ids.insert(project_id) {
+                    return Err("selected mod list contains duplicate project IDs".into());
+                }
+                let title = requested
+                    .get("title")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or(project_id);
+                let item = prepare_mod_install_queue_item(
+                    root,
+                    project_id,
+                    title,
+                    provider.clone(),
+                    None,
+                    "mod",
+                    None,
+                )?;
+                ids.push(
+                    item["id"]
+                        .as_str()
+                        .ok_or("prepared mod install queue item has no ID")?
+                        .to_owned(),
+                );
+                items.push(item);
+            }
+            let count = ids.len();
+            start_update_queue_with_items(root, &ids, false, false, items)?;
+            Ok(serde_json::json!({
+                "started": true,
+                "successMessage": "updates.queue.started",
+                "message": format!("Installation started for {count} selected mod(s).")
+            }))
         })(),
         "update-mod" => (|| {
             let provider = read_request_provider(request)?;
-            let provider = serde_json::to_value(provider)
+            let provider_value = serde_json::to_value(&provider)
                 .map_err(|error| format!("could not serialize catalog provider: {error}"))?;
             let mod_id = request_string(request, "modId")?;
             let title = request
                 .get("title")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or(mod_id);
-            let project_id = mod_installation::catalog::catalog_project_for_mod(root, mod_id)
-                .ok_or("This mod is not registered as a ShroudEdit installation.")?;
-            request_mod_update(root, &project_id, mod_id, title, provider)?;
-            Ok(serde_json::json!({"message":format!("Update queued for {mod_id}.")}))
+            let project_id = mod_installation::catalog::ensure_catalog_project_for_installed_mod(
+                root, &provider, mod_id,
+            )?
+            .ok_or("No ShroudEdit project was found for this mod ID.")?;
+            let version_id = request.get("versionId").and_then(serde_json::Value::as_str);
+            request_mod_update(root, &project_id, mod_id, title, provider_value, version_id)?;
+            if request["start"] == true {
+                start_update_queue(
+                    root,
+                    &[format!("mod-update:{project_id}:{mod_id}")],
+                    false,
+                    false,
+                )?;
+            }
+            Ok(
+                serde_json::json!({"started":request["start"] == true,"successMessage":if request["start"] == true {"updates.queue.started"} else {"mod.update.queued"},"message":format!("Update accepted for {mod_id}.")}),
+            )
+        })(),
+        "update-schematic" | "update-modpack" => (|| {
+            let content_type = if command == "update-schematic" {
+                "schematic"
+            } else {
+                "modpack"
+            };
+            let provider = read_request_provider(request)?;
+            let provider_value = serde_json::to_value(provider)
+                .map_err(|error| format!("could not serialize catalog provider: {error}"))?;
+            let project_id = request_string(request, "projectId")?;
+            let version_id = request_string(request, "versionId")?;
+            let title = request
+                .get("title")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or(project_id);
+            request_catalog_content_update(
+                root,
+                content_type,
+                project_id,
+                title,
+                provider_value,
+                version_id,
+            )?;
+            if request["start"] == true {
+                start_update_queue(
+                    root,
+                    &[format!("{content_type}-update:{project_id}")],
+                    false,
+                    false,
+                )?;
+            }
+            Ok(serde_json::json!({"started":request["start"] == true,"queued":true,"message":"updates.queue.added"}))
         })(),
         "stage-system-update" => (|| {
             if shroudforge_loader_config::config::read_loader(root)?
@@ -335,20 +599,31 @@ pub fn run_request(
                     .collect::<Result<Vec<_>, _>>()?,
                 None => Vec::new(),
             };
-            start_update_queue(
+            if crate::start_update_queue::approve_server_updates(root, &ids)? {
+                return Ok(
+                    serde_json::json!({"approved":true,"successMessage":"updates.queue.approved"}),
+                );
+            }
+            let restart_desktop_target = match request["restartDesktopTarget"].as_str() {
+                Some(target @ ("client" | "server")) => Some(target),
+                Some(_) => return Err("desktop restart target must be client or server".into()),
+                None => None,
+            };
+            start_update_queue_with_restart(
                 root,
                 &ids,
-                request["waitForGame"].as_bool().unwrap_or(true),
+                request["waitForGame"].as_bool().unwrap_or(false),
                 request["showWindow"].as_bool().unwrap_or(true),
+                restart_desktop_target,
             )?;
-            Ok(serde_json::json!({"started":true}))
+            Ok(serde_json::json!({"started":true,"successMessage":"updates.queue.started"}))
         })(),
         "clear-update-queue" => {
             clear_update_queue(root).map(|()| serde_json::json!({"cleared":true}))
         }
-        "cancel-update" => {
-            cancel_update_queue(root).map(|()| serde_json::json!({"cancelled":true}))
-        }
+        "cancel-update" => cancel_update_queue(root).map(
+            |()| serde_json::json!({"cancelRequested":true,"successMessage":"updates.cancelled"}),
+        ),
         "restore-gamefiles" => request_gamefiles_restore(root).map(|()| {
             serde_json::json!({
                 "message":"Gamefile restoration was handed to the updater.",
@@ -386,6 +661,14 @@ pub fn run_request(
             recycle_bin::recycle_game_asset_backups(root, target)
                 .map(|entry| serde_json::json!({"entry":entry}))
         }
+        "convert-schematic" => {
+            let name = request_string(request, "id")?;
+            recycle_bin::convert_schematic_to_latest(root, name).map(
+                |()| serde_json::json!({"converted":true,"successMessage":"schematics.updated"}),
+            )
+        }
+        "convert-automatic-schematics" => recycle_bin::convert_automatic_schematics(root)
+            .map(|()| serde_json::json!({"converted":true})),
         "recycle-bin-list" => (|| {
             let entries = recycle_bin::list_entries(root)?;
             Ok(serde_json::json!({"entries": entries}))
@@ -414,8 +697,21 @@ pub fn run_request(
                 .ok_or("recycle mod request is missing its mod ID")?;
             recycle_bin::recycle_mod(root, id).map(|()| serde_json::json!({"removed": true}))
         }
+        "recycle-modpack" => {
+            let id = request
+                .get("modId")
+                .and_then(serde_json::Value::as_str)
+                .ok_or("recycle modpack request is missing its pack ID")?;
+            recycle_bin::recycle_modpack(root, id).map(|()| serde_json::json!({"removed": true}))
+        }
         _ => Err(format!("unsupported updater request: {command}")),
     })();
+    if let Ok(value) = &result {
+        crate::telemetry::report_request_result(root, command, value);
+    }
+    if let Err(error) = &result {
+        crate::telemetry::report_request_failure(root, command, request, error);
+    }
     if command != "check-mod-updates" || result.is_err() {
         match &result {
             Ok(_) => {
@@ -482,11 +778,15 @@ fn checked_system_release(root: &std::path::Path) -> Result<serde_json::Value, S
     if !update_check::updates_enabled(root) {
         return Err(UPDATE_MODULE_DISABLED_MESSAGE.into());
     }
-    shroudforge_loader_config::config::read_loader(root)?
+    let release = shroudforge_loader_config::config::read_loader(root)?
         .pointer("/modules/updates/system/latestRelease")
         .cloned()
         .filter(|release| release.is_object() && release["updateAvailable"].as_bool() == Some(true))
-        .ok_or_else(|| "Check for system updates before adding one to the queue.".into())
+        .ok_or("Check for system updates before adding one to the queue.")?;
+    if release["repairRequired"] == true {
+        return Err("Use the install or repair action for this installation.".into());
+    }
+    Ok(release)
 }
 
 mod maintenance_jobs;
@@ -507,6 +807,9 @@ pub use read_installed_release::installed_version;
 mod fetch_system_release;
 pub use fetch_system_release::fetch_latest;
 pub use fetch_system_release::fetch_latest_github;
+pub use fetch_system_release::{
+    has_migratable_legacy_manifest, legacy_bridge_required, legacy_migration_required,
+};
 
 #[path = "system-updates/compare_release_versions.rs"]
 mod compare_release_versions;
@@ -525,6 +828,10 @@ pub(crate) use update_queue_storage::try_read_update_queue_value;
 mod read_update_queue;
 pub use read_update_queue::read_update_queue;
 
+#[path = "queue/verify_desktop_update.rs"]
+mod verify_desktop_update;
+pub use verify_desktop_update::verify_desktop_update;
+
 #[path = "queue/set_update_item_state.rs"]
 mod set_update_item_state;
 pub use set_update_item_state::set_active_queue_item_state;
@@ -532,6 +839,7 @@ pub use set_update_item_state::set_active_queue_item_state;
 #[path = "queue/add_update_item.rs"]
 mod add_update_item;
 pub(crate) use add_update_item::enqueue_update_item;
+pub(crate) use add_update_item::insert_update_item;
 
 #[path = "queue/select_update_items.rs"]
 mod select_update_items;
@@ -552,11 +860,15 @@ pub use cancel_update_queue::cancel_update_queue;
 
 #[path = "queue/start_update_queue.rs"]
 mod start_update_queue;
-pub use start_update_queue::start_update_queue;
+pub(crate) use start_update_queue::start_update_queue_with_item;
+pub(crate) use start_update_queue::start_update_queue_with_items;
+pub use start_update_queue::{
+    ensure_gamefiles_restore_idle, run_reviewed_transfer, run_server_transfer, start_update_queue,
+    start_update_queue_with_restart,
+};
 
 #[path = "queue/run_update_queue.rs"]
 mod run_update_queue;
-#[cfg(windows)]
 pub(crate) use run_update_queue::run_update_queue;
 
 #[path = "queue/finish_cancelled_queue.rs"]
@@ -583,15 +895,12 @@ mod complete_update_action;
 #[path = "control/update_control_action.rs"]
 mod update_control_action;
 
-#[cfg(windows)]
 #[path = "system-updates/write_update_status.rs"]
 mod write_update_status;
 
-#[cfg(windows)]
 #[path = "system-updates/check_update_cancelled.rs"]
 mod check_update_cancelled;
 
-#[cfg(windows)]
 #[path = "system-updates/clear_staged_update.rs"]
 mod clear_staged_update;
 
@@ -614,6 +923,10 @@ mod restore_release_files;
 #[path = "system-updates/remove_release_files.rs"]
 mod remove_release_files;
 
+#[path = "system-updates/migrate_legacy_shroudforge_dlls.rs"]
+mod migrate_legacy_shroudforge_dlls;
+pub(crate) use migrate_legacy_shroudforge_dlls::migrate_legacy_shroudforge_dlls;
+
 #[path = "control/capture_original_game_files.rs"]
 mod capture_original_game_files;
 #[cfg(windows)]
@@ -626,6 +939,7 @@ mod read_action_parameters;
 
 #[path = "control/check_due_system_update.rs"]
 mod check_due_system_update;
+pub use check_due_system_update::server_update_checks_due;
 pub(crate) use check_due_system_update::system_update_check_delay;
 pub(crate) use check_due_system_update::{check_due_mod_updates, mod_update_check_delay};
 

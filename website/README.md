@@ -34,13 +34,19 @@ Die Website startet standardmäßig mit weißem Seitenhintergrund. Der Schalter 
 
 Die Webvarianten von Hammer und Favicon unter `public/assets/` sind aus `assets/shroudedit-hammer.png` abgeleitet. Der Hammer wird als 256-Pixel-PNG und das Favicon in 16, 32 und 48 Pixeln ausgeliefert. Die lokale variable Inter-Schrift stammt aus [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1), ihre Lizenz liegt unter `public/licenses/Inter-OFL.txt`.
 
+## Beispielpaket für die API-Beispiele
+
+`website/examples/survival/` enthält eine eingecheckte Kopie des aktuellen Pakets aus `bonsaibauer/shroudforge-mods`, Ordner `survival`. Der Websiteworkflow checkt nur `bonsaibauer/shroudforge` aus. Deshalb liest der Build die Mod-ID und Setting-Schlüssel aus dieser Kopie, statt einen früheren Modpfad oder ein zweites Repository vorauszusetzen. Der Build gleicht diese Schlüssel mit dem Live-Capture und den Auswahloptionen im API-Playground ab. Wenn sich die Survival-Settings ändern, müssen Kopie, Capture und API-Beispiel gemeinsam aktualisiert werden.
+
 ## Versionierte SDK-Schemas
 
 Die aktuellen Modloader-Schemas liegen unter `modules/modloader/manifest/`. Für jede veröffentlichte Modloader-Version wird eine unveränderliche Kopie unter `schema-snapshots/<VERSION>/` eingecheckt. Der Website-Build veröffentlicht diese Dateien unter `/schemas/<VERSION>/` und setzt im veröffentlichten JSON `$id` auf die jeweilige feste Website-URL. Die eingecheckten Schema-Inhalte bleiben dabei unverändert.
 
 Für die aktuelle Repository-Version prüft der Build, dass der Snapshot mit dem kanonischen Schema übereinstimmt, abgesehen von `$id`. Bei einer neuen Modloader-Version werden die drei aktuellen Schema-Dateien in ein neues Versionsverzeichnis kopiert. Bereits veröffentlichte Versionsverzeichnisse bleiben erhalten. Die Seite `/schemas/` listet alle Snapshots und verlinkt außerdem auf den dokumentierten DInput8-Chain-Standard im Modding-Wiki.
 
-Das zeilenbasierte World-Editor-Format ist kein JSON. Seine unabhängig vom Modloader versionierte Spezifikation liegt unter `mods/world-editor/schemas/v7.txt`. Der Website-Build veröffentlicht sie unter `/schemas/sfbp/v7.txt` und die beim Laden verwendete Lua-Prüfung aus `mods/world-editor/src/sfbp_v7.lua` unter `/schemas/sfbp/v7.lua`. Bei einer neuen Formatversion bleiben die V7-Dateien unter ihren festen URLs erhalten.
+Das `.sfbp`-Format wird unabhängig vom Modloader versioniert. Das aktuelle Format-8-Schema, Beispiel und die Formatspezifikation liegen unter `modules/schematics/schemas/8/` und erscheinen unter `/schemas/sfbp/8/`. Die weiterhin dokumentierte V7-Legacy-Spezifikation und der archivierte Decoder liegen unter `modules/schematics/schemas/7/` und bleiben unter `/schemas/sfbp/v7.txt` und `/schemas/sfbp/v7.lua` verfügbar. Gültige V7-Dateien können lokal zur Umwandlung in Format 8 importiert werden. Katalogdownloads und Multiplayertransfers nehmen V7 nicht an.
+
+Das Modpackformat `.sfpack` liegt mit den anderen Modloader-Schemas unter `modules/modloader/manifest/`. Sein `modpack.json`-Schema gehört zur Modloader-Version 1.8.2 und wird mit Archivvertrag und Beispiel unter `/schemas/1.8.2/` veröffentlicht. `modpack.json` enthält die Pack-ID als ShroudEdit-Slug sowie mitgelieferte, externe und auf ShroudEdit veröffentlichte Mods. ShroudEdit verwendet einen eingecheckten, identischen Schema-Snapshot zur Uploadprüfung und prüft zusätzlich Archivinhalt, Katalogversionen und Abhängigkeiten.
 
 ## Veröffentlichung im bestehenden Releaseablauf
 
@@ -61,11 +67,19 @@ Die bisherigen Build-, Scan- und Publishfreigaben von `dev_build.yml` bleiben er
 
 ## Sicherheitsberichte auf der Downloadseite
 
-Der Websitebuild liest die bereits veröffentlichten Assets `security-report-<VERSION>-<BUILD>.zip` und die zugehörige Datei `.zip.sha256` aus den GitHub Releases. Vor dem Lesen des ZIP-Inhalts wird die SHA-256-Prüfsumme des Archivs mit der veröffentlichten Sidecardatei verglichen. Die Website zeigt die überlieferten Ergebnisse im statischen HTML an, sie startet keine neuen Scans und lädt keine Dateien zu VirusTotal oder anderen Scannern hoch.
+Der Websitebuild liest die bereits veröffentlichten Assets `security-report-<VERSION>-<BUILD>.zip` und dessen `digest` aus der GitHub-Release-API. Vor dem Lesen des ZIP-Inhalts wird die SHA-256-Prüfsumme des Archivs mit dem GitHub-Digest verglichen. Die Website zeigt die überlieferten Ergebnisse im statischen HTML an, sie startet keine neuen Scans und lädt keine Dateien zu VirusTotal oder anderen Scannern hoch.
 
-Die Grafik unterscheidet fünf Prüfbereiche: Trivy für Quellcode und Abhängigkeiten, Microsoft Defender, Trivy für das Releasepaket, ClamAV und VirusTotal. Zwei davon sind unterschiedliche Trivy-Prüfungen. Die Darstellung benennt den jeweiligen Status und bietet vorhandene VirusTotal-Detailverweise sowie den vollständigen Bericht zum Nachlesen an.
+Die Grafik unterscheidet die drei aktuell ausgeführten Prüfbereiche: Trivy für Quellcode und Abhängigkeiten, Trivy für das Releasepaket und VirusTotal. Microsoft Defender und ClamAV sind in den Releaseworkflows vorübergehend deaktiviert. Ältere Releaseberichte mit diesen Ergebnissen werden weiterhin angezeigt. Die jeweiligen Berichtseinträge erscheinen bei neuen Releases wieder, sobald die Prüfjobs aktiviert werden. Die Darstellung benennt den Status und bietet vorhandene VirusTotal-Detailverweise sowie den vollständigen Bericht zum Nachlesen an.
 
 Bei VirusTotal werden schädliche und verdächtige Erkennungen von nicht abgeschlossenen oder nicht unterstützten Prüfungen getrennt ausgewiesen. Zeitüberschreitungen und Fehler zählen damit nicht als unauffällige Scannergebnisse. Die Anzahl fehlender Abschlüsse bleibt neben den Erkennungszahlen sichtbar.
+
+VirusTotal-Ergebnisse werden je veröffentlichtem Paket zugeordnet. Die vorhandene Paketliste aus `github-releases.mjs` ist die gemeinsame Grundlage für Downloadauswahl, Sicherheitsbericht und Ausgabeprüfung. Windows x64/ARM64, Linux x64/ARM64, macOS Universal, die jeweiligen CLI-Dateien sowie Client-, Server- und Standalone-ZIP behalten eigene Ergebnisse und Links. Mehrere Formate einer Plattform, beispielsweise AppImage und DEB, sind getrennte Dateien mit eigenen Prüfsummen.
+
+Der Websitebuild übernimmt für jedes Paket den SHA-256-Digest aus derselben GitHub-Antwort wie dessen Download-URL. Ein fertiges Scan-Ergebnis muss zum Dateinamen, zur Prüfsumme und gegebenenfalls zur Dateigröße der Rohantwort passen. Doppelte Einträge, fremde Pakete, widersprüchliche Summen oder abweichende VirusTotal-Links machen den Bericht ungültig. Fehlende Analysen bleiben ausdrücklich unbekannt oder fehlerhaft. Ein fehlender oder ungültiger Plattform-Digest unterdrückt Ergebnis und Link dieses Pakets, während verifizierte Ergebnisse anderer Pakete sichtbar bleiben. Die vorhandene Gesamtfreigabe bleibt bei unvollständigen Ergebnissen unvollständig.
+
+In **Choose download** steht der passende VirusTotal-Verweis direkt neben jedem Download. Ein **report** verweist auf eine abgeschlossene, verifizierte Analyse. Ein **lookup** sucht lediglich nach einer verifizierten Prüfsumme und behauptet keinen abgeschlossenen Scan. Die bestehende **Security overview** enthält kompakte aufklappbare Zeilen pro Paket mit den vorhandenen Erkennungsdiagrammen. Es gibt keine zusätzliche Plattformauswahl und keinen einzelnen VirusTotal-Link, der stellvertretend für alle Plattformen steht. Alte Ein-Datei-Berichte werden über dieselbe Paketliste verarbeitet.
+
+Der bestehende Release-Bericht enthält zusätzlich die Tabelle **VirusTotal package results** mit Dateiname, Ergebnis, schädlichen und verdächtigen Erkennungen, passendem Link und SHA-256. Die JSON-Struktur `scanners[].files[]` und das bestehende Berichts-ZIP bleiben erhalten. Für die größeren Berichte gelten getrennte Grenzen von 10 MiB Downloadgröße, 16 MiB entpacktem vereinheitlichtem JSON und 64 MiB gesamter angekündigter entpackter ZIP-Größe. Nur das vereinheitlichte JSON wird für die Website entpackt.
 
 Ältere Releases ohne veröffentlichten Bericht bleiben als Downloads sichtbar und werden ausdrücklich als ohne verfügbaren Sicherheitsbericht gekennzeichnet. Ein fehlender oder nicht auswertbarer Bericht wird nicht als bestanden dargestellt. Die vorhandenen Scan-, Security- und Veröffentlichungsregeln des Modloader-Releaseworkflows bleiben unverändert.
 

@@ -134,7 +134,7 @@ static STATE: OnceLock<Mutex<State>> = OnceLock::new();
 /// Called from the existing in-game runtime tick after Steam health service.
 pub fn tick(root: &Path, config: Option<&serde_json::Value>, is_server: bool) {
     let Some(config) = config else {
-        stop_client_subscription();
+        stop_client_subscription(root);
         if let Some(state) = STATE.get() {
             let mut state = state
                 .lock()
@@ -166,7 +166,7 @@ pub fn tick(root: &Path, config: Option<&serde_json::Value>, is_server: bool) {
         .and_then(serde_json::Value::as_bool)
         != Some(true)
     {
-        stop_client_subscription();
+        stop_client_subscription(root);
         if let Some(state) = STATE.get() {
             let mut state = state
                 .lock()
@@ -205,7 +205,7 @@ pub fn tick(root: &Path, config: Option<&serde_json::Value>, is_server: bool) {
     }
 }
 
-fn stop_client_subscription() {
+fn stop_client_subscription(root: &Path) {
     let Some(state) = STATE.get() else { return };
     let mut state = state
         .lock()
@@ -213,6 +213,10 @@ fn stop_client_subscription() {
     if let Some(peer) = state.client.peer.take() {
         let _ = send_json(peer, &serde_json::json!({ "type": "unsubscribe" }));
     }
+    crate::record_server_versions::forget_server_versions(root, &mut state.client.server_versions);
+    state.client.compatibility_report_peer = None;
+    state.client.compatibility_report = None;
+    state.client.last_compatibility_report = None;
     state.client.last_heartbeat = None;
     state.client.archive_transfers.clear();
     clear_admin_session(&mut state.client);
@@ -223,7 +227,7 @@ fn stop_client_subscription() {
             "mirrorUpdated": false
         }));
     }
-    process_local_requests(None, &mut state.client);
+    process_local_requests(root, None, &mut state.client);
 }
 
 fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState) {
@@ -244,8 +248,10 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
             client,
             "Server target was closed before the request completed",
         );
-        receive_server_versions(root, client);
-        process_local_requests(None, client);
+        if let Some(peer) = client.compatibility_report_peer {
+            receive_client_messages(root, peer, client, false);
+        }
+        process_local_requests(root, None, client);
         return;
     }
     super::local_bridge::start();
@@ -259,7 +265,7 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
         .as_deref()
         .and_then(|value| value.parse::<u64>().ok())
         .filter(|value| *value != 0);
-    let Some(peer) = configured.or(discovered) else {
+    let Some(peer) = discovered.or(configured) else {
         if let Some(previous) = client.peer.take() {
             let _ = send_json(previous, &serde_json::json!({ "type": "unsubscribe" }));
         }
@@ -267,7 +273,7 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
         client.archive_transfers.clear();
         clear_admin_session(client);
         fail_pending(client, "No connected Enshrouded server was found");
-        process_local_requests(None, client);
+        process_local_requests(root, None, client);
         return;
     };
 
@@ -293,8 +299,12 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
         }
     }
 
-    process_local_requests(Some(peer), client);
+    process_local_requests(root, Some(peer), client);
 
+    receive_client_messages(root, peer, client, true);
+}
+
+fn receive_client_messages(root: &Path, peer: u64, client: &mut ClientState, selected_server: bool) {
     for _ in 0..RECEIVE_BUDGET {
         let message = match crate::receive_remote_ui() {
             Ok(Some(message)) => {
@@ -318,6 +328,9 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
         let Ok(value) = serde_json::from_slice::<serde_json::Value>(&message.payload) else {
             continue;
         };
+        if !selected_server && value["type"] != "compatibility-result" {
+            continue;
+        }
         match value["type"].as_str() {
             Some("log") if client.admin_token.is_some() => receive_log(root, &value, client),
             Some("archive-index") if client.admin_token.is_some() => {
@@ -331,7 +344,7 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
             }
             Some("admin-auth-result") => receive_auth_result(&value, client),
             Some("config-update-result") => receive_config_result(root, &value, client),
-            Some("compatibility-result") => crate::record_server_versions::record_server_versions(
+            Some("compatibility-result") if client.compatibility_report_peer == Some(peer) => crate::record_server_versions::record_server_versions(
                 root,
                 peer,
                 &value,
@@ -360,6 +373,7 @@ fn send_compatibility_report(root: &Path, client: &mut ClientState) {
     };
     let changed_peer = client.compatibility_report_peer != Some(peer);
     if changed_peer {
+        crate::record_server_versions::forget_server_versions(root, &mut client.server_versions);
         client.compatibility_report = None;
     }
     if !changed_peer
@@ -423,6 +437,7 @@ fn compatibility_mod_inventory(root: &Path) -> Result<Vec<mod_loader::ClientModV
             version: manifest.version.to_string(),
             enabled: manifest.enabled,
             target: manifest.target,
+            environment: manifest.environment,
         });
     }
     Ok(mods)
@@ -467,8 +482,8 @@ fn expire_pending(client: &mut ClientState) {
     });
 }
 
-fn process_local_requests(peer: Option<u64>, client: &mut ClientState) {
-    for request in super::local_bridge::drain() {
+fn process_local_requests(root: &Path, peer: Option<u64>, client: &mut ClientState) {
+    for request in super::local_bridge::drain(root) {
         let value = request.value;
         let request_id = value["requestId"].as_str().unwrap_or_default().to_owned();
         let request_type = value["type"].as_str().unwrap_or("unknown");
@@ -1097,33 +1112,6 @@ fn receive_compatibility_report(peer: u64, value: &serde_json::Value, server: &m
             report: None,
         });
     record.report = Some(report);
-}
-
-/// Outside the Server target, the client reads no remote UI messages but the
-/// server's version check of this player (`send_compatibility_results`).
-fn receive_server_versions(root: &Path, client: &mut ClientState) {
-    let Some(peer) = client.compatibility_report_peer else {
-        return;
-    };
-    for _ in 0..RECEIVE_BUDGET {
-        let Ok(Some(message)) = crate::receive_remote_ui() else {
-            break;
-        };
-        if message.peer_steam_id.parse::<u64>().ok() != Some(peer) {
-            continue;
-        }
-        let Ok(value) = serde_json::from_slice::<serde_json::Value>(&message.payload) else {
-            continue;
-        };
-        if value["type"] == "compatibility-result" {
-            crate::record_server_versions::record_server_versions(
-                root,
-                peer,
-                &value,
-                &mut client.server_versions,
-            );
-        }
-    }
 }
 
 /// Each player who reported their versions gets their own result when it
@@ -1794,7 +1782,7 @@ fn handle_mod_operation(
     }
     let Some(id) = request["modId"]
         .as_str()
-        .filter(|id| mod_loader::package_lookup::valid_identifier(id))
+        .filter(|id| mod_loader::package_lookup::valid_package_reference(id))
     else {
         let _ = send_mod_result(
             peer,
@@ -1953,7 +1941,7 @@ fn handle_mod_operation(
         }
         "run-action" => {
             let action = request["action"].as_str().unwrap_or_default();
-            let package = mod_loader::package_lookup::find_mod_package(root, id);
+            let package = mod_loader::package_lookup::find_mod_package_by_reference(root, id);
             match package.and_then(|package| mod_loader::read_manifest_path(root, &package).ok()) {
                 Some(manifest)
                     if manifest.enabled
@@ -2621,10 +2609,17 @@ fn server_mods_snapshot(root: &Path, locale: &str) -> Result<serde_json::Value, 
                     let dependency_id = dependency["id"].as_str().unwrap_or_default();
                     let requirement = dependency["version"].as_str().unwrap_or_default();
                     let optional = dependency["optional"].as_bool().unwrap_or(false);
-                    let candidate = installed.get(dependency_id);
+                    let mut candidate = installed
+                        .get(dependency_id)
+                        .map(|(version, enabled)| (version.clone(), *enabled));
                     let status = if dependency_id == "shroudforge-api" {
                         "loader-api"
-                    } else if let Some((installed_version, enabled)) = candidate {
+                    } else if dependency_id == mod_loader::SHROUDFORGE_RELEASE_DEPENDENCY {
+                        let (status, release) =
+                            mod_loader::release_dependency_status(root, requirement);
+                        candidate = Some((release, true));
+                        status
+                    } else if let Some((installed_version, enabled)) = &candidate {
                         match semver::VersionReq::parse(requirement)
                             .ok()
                             .zip(semver::Version::parse(installed_version).ok())

@@ -10,12 +10,75 @@ static UPDATER_MISSING_SINCE: OnceLock<Mutex<HashMap<PathBuf, Instant>>> = OnceL
 fn configured_dir(root: &Path, key: &str) -> Option<PathBuf> {
     let value = crate::config::read_loader(root).ok()?;
     let text = value.pointer(&format!("/paths/{key}"))?.as_str()?;
-    let path = PathBuf::from(text);
-    Some(if path.is_absolute() {
-        path
+    storage_path(root, text)
+}
+
+/// Resolve stored paths for the native host and its Windows game runtime.
+pub fn storage_path(root: &Path, text: &str) -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        Some(root.join(text))
+    }
+    #[cfg(not(windows))]
+    {
+        if text.starts_with('/') && !text.starts_with("//") {
+            return Some(PathBuf::from(text));
+        }
+        let prefix = root
+            .ancestors()
+            .find(|dir| dir.file_name().is_some_and(|name| name == "drive_c"))
+            .and_then(Path::parent)
+            .map(Path::to_owned)
+            .or_else(|| proton_prefix(root).filter(|path| path.is_dir()));
+        host_game_path(root, prefix.as_deref(), text)
+    }
+}
+
+/// Steam's game directory and its Proton prefix are separate.
+pub fn proton_prefix(root: &Path) -> Option<PathBuf> {
+    let steamapps = root
+        .parent()
+        .filter(|dir| dir.file_name().is_some_and(|name| name == "common"))?
+        .parent()?;
+    if steamapps.file_name()? != "steamapps" {
+        return None;
+    }
+    let id = if is_dedicated_server(root) {
+        "2278520"
     } else {
-        root.join(path)
-    })
+        "1203620"
+    };
+    Some(steamapps.join("compatdata").join(id).join("pfx"))
+}
+
+#[cfg(not(windows))]
+pub fn host_game_path(
+    root: &Path,
+    prefix: Option<&Path>,
+    path: &str,
+) -> Option<std::path::PathBuf> {
+    let normalized = path.trim_matches('"').replace('\\', "/");
+    let path = normalized.strip_prefix("//?/").unwrap_or(&normalized);
+    if path.starts_with("//") {
+        return None;
+    }
+    if let Some((drive, tail)) = path.split_once(":/") {
+        if drive.len() != 1 || !drive.as_bytes()[0].is_ascii_alphabetic() {
+            return None;
+        }
+        let drive = drive.to_ascii_lowercase();
+        let base = prefix
+            .map(|prefix| prefix.join("dosdevices").join(format!("{drive}:")))
+            .filter(|mapping| mapping.is_dir())
+            .or_else(|| match drive.as_str() {
+                "z" if prefix.is_none() => Some(Path::new("/").to_owned()),
+                "c" => prefix.map(|prefix| prefix.join("drive_c")),
+                _ => None,
+            })?;
+        // A missing drive mapping has no identity on the host.
+        return Some(base.join(tail.trim_start_matches('/')));
+    }
+    Some(root.join(path))
 }
 
 pub fn data_dir(root: &Path) -> PathBuf {
@@ -94,10 +157,10 @@ pub fn shroudforge_program_files_present(root: &Path) -> bool {
     .any(|relative| root.join(relative).is_file())
 }
 pub fn runtime_library(root: &Path) -> PathBuf {
-    data_dir(root).join("shroudforge-runtime.dll")
+    root.join(crate::dinput8_chain::bootstrap_relative(root))
 }
 pub fn native_runtime_library(root: &Path) -> PathBuf {
-    data_dir(root).join("kfc-runtime.dll")
+    root.join(crate::dinput8_chain::bootstrap_relative(root))
 }
 pub fn runtime_profiles_dir(root: &Path) -> PathBuf {
     runtime_dir(root).join("profiles")
@@ -146,7 +209,8 @@ pub fn current_log(root: &Path) -> PathBuf {
     })
 }
 
-fn is_dedicated_server(root: &Path) -> bool {
+/// Whether this process or installation is a Dedicated Server's.
+pub fn is_dedicated_server(root: &Path) -> bool {
     std::env::current_exe().ok().is_some_and(|path| {
         path.file_name()
             .and_then(|name| name.to_str())
@@ -160,6 +224,105 @@ fn is_dedicated_server(root: &Path) -> bool {
                 .any(|server| name.eq_ignore_ascii_case(server))
             })
     }) || (has_server_binary(root) && !root.join("enshrouded.exe").is_file())
+}
+
+pub fn is_game_root(root: &Path) -> bool {
+    root.join("enshrouded.exe").is_file() || has_server_binary(root)
+}
+
+/// Read the Steam build ID only from metadata for this exact installation.
+pub fn steam_game_build(root: &Path) -> Option<u64> {
+    if !is_game_root(root) {
+        return None;
+    }
+    let common = root.parent()?;
+    let steamapps = common.parent()?;
+    if common.file_name()? != "common" || steamapps.file_name()? != "steamapps" {
+        return None;
+    }
+    let app_id = if has_server_binary(root) {
+        "2278520"
+    } else {
+        "1203620"
+    };
+    let manifest = read_steam_app_manifest(steamapps.parent()?, app_id)?;
+    let name = root.file_name()?.to_str()?;
+    let matches_installation = if cfg!(windows) {
+        manifest.install_dir.eq_ignore_ascii_case(name)
+    } else {
+        manifest.install_dir == name
+    };
+    matches_installation.then_some(manifest.build_id).flatten()
+}
+
+pub struct SteamAppManifest {
+    pub install_dir: String,
+    pub build_id: Option<u64>,
+}
+
+pub fn read_steam_app_manifest(library: &Path, app_id: &str) -> Option<SteamAppManifest> {
+    use std::io::Read;
+
+    let manifest =
+        std::fs::File::open(library.join(format!("steamapps/appmanifest_{app_id}.acf"))).ok()?;
+    let mut text = String::new();
+    manifest.take(256 * 1024).read_to_string(&mut text).ok()?;
+    let parsed = keyvalues_parser::parse(&text).ok()?;
+    let app = parsed.value.get_obj()?;
+    let field = |key| {
+        app.iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(key))?
+            .1
+            .first()?
+            .get_str()
+    };
+    let name = field("installdir")?;
+    if field("appid")? != app_id
+        || name.contains(['/', '\\', ':'])
+        || name.is_empty()
+        || matches!(name, "." | "..")
+    {
+        return None;
+    }
+    Some(SteamAppManifest {
+        install_dir: name.into(),
+        build_id: field("buildid").and_then(|id| id.parse().ok()),
+    })
+}
+
+#[test]
+fn steam_build_requires_the_matching_app_and_installation() {
+    let temp = tempfile::tempdir().unwrap();
+    let steamapps = temp.path().join("steamapps");
+    let root = steamapps.join("common").join("EnshroudedServer");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("enshrouded_server.exe"), []).unwrap();
+    let manifest = steamapps.join("appmanifest_2278520.acf");
+    std::fs::write(
+        &manifest,
+        r#""AppState" {
+        "appid" "2278520"
+        "installdir" "EnshroudedServer"
+        "buildid" "123456"
+    }"#,
+    )
+    .unwrap();
+    assert_eq!(steam_game_build(&root), Some(123456));
+
+    let other = root.with_file_name("OtherServer");
+    std::fs::rename(root, &other).unwrap();
+    assert_eq!(steam_game_build(&other), None);
+}
+
+#[cfg(windows)]
+pub fn running_under_wine() -> bool {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
+
+    static WINE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *WINE.get_or_init(|| unsafe {
+        let ntdll = GetModuleHandleA(c"ntdll.dll".as_ptr().cast());
+        !ntdll.is_null() && GetProcAddress(ntdll, c"wine_get_version".as_ptr().cast()).is_some()
+    })
 }
 
 fn has_server_binary(root: &Path) -> bool {
@@ -209,4 +372,21 @@ mod tests {
         assert_eq!(mods_dir(root), root.join("mods"));
         assert_eq!(data_dir(root), root.join("shroudforge"));
     }
+}
+/// The merged bootstrap owns these exports, even when another proxy owns dinput8.dll.
+#[cfg(windows)]
+pub fn runtime_module() -> windows_sys::Win32::Foundation::HMODULE {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleExW, GetProcAddress,
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT};
+    let mut module = std::ptr::null_mut();
+    unsafe {
+        if GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            runtime_module as *const () as *const u16, &mut module) == 0
+            || GetProcAddress(module, c"ShroudforgeStop".as_ptr().cast()).is_none()
+            || GetProcAddress(module, c"KfcRuntimeAbi".as_ptr().cast()).is_none() {
+            return std::ptr::null_mut();
+        }
+    }
+    module
 }

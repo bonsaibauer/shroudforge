@@ -1,17 +1,33 @@
-#[cfg(windows)]
 use crate::scheduled;
-#[cfg(windows)]
 use crate::update_queue_storage::update_update_queue;
 
-#[cfg(windows)]
-pub(crate) fn finish_cancelled_queue(root: &std::path::Path, ids: &[String]) -> Result<(), String> {
+pub(crate) fn finish_cancelled_queue(
+    root: &std::path::Path,
+    expected_token: &str,
+) -> Result<(), String> {
     let mut cleanup_errors = Vec::new();
     let mut transitions = Vec::new();
     let update_result = update_update_queue(root, |queue| {
+        if queue["run"]["state"] != "running"
+            || crate::update_queue_storage::update_queue_run_token(&queue["run"]).as_deref()
+                != Some(expected_token)
+        {
+            return Ok(false);
+        }
+        // Freeze acceptance and read all accepted IDs under the same lock.
+        // The worker's last snapshot may predate a concurrent Install click.
+        queue["run"]["cancelRequested"] = true.into();
+        queue["run"]["cancelable"] = false.into();
+        let ids = queue["run"]["itemIds"]
+            .as_array()
+            .ok_or("update run has no item list")?
+            .iter()
+            .filter_map(|id| id.as_str().map(str::to_owned))
+            .collect::<Vec<_>>();
         let items = queue["items"]
             .as_array_mut()
             .ok_or("update queue has an invalid items list")?;
-        for id in ids {
+        for id in &ids {
             let Some(item) = items
                 .iter_mut()
                 .find(|item| item["id"].as_str() == Some(id))
@@ -22,7 +38,7 @@ pub(crate) fn finish_cancelled_queue(root: &std::path::Path, ids: &[String]) -> 
                 continue;
             };
             let previous_state = item["state"].as_str().unwrap_or("unknown").to_owned();
-            if matches!(previous_state.as_str(), "complete" | "error") {
+            if matches!(previous_state.as_str(), "complete" | "error" | "awaitingDesktop") {
                 continue;
             }
             if previous_state != "cancelled" {
@@ -31,14 +47,24 @@ pub(crate) fn finish_cancelled_queue(root: &std::path::Path, ids: &[String]) -> 
             item["state"] = serde_json::Value::String("cancelled".into());
             item["message"] = serde_json::Value::String("Cancelled by user".into());
         }
-        Ok(())
+        for id in &ids {
+            if queue["items"].as_array().is_some_and(|items| {
+                items
+                    .iter()
+                    .any(|item| item["id"] == id.as_str() && item["state"] == "cancelled")
+            }) {
+                crate::set_update_item_state::record_finished_item(queue, id)?;
+            }
+        }
+        Ok(true)
     });
     match update_result {
-        Ok(()) => {
+        Ok(false) => return Ok(()),
+        Ok(true) => {
             for (id, previous_state) in transitions {
                 let _ = shroudforge_logging::append(
                     root,
-                    'I',
+                    'W',
                     "updater",
                     &format!("Update queue item {id}: {previous_state} -> cancelled"),
                 );
@@ -55,6 +81,11 @@ pub(crate) fn finish_cancelled_queue(root: &std::path::Path, ids: &[String]) -> 
     let warning = (!cleanup_errors.is_empty()).then(|| cleanup_errors.join("; "));
     scheduled::write_status(root, "cancelled", "Selected update queue cancelled");
     update_update_queue(root, |queue| {
+        if crate::update_queue_storage::update_queue_run_token(&queue["run"]).as_deref()
+            != Some(expected_token)
+        {
+            return Err("update queue ownership changed during cancellation".into());
+        }
         queue["run"]["state"] = serde_json::Value::String("cancelled".into());
         queue["run"]["error"] = warning
             .clone()
@@ -89,7 +120,6 @@ pub(crate) fn finish_cancelled_queue(root: &std::path::Path, ids: &[String]) -> 
     Ok(())
 }
 
-#[cfg(windows)]
 fn remove_file_if_present(path: &std::path::Path, errors: &mut Vec<String>) {
     if let Err(error) = std::fs::remove_file(path)
         && error.kind() != std::io::ErrorKind::NotFound
@@ -98,7 +128,6 @@ fn remove_file_if_present(path: &std::path::Path, errors: &mut Vec<String>) {
     }
 }
 
-#[cfg(windows)]
 fn remove_directory_if_present(path: &std::path::Path, errors: &mut Vec<String>) {
     if let Err(error) = std::fs::remove_dir_all(path)
         && error.kind() != std::io::ErrorKind::NotFound

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "migration.schematics-library-directory",
+  "revision": 1,
+  "name": "Move legacy blueprints into the local library",
+  "description": "Safely moves legacy blueprint files, covers, and previews into the configured local library folder.",
+  "trigger": "after-install",
+  "repeatable": false,
+  "action": "migrate-legacy-schematics"
+}

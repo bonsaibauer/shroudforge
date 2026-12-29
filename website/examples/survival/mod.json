@@ -1,0 +1,16 @@
+{
+  "$schema": "https://shroudforge.net/schemas/1.8.0/manifest.schema.json",
+  "id": "survival",
+  "name": "Survival",
+  "version": "1.0.0",
+  "description": "Adds settings for fall damage, health and mana regeneration, stamina, underwater breathing, weapon durability and cold protection.",
+  "authors": [
+    "bonsaibauer"
+  ],
+  "license": null,
+  "icon": "icon.svg",
+  "dependencies": [],
+  "capabilities": [
+    "runtime"
+  ]
+}

@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { postRequest } from '../../transport/ui/send-host-command'
 import { Empty } from '../../ui-resources/show-empty-state'
 import { Icon } from '../../ui-resources/show-icon'
 import { PageHeader } from '../../ui-resources/show-page-header'
 import { useI18n } from '../../ui-resources/i18n'
 import { UpdaterAvailability } from './show-updater-availability'
+import type { CommandResult } from '../../notifications/ui/notification-types'
 import type { UpdaterCommand } from './update-types'
+import './recycle-bin.css'
 
 type Entry = {
   id: string
@@ -17,12 +19,9 @@ type Entry = {
   restoreModId?: string
 }
 
-type RecycleBinResult = {
-  action: string
-  success: boolean
-  skipped?: boolean
-  value?: { entries?: Entry[]; removed?: number }
-  error?: string
+type RecycleBinList = {
+  requestId: string
+  entries: Entry[]
 }
 
 export function RecycleBin({
@@ -37,79 +36,85 @@ export function RecycleBin({
   enabled: boolean
 }) {
   const { t } = useI18n()
-  const [entries, setEntries] = useState<Entry[]>([])
+  const [entries, setEntries] = useState<Entry[] | null>(null)
   const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
-  const [message, setMessage] = useState('')
+  const pendingListRequestId = useRef<string | null>(null)
+  const pendingActionRequestId = useRef<string | null>(null)
   const actionsEnabled = updaterAvailable && enabled
   const onCommand: UpdaterCommand = (command, payload) =>
     postRequest(command, payload)
 
-  const refresh = () => {
+  const refresh = (reportResult = true) => {
     if (!actionsEnabled) return
+    setLoadError(false)
     setLoading(true)
-    postRequest('updater-request', { action: 'recycle-bin-list' })
+    pendingListRequestId.current = postRequest('updater-request', {
+      action: 'recycle-bin-list',
+      reportResult,
+    })
   }
 
   useEffect(() => {
-    const receive = (event: Event) => {
-      const result = (event as CustomEvent<RecycleBinResult>).detail
-      if (result.skipped) {
-        setLoading(false)
-        setBusy(null)
-        return
-      }
-      if (result.action === 'recycle-bin-list') {
-        setLoading(false)
-        if (result.success) setEntries(result.value?.entries || [])
-        else setMessage(result.error || t('recycleBin.error'))
-        return
-      }
-      setBusy(null)
-      if (!result.success) {
-        setMessage(result.error || t('recycleBin.error'))
-        return
-      }
-      setMessage(
-        result.action === 'recycle-bin-empty'
-          ? t('recycleBin.emptied')
-          : result.action === 'recycle-bin-delete'
-            ? t('recycleBin.deleted')
-            : t('recycleBin.restored'),
-      )
-      refresh()
+    const receiveList = (event: Event) => {
+      const result = (event as CustomEvent<RecycleBinList>).detail
+      if (result.requestId !== pendingListRequestId.current) return
+      pendingListRequestId.current = null
+      setLoading(false)
+      setLoadError(false)
+      setEntries(result.entries)
     }
-    window.addEventListener('shroudforge-recycle-bin-result', receive)
+    const receiveCommandResult = (event: Event) => {
+      const result = (event as CustomEvent<CommandResult>).detail
+      if (result.requestId === pendingListRequestId.current) {
+        if (result.success) return
+        pendingListRequestId.current = null
+        setLoading(false)
+        setLoadError(true)
+        return
+      }
+      if (result.requestId !== pendingActionRequestId.current) return
+      pendingActionRequestId.current = null
+      setBusy(null)
+      if (result.success) refresh(false)
+    }
+    window.addEventListener('shroudforge-recycle-bin-list', receiveList)
+    window.addEventListener('shroudforge-command-result', receiveCommandResult)
     if (actionsEnabled) refresh()
-    return () =>
-      window.removeEventListener('shroudforge-recycle-bin-result', receive)
-  }, [t, actionsEnabled])
+    return () => {
+      window.removeEventListener('shroudforge-recycle-bin-list', receiveList)
+      window.removeEventListener(
+        'shroudforge-command-result',
+        receiveCommandResult,
+      )
+    }
+  }, [actionsEnabled])
 
   const restore = (entry: Entry) => {
-    if (!actionsEnabled) return
+    if (!actionsEnabled || loading || busy !== null) return
     setBusy(entry.id)
-    setMessage('')
-    postRequest('updater-request', {
+    pendingActionRequestId.current = postRequest('updater-request', {
       action: 'recycle-bin-restore',
       id: entry.id,
     })
   }
 
   const empty = () => {
-    if (!actionsEnabled) return
+    if (!actionsEnabled || loading || busy !== null) return
     if (!window.confirm(t('recycleBin.emptyConfirm'))) return
     setBusy('empty')
-    setMessage('')
-    postRequest('updater-request', { action: 'recycle-bin-empty' })
+    pendingActionRequestId.current = postRequest('updater-request', {
+      action: 'recycle-bin-empty',
+    })
   }
 
   const remove = (entry: Entry) => {
-    if (!actionsEnabled) return
+    if (!actionsEnabled || loading || busy !== null) return
     const name = entry.restoreModId || entry.reason
     if (!window.confirm(t('recycleBin.deleteConfirm', { name }))) return
     setBusy(`delete-${entry.id}`)
-    setMessage('')
-    postRequest('updater-request', {
+    pendingActionRequestId.current = postRequest('updater-request', {
       action: 'recycle-bin-delete',
       id: entry.id,
     })
@@ -118,7 +123,7 @@ export function RecycleBin({
   return (
     <>
       <PageHeader
-        eyebrow={t('nav.mods')}
+        eyebrow={t('nav.modsManagement')}
         title={t('recycleBin.title')}
         subtitle={
           automaticCleanup
@@ -127,13 +132,17 @@ export function RecycleBin({
         }
         actions={
           <>
-            <button className="button secondary" onClick={refresh} disabled={!actionsEnabled || loading || busy !== null}>
+            <button
+              className="button secondary"
+              onClick={() => refresh()}
+              disabled={!actionsEnabled || loading || busy !== null}
+            >
               <Icon name="refresh" /> {t('common.refresh')}
             </button>
             <button
               className="button danger"
               onClick={empty}
-              disabled={!actionsEnabled || entries.length === 0 || busy !== null}
+              disabled={!actionsEnabled || !entries?.length || loading || busy !== null}
             >
               <Icon name="trash" /> {busy === 'empty' ? t('recycleBin.emptying') : t('recycleBin.empty')}
             </button>
@@ -147,9 +156,10 @@ export function RecycleBin({
       />
       {!actionsEnabled ? null : (
         <>
-          {message && <p className="notice">{message}</p>}
-          {loading ? (
-            <div className="card">{t('recycleBin.loading')}</div>
+          {entries === null ? (
+            <div className="card">
+              {loadError ? t('recycleBin.error') : t('recycleBin.loading')}
+            </div>
           ) : entries.length === 0 ? (
             <Empty
               title={t('recycleBin.empty.title')}
@@ -157,50 +167,70 @@ export function RecycleBin({
               icon="trash"
             />
           ) : (
-            <div className="card">
-          {entries.map((entry) => (
-            <article className="queue-item" key={entry.id}>
-              <div>
-                <strong>{entry.restoreModId || entry.reason}</strong>
-                <small>
-                  {entry.restoreModId ? <>{entry.reason} · </> : null}
-                  {new Date(entry.createdAt * 1000).toLocaleString()} ·{' '}
-                  {t('recycleBin.files', { count: entry.fileCount })} ·{' '}
-                  {formatSize(entry.sizeBytes)}
-                </small>
-              </div>
-              <div className="actions">
-                {entry.canRestore ? (
-                  <button
-                    className="button secondary"
-                    onClick={() => restore(entry)}
-                    disabled={busy !== null}
+            <div
+              className="card flush recycle-bin-list"
+              role="list"
+              aria-label={t('recycleBin.title')}
+            >
+              {entries.map((entry) => (
+                <article className="recycle-bin-row" key={entry.id} role="listitem">
+                  <div className="recycle-bin-item">
+                    <span className="recycle-bin-item-icon" aria-hidden="true">
+                      <Icon name={entry.restoreModId ? 'module' : 'updates'} />
+                    </span>
+                    <span className="recycle-bin-item-copy">
+                      <strong>{entry.restoreModId || entry.reason}</strong>
+                      {entry.restoreModId && <small>{entry.reason}</small>}
+                    </span>
+                  </div>
+                  <time
+                    className="recycle-bin-date"
+                    dateTime={new Date(entry.createdAt * 1000).toISOString()}
                   >
-                    {busy === entry.id
-                      ? t('recycleBin.restoring')
-                      : t('recycleBin.restore')}
-                  </button>
-                ) : (
-                  <span className="badge">
-                    {t(
-                      automaticCleanup
-                        ? 'recycleBin.automaticCleanup'
-                        : 'recycleBin.manualCleanup',
+                    {new Date(entry.createdAt * 1000).toLocaleString()}
+                  </time>
+                  <div className="recycle-bin-details">
+                    <span>
+                      <Icon name="installed" />
+                      {t('recycleBin.files', { count: entry.fileCount })}
+                    </span>
+                    <span>
+                      <Icon name="version" />
+                      {formatSize(entry.sizeBytes)}
+                    </span>
+                  </div>
+                  <div className="recycle-bin-actions">
+                    {entry.canRestore ? (
+                      <button
+                        className="button secondary"
+                        onClick={() => restore(entry)}
+                        disabled={loading || busy !== null}
+                      >
+                        {busy === entry.id
+                          ? t('recycleBin.restoring')
+                          : t('recycleBin.restore')}
+                      </button>
+                    ) : (
+                      <span className="badge">
+                        {t(
+                          automaticCleanup
+                            ? 'recycleBin.automaticCleanup'
+                            : 'recycleBin.manualCleanup',
+                        )}
+                      </span>
                     )}
-                  </span>
-                )}
-                <button
-                  className="button danger"
-                  onClick={() => remove(entry)}
-                  disabled={busy !== null}
-                >
-                  {busy === `delete-${entry.id}`
-                    ? t('recycleBin.deleting')
-                    : t('recycleBin.delete')}
-                </button>
-              </div>
-            </article>
-          ))}
+                    <button
+                      className="button danger"
+                      onClick={() => remove(entry)}
+                      disabled={loading || busy !== null}
+                    >
+                      {busy === `delete-${entry.id}`
+                        ? t('recycleBin.deleting')
+                        : t('recycleBin.delete')}
+                    </button>
+                  </div>
+                </article>
+              ))}
             </div>
           )}
         </>

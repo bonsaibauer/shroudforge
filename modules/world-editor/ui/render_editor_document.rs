@@ -1,6 +1,6 @@
 use base64::Engine as _;
 
-pub(crate) fn render_editor_document() -> String {
+pub fn render_editor_document() -> String {
     let styles = format!(
         "{}\n{}",
         include_str!("../../ui-resources/tokens.css"),

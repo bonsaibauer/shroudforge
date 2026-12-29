@@ -11,6 +11,7 @@ export class UiErrorBoundary extends Component<
     return { hasError: true }
   }
   componentDidCatch(error: Error, info: ErrorInfo) {
+    window.__shroudforgeStartScreen?.fail()
     post('ui-error', {
       message: `React render failed: ${error.stack || error.message}\n${info.componentStack || ''}`,
     })

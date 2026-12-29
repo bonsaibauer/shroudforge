@@ -44,7 +44,7 @@ Der [Windows-Bootstrap](../../modules/entrypoints/windows-bootstrap/module_proce
 
 Auf dem Dedicated Server stammen verbundene Peer-IDs aus der von Enshrouded authentifizierten Spielerliste. Die optionale `modules.network.allowedClientSteamIds`-Liste wird zusätzlich angewandt. Eine nichtleere, ungültige Allowlist wird restriktiv behandelt. Diese Liste regelt den Netzwerkzugang. Sie ist kein Beleg für ein Modloader-Administratorrecht.
 
-Das [World-Editor-P2P](../../mods/world-editor/src/p2p.lua) ist ein bestehendes Beispiel für sichere Fachdatenübertragung. Es verwendet begrenzte, geordnete Chunks mit Prüfsumme, Anfragestatus, Duplikatbehandlung und bestätigten Ergebnissen. Die Serveraktion geht danach durch die kanonische World-Editor-Implementierung in [operations.lua](../../mods/world-editor/src/operations.lua). Modloader-Verwaltung läuft über den vorhandenen typisierten Befehlssatz und den bestehenden Steam-P2P-Kanal.
+Das World-Editor-P2P im Paket `shroudforge-mods/world-editor/src/p2p.lua` ist ein bestehendes Beispiel für sichere Fachdatenübertragung. Es verwendet begrenzte, geordnete Chunks mit Prüfsumme, Anfragestatus, Duplikatbehandlung und bestätigten Ergebnissen. Die Serveraktion geht danach durch die kanonische World-Editor-Implementierung in `operations.lua`. Modloader-Verwaltung läuft über den vorhandenen typisierten Befehlssatz und den bestehenden Steam-P2P-Kanal.
 
 ### 2.4 Live-Server und Spielerrechte
 
@@ -259,7 +259,7 @@ Gezielt geprüft wurden:
 - UI-Host-Snapshot und lokaler Befehlsfluss in [modules/modloader/ui/host](../../modules/modloader/ui/host/).
 - Server-Skip für Modloader- und Debug-Console-Fenster in [module_processes.cpp](../../modules/entrypoints/windows-bootstrap/module_processes.cpp).
 - P2P-Vertrag in [modules/transport](../../modules/transport/), [update_ingame_runtime.rs](../../modules/mod-runtime/ingame/update_ingame_runtime.rs) und [modules/mod-runtime/README.md](../../modules/mod-runtime/README.md).
-- Vorhandenes World-Editor-P2P in [p2p.lua](../../mods/world-editor/src/p2p.lua) und [operations.lua](../../mods/world-editor/src/operations.lua).
+- Vorhandenes World-Editor-P2P in `shroudforge-mods/world-editor/src/p2p.lua` und `operations.lua`.
 - Die laufende Dedicated-Serverkonfiguration `enshrouded_server.json`, die ShroudForge-Serverkonfiguration und aktuelle Enshrouded- sowie ShroudForge-Logs. Geheimnisse und SteamIDs wurden bei der Ausgabe redigiert.
 
 Das war eine gezielte Architekturprüfung für Modloader, P2P und Serverrechte. Es war kein vollständiges Repository-Audit. Nicht geprüft wurden vollständige Paket-Builds, Release-Paketierung, sämtliche Runtime-APIs und die native Zuordnung von Enshrouded-Spielerhandle zu SteamID und `PlayerPermissions`. Diese Zuordnung ist das wichtigste technische Tor für die Rechteintegration.

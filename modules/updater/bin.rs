@@ -1,6 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use std::io::Write;
+use std::{io::Write, time::Duration};
 
 fn main() {
     let arguments: Vec<String> = std::env::args().collect();
@@ -26,7 +26,15 @@ fn main() {
             {
                 shroudforge_updater::wait_for_request_parent(&root, pid)?;
             }
-            shroudforge_updater::run_request(&root, &request).map(Some)
+            let request_result = shroudforge_updater::run_request(&root, &request);
+            if request_result.as_ref().is_err()
+                || request_result
+                    .as_ref()
+                    .is_ok_and(|value| value["failed"].as_u64().is_some_and(|failed| failed > 0))
+            {
+                shroudforge_logging::flush_telemetry(Duration::from_secs(3));
+            }
+            request_result.map(Some)
         })();
         let value = match result {
             Ok(None) => return,

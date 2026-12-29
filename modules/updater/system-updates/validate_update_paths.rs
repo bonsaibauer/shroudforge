@@ -13,7 +13,9 @@ pub(crate) fn validate_roots(root: &Path, staged: &Path) -> Result<(), String> {
     let staged = staged
         .canonicalize()
         .map_err(|error| format!("invalid staged root: {error}"))?;
-    let updates = shroudforge_loader_config::paths::updates_dir(&root);
+    let updates = shroudforge_loader_config::paths::updates_dir(&root)
+        .canonicalize()
+        .map_err(|e| e.to_string())?;
     if !staged.starts_with(&updates) {
         return Err("staged update is outside the configured updates folder".into());
     }
@@ -51,6 +53,9 @@ pub(crate) fn protected_user_path(key: &str) -> bool {
         "shroudforge/config/modloader-config.json",
         "shroudforge/config/.shroudforge-write.lock",
         "shroudforge/config/.shroudforge-mod-update-check.lock",
+        "shroudforge/config/.client-profile.lock",
+        "shroudforge/client-profiles/",
+        "shroudforge/desktop.json",
         "shroudforge/state.json",
         "shroudforge/cache/",
         "shroudforge/exports/",
@@ -89,6 +94,9 @@ pub(crate) fn mod_relative_path(relative: &str) -> Option<&str> {
 }
 
 pub(crate) fn installed_path(root: &Path, relative: &str) -> PathBuf {
+    if relative.eq_ignore_ascii_case("dinput8.dll") {
+        return shroudforge_loader_config::paths::runtime_library(root);
+    }
     if let Some(mod_relative) = mod_relative_path(relative) {
         shroudforge_loader_config::paths::mods_dir(root).join(mod_relative)
     } else {
@@ -102,7 +110,9 @@ pub(crate) fn validate_file_path(root: &Path, relative: &str) -> Result<(), Stri
         .map(|_| shroudforge_loader_config::paths::mods_dir(root))
         .unwrap_or_else(|| root.to_path_buf());
     // Never follow a junction/symlink into another installation or user directory.
-    let relative_path = mod_relative.unwrap_or(relative);
+    let relative_path = if relative.eq_ignore_ascii_case("dinput8.dll") {
+        shroudforge_loader_config::dinput8_chain::bootstrap_relative(root)
+    } else { mod_relative.unwrap_or(relative) };
     for component in Path::new(relative_path).components() {
         path.push(component);
         match fs::symlink_metadata(&path) {

@@ -4,10 +4,14 @@ import { useI18n } from '../../ui-resources/i18n'
 import { Icon } from '../../ui-resources/show-icon'
 import { BrandMark } from '../../ui-resources/show-brand'
 import { Updates } from './show-updates'
+import { Toasts, useCommandToasts } from '../../notifications/ui/show-toasts'
+import { useUpdateQueueToasts } from './use-update-queue-toasts'
 import type {
   BackupManagement,
   ModUpdate,
   ModUpdateCheckResult,
+  SchematicUpdate,
+  ModpackUpdate,
   Release,
   UpdateQueue,
   UpdaterViewData,
@@ -24,6 +28,10 @@ type UpdaterSnapshot = {
   modUpdates?: ModUpdate[]
   modCheckResult?: ModUpdateCheckResult | null
   modCheckRunning?: boolean
+  schematicUpdates?: SchematicUpdate[]
+  schematicCheckResult?: ModUpdateCheckResult | null
+  modpackUpdates?: ModpackUpdate[]
+  modpackCheckResult?: ModUpdateCheckResult | null
   locale?: string
   updatesEnabled?: boolean
 }
@@ -32,6 +40,7 @@ type UpdaterWindow = Window & {
   __shroudforgeUpdaterSnapshot?: (snapshot: UpdaterSnapshot) => void
   __shroudforgeUpdaterResult?: (result: {
     error?: string
+    successMessage?: string
   }) => void
 }
 
@@ -51,22 +60,24 @@ const initialSnapshot: UpdaterSnapshot = {
 export function UpdaterApp() {
   const { t, setLocale } = useI18n()
   const [snapshot, setSnapshot] = useState(initialSnapshot)
-  const [message, setMessage] = useState('')
+  const { messages: toasts, notifyCommandResult, dismissCommandToast } = useCommandToasts()
+  useUpdateQueueToasts(snapshot.queue, notifyCommandResult)
 
   useEffect(() => {
     const updaterWindow = window as UpdaterWindow
-    updaterWindow.__shroudforgeUpdaterSnapshot = setSnapshot
-    updaterWindow.__shroudforgeUpdaterResult = (result) =>
-      setMessage(result.error || '')
+    updaterWindow.__shroudforgeUpdaterSnapshot = (next) => {
+      if (next.locale) setLocale(next.locale)
+      setSnapshot(next)
+    }
+    updaterWindow.__shroudforgeUpdaterResult = (result) => {
+      if (result.error || result.successMessage) notifyCommandResult({ requestId: 'updater-command',
+        success: !result.error, level: result.error ? 'error' : 'info', message: result.error || result.successMessage! })
+    }
     return () => {
       delete updaterWindow.__shroudforgeUpdaterSnapshot
       delete updaterWindow.__shroudforgeUpdaterResult
     }
   }, [])
-
-  useEffect(() => {
-    if (snapshot.locale) setLocale(snapshot.locale)
-  }, [snapshot.locale, setLocale])
 
   const data: UpdaterViewData = {
     mode: 'DESKTOP',
@@ -79,10 +90,10 @@ export function UpdaterApp() {
     modUpdates: snapshot.modUpdates,
     modCheckResult: snapshot.modCheckResult,
     modCheckRunning: snapshot.modCheckRunning,
-  }
-  const command = (name: string, payload?: Record<string, unknown>) => {
-    setMessage('')
-    postRequest(name, payload)
+    schematicUpdates: snapshot.schematicUpdates,
+    schematicCheckResult: snapshot.schematicCheckResult,
+    modpackUpdates: snapshot.modpackUpdates,
+    modpackCheckResult: snapshot.modpackCheckResult,
   }
 
   return (
@@ -108,7 +119,7 @@ export function UpdaterApp() {
           </div>
           <button
             className="header-link"
-            onClick={() => command('choose-root')}
+            onClick={() => postRequest('choose-root')}
             title={t('updater.root.choose')}
           >
             <Icon name="folder" />
@@ -116,9 +127,10 @@ export function UpdaterApp() {
           </button>
         </div>
       </header>
+      <Toasts messages={toasts} onDismissMessage={dismissCommandToast} />
       <div className="updater-standalone-workspace">
         <section className="content updater-standalone-content">
-          <Updates data={data} onCommand={command} commandError={message} />
+          <Updates data={data} onCommand={postRequest} />
         </section>
         <footer className="updater-standalone-status">
           <span>{t('updater.installedVersion', { version: snapshot.version || '—' })}</span>

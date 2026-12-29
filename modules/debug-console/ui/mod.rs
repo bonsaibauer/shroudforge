@@ -7,5 +7,5 @@ mod read_console_settings;
 mod read_console_snapshot;
 mod read_window_events;
 mod refresh_console_settings;
-mod render_console_document;
+use crate::render_console_document;
 pub(crate) mod window;

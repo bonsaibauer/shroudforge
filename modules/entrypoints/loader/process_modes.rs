@@ -19,10 +19,11 @@ pub(crate) fn run(args: &[OsString]) -> Option<Result<(), Box<dyn std::error::Er
             );
         }
         Some("--module-ui") => {
-            if !args.iter().any(|arg| arg == "--vanilla-session") && let Some(root) = args
-                .windows(2)
-                .find(|pair| pair[0].to_str() == Some("--root"))
-                .map(|pair| PathBuf::from(&pair[1]))
+            if !args.iter().any(|arg| arg == "--vanilla-session")
+                && let Some(root) = args
+                    .windows(2)
+                    .find(|pair| pair[0].to_str() == Some("--root"))
+                    .map(|pair| PathBuf::from(&pair[1]))
                 && let Err(error) = shroudforge_modloader::run_post_install_migrations(&root)
             {
                 let message = format!(
@@ -141,6 +142,10 @@ pub(crate) fn launch_desktop() -> Result<(), Box<dyn std::error::Error>> {
     let root = executable_directory
         .parent()
         .unwrap_or(executable_directory);
+    if shroudforge_loader_config::desktop::managed_client(root) {
+        return shroudforge_loader_config::desktop::open(root, "modloaderUi")
+            .map_err(|error| std::io::Error::other(error).into());
+    }
     let target = if root.join("enshrouded.exe").is_file() {
         "client"
     } else if root.join("enshrouded_server.exe").is_file() {

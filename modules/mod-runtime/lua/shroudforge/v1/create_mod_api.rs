@@ -1,26 +1,49 @@
-use std::time::{SystemTime, UNIX_EPOCH};
-
 use mlua::{Function, Table, Value, Variadic};
 use mod_loader::Mod;
 use serde_json::json;
 use std::{
     collections::HashMap,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
     },
 };
 
-use super::read_ui_locale::read_ui_locale;
 use super::read_monotonic_clock::read_monotonic_clock;
+use super::read_ui_locale::read_ui_locale;
 use super::set_mod_settings::set_settings;
 use crate::lua::LuaValue;
 
 pub fn create(lua: &mlua::Lua, r#mod: &Mod) -> mlua::Result<Table> {
     let table = lua.create_table()?;
     table.raw_set("version", env!("CARGO_PKG_VERSION"))?;
-    table.raw_set("clock", lua.create_function(|_, ()| Ok(read_monotonic_clock()))?)?;
+    table.raw_set(
+        "clock",
+        lua.create_function(|_, ()| Ok(read_monotonic_clock()))?,
+    )?;
     table.raw_set("contents", super::read_game_content::create(lua)?)?;
+    let can_export = r#mod
+        .info()
+        .capabilities
+        .contains(&mod_loader::Capability::Export);
+    let authorize_schematics = lua.create_function(move |lua, ()| {
+        let state = lua
+            .app_data_ref::<crate::env::AppState>()
+            .ok_or_else(|| mlua::Error::runtime("runtime state is unavailable"))?;
+        if !can_export || !state.has_feature(crate::env::AppFeatures::EXPORT) {
+            return Err(mlua::Error::runtime("schematic export access is disabled"));
+        }
+        Ok(state
+            .env()
+            .game_dir()
+            .as_std_path()
+            .to_string_lossy()
+            .into_owned())
+    })?;
+    table.raw_set(
+        "schematics",
+        shroudforge_schematics::lua_api::create(lua, authorize_schematics)?,
+    )?;
     table.raw_set("mod_id", r#mod.info().id.as_str())?;
 
     let log = lua.create_table()?;
@@ -138,7 +161,8 @@ pub fn create(lua: &mlua::Lua, r#mod: &Mod) -> mlua::Result<Table> {
         "set_keybind_extra_modifiers",
         lua.create_function(move |_, (key, modifiers): (String, Option<String>)| {
             if !extra_settings.iter().any(|setting| {
-                setting.key == key && matches!(setting.control, Some(mod_loader::SettingControl::Keybind))
+                setting.key == key
+                    && matches!(setting.control, Some(mod_loader::SettingControl::Keybind))
             }) {
                 return Err(mlua::Error::runtime("setting is not a declared keybind"));
             }
@@ -157,7 +181,7 @@ pub fn create(lua: &mlua::Lua, r#mod: &Mod) -> mlua::Result<Table> {
             let binding = read_keybind(lua, &keybind_id, &declared_keybinds, &key)?;
             let extra = super::reserve_mod_input::extra_modifiers(&keybind_id, &key);
             Ok(binding.is_some_and(|binding| {
-                is_game_focused()
+                shroudforge_hotkeys::is_process_focused()
                     && !shroudforge_hotkeys::is_capture_active()
                     && shroudforge_hotkeys::is_hotkey_down_with(&binding, extra)
             }))
@@ -179,7 +203,7 @@ pub fn create(lua: &mlua::Lua, r#mod: &Mod) -> mlua::Result<Table> {
             let signature = binding.normalized();
             let extra = super::reserve_mod_input::extra_modifiers(&keybind_id, &key);
             let revision = shroudforge_hotkeys::hotkey_press_revision_with(&binding, extra);
-            let focused = is_game_focused() && !shroudforge_hotkeys::is_capture_active();
+            let focused = shroudforge_hotkeys::is_process_focused() && !shroudforge_hotkeys::is_capture_active();
             let Ok(mut revisions) = press_revisions.lock() else {
                 return Ok(false);
             };
@@ -260,41 +284,33 @@ pub fn create(lua: &mlua::Lua, r#mod: &Mod) -> mlua::Result<Table> {
     let notifications = lua.create_table()?;
     notifications.raw_set(
         "publish",
-        lua.create_function(move |_, notice: Table| {
+        lua.create_function(move |lua, notice: Table| {
             let id = notice.get::<String>("id")?;
             let title = notice.get::<String>("title")?;
             let message = notice.get::<String>("message")?;
             let level = notice.get::<Option<String>>("level")?.unwrap_or_else(|| "info".into());
             let action_url = notice.get::<Option<String>>("action_url")?;
-            if !valid_identifier(&mod_id)
-                || !valid_identifier(&id)
-                || title.len() > 120
-                || message.len() > 2_000
-            {
-                return Err(mlua::Error::runtime("invalid notification payload"));
-            }
-            if !matches!(level.as_str(), "info" | "success" | "warning" | "error" | "update") {
-                return Err(mlua::Error::runtime("invalid notification level"));
-            }
-            if action_url.as_deref().is_some_and(|url| !url.starts_with("https://")) {
-                return Err(mlua::Error::runtime("notification action_url must use HTTPS"));
-            }
-            let namespaced_id = format!("{mod_id}.{id}");
-            let payload = json!({
-                "id": namespaced_id,
-                "modId": mod_id,
-                "title": title,
-                "message": message,
-                "level": level,
-                "actionUrl": action_url,
-                "updatedAt": SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
-            });
-            shroudforge_news::write_event(&game_dir, &format!("{mod_id}-{id}"), &payload).map_err(mlua::Error::external)?;
+            shroudforge_news::publish_mod_notice(
+                &game_dir,
+                &mod_id,
+                shroudforge_news::ModNotice {
+                    id: &id, title: &title, message: &message, level: &level,
+                    action_url: action_url.as_deref(),
+                },
+                |id, title, message, level| {
+                    if lua.app_data_ref::<crate::session::AppState>().is_some_and(|state| !state.is_server()) {
+                        shroudforge_runtime_bridge::publish_notification(id, title, message, level)
+                    } else { 3 }
+                },
+            ).map_err(mlua::Error::external)?;
             Ok(())
         })?,
     )?;
     table.raw_set("notifications", notifications)?;
-    table.raw_set("native", super::call_mod_native_functions::create(lua, &r#mod.info().id)?)?;
+    table.raw_set(
+        "native",
+        super::call_mod_native_functions::create(lua, &r#mod.info().id)?,
+    )?;
 
     Ok(table)
 }
@@ -339,28 +355,6 @@ fn read_setting_value(current: &Table, key: &str) -> mlua::Result<serde_json::Va
     })
 }
 
-fn is_game_focused() -> bool {
-    #[cfg(windows)]
-    {
-        use windows_sys::Win32::{
-            System::Threading::GetCurrentProcessId,
-            UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
-        };
-
-        let foreground = unsafe { GetForegroundWindow() };
-        if foreground.is_null() {
-            return false;
-        }
-        let mut process_id = 0;
-        unsafe { GetWindowThreadProcessId(foreground, &mut process_id) };
-        return process_id == unsafe { GetCurrentProcessId() };
-    }
-    #[cfg(not(windows))]
-    {
-        false
-    }
-}
-
 const LEGACY_KEY_DOWN_MIGRATION_MESSAGE: &str = concat!(
     "shroudforge.input.is_key_down was removed and is unsupported in ShroudForge 1.7.6. ",
     "Declare a control: \"keybind\" setting in extended.mod.json, assign it in the ",
@@ -371,15 +365,27 @@ const LEGACY_KEY_DOWN_MIGRATION_MESSAGE: &str = concat!(
 
 #[cfg(windows)]
 fn request_modloader_toggle() -> Result<(), String> {
+    let executable = std::env::current_exe().map_err(|error| error.to_string())?;
+    if let Some(root) = executable.parent()
+        && std::fs::read(shroudforge_loader_config::paths::version_file(root))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+            .is_some_and(|manifest| manifest["package"] == "client")
+    {
+        return shroudforge_loader_config::config::request_window_visibility(
+            root,
+            "modloaderUi",
+            true,
+        );
+    }
     use windows_sys::Win32::Foundation::CloseHandle;
     use windows_sys::Win32::System::Threading::{
         EVENT_MODIFY_STATE, GetCurrentProcessId, OpenEventW, SetEvent,
     };
 
-    let name = format!(
-        "Local\\ShroudForge.ModMenu.Open.{}",
-        unsafe { GetCurrentProcessId() }
-    );
+    let name = format!("Local\\ShroudForge.ModMenu.Open.{}", unsafe {
+        GetCurrentProcessId()
+    });
     let name: Vec<u16> = name.encode_utf16().chain(Some(0)).collect();
     let event = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr()) };
     if event.is_null() {

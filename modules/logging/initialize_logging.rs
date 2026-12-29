@@ -2,6 +2,7 @@ use crate::*;
 
 pub fn initialize(root: impl AsRef<Path>, archive_existing: bool) -> io::Result<()> {
     let root = root.as_ref();
+    crate::initialize_telemetry(root);
     let current = shroudforge_loader_config::paths::current_log(root);
     fs::create_dir_all(
         current

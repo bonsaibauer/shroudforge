@@ -7,7 +7,6 @@ use std::{
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    fn GetModuleHandleW(name: *const u16) -> *mut c_void;
     fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *const c_void;
 }
 
@@ -20,8 +19,7 @@ pub(in crate::windows) fn provider() -> Option<&'static Provider> {
     }
     let loaded = unsafe {
         (|| -> Result<Provider, String> {
-            let module_name: Vec<u16> = "kfc-runtime.dll\0".encode_utf16().collect();
-            let module = GetModuleHandleW(module_name.as_ptr());
+            let module = shroudforge_loader_config::paths::runtime_module();
             if module.is_null() {
                 Err("provider-module-not-loaded".to_string())
             } else {
@@ -49,6 +47,36 @@ pub(in crate::windows) fn provider() -> Option<&'static Provider> {
                     ))
                 } else {
                     Ok(Provider {
+                        map_snapshot_json: optional_symbol!(
+                            "KfcRuntimeMapSnapshotJson",
+                            MapSnapshotJson
+                        ),
+                        map_overlay_status_json: optional_symbol!(
+                            "KfcRuntimeMapOverlayStatusJson",
+                            Registry
+                        ),
+                        submit_overlay_scene_json: optional_symbol!(
+                            "KfcRuntimeSubmitOverlaySceneJson",
+                            SubmitOverlaySceneJson
+                        ),
+                        publish_notification: optional_symbol!(
+                            "KfcRuntimePublishNotificationV1",
+                            PublishNotification
+                        ),
+                        map_overlay: super::super::map_overlay::MapOverlayExports::new(
+                            optional_symbol!(
+                                "KfcRuntimeQueryMapOverlayService",
+                                QueryMapOverlayService
+                            ),
+                            optional_symbol!(
+                                "KfcRuntimeRevokeMapOverlayServices",
+                                RevokeMapOverlayServices
+                            ),
+                            optional_symbol!(
+                                "KfcRuntimeDrainMapOverlayServices",
+                                DrainMapOverlayServices
+                            ),
+                        ),
                         configure: symbol!("KfcRuntimeEcsConfigure", Configure),
                         ready: symbol!("KfcRuntimeEcsReady", Ready),
                         prop_query_ready: optional_symbol!("KfcRuntimeEcsPropQueryReady", Ready),
@@ -182,6 +210,10 @@ pub(in crate::windows) fn provider() -> Option<&'static Provider> {
                             WorldGridGetSpecForSession
                         ),
                         world_entity_spawn: symbol!("KfcRuntimeWorldEntitySpawn", WorldEntitySpawn),
+                        world_entity_spawn_for_session: optional_symbol!(
+                            "KfcRuntimeWorldEntitySpawnForSession",
+                            WorldEntitySpawnForSession
+                        ),
                         world_entity_place: symbol!(
                             "KfcRuntimeWorldEntityPlace",
                             WorldEntityPlacement
@@ -193,6 +225,10 @@ pub(in crate::windows) fn provider() -> Option<&'static Provider> {
                         world_entity_destroy_handle: symbol!(
                             "KfcRuntimeWorldEntityDestroyHandle",
                             WorldEntityDestroyHandle
+                        ),
+                        world_entity_destroy_handle_for_session: optional_symbol!(
+                            "KfcRuntimeWorldEntityDestroyHandleForSession",
+                            WorldEntityDestroyHandleForSession
                         ),
                         world_entity_finish: symbol!(
                             "KfcRuntimeWorldEntityFinishBuilding",
@@ -240,8 +276,7 @@ pub(in crate::windows) fn provider() -> Option<&'static Provider> {
 
 pub(in crate::windows) fn observed_abi() -> Option<u32> {
     unsafe {
-        let module_name: Vec<u16> = "kfc-runtime.dll\0".encode_utf16().collect();
-        let module = GetModuleHandleW(module_name.as_ptr());
+        let module = shroudforge_loader_config::paths::runtime_module();
         if module.is_null() {
             return None;
         }
