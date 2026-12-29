@@ -1,43 +1,57 @@
-#[cfg(windows)]
 use crate::{
     scheduled,
     set_update_item_state::set_update_item_state,
     update_queue_storage::{read_update_queue_value, update_update_queue},
 };
 
-#[cfg(windows)]
 enum PreparedItem {
-    System,
+    System {
+        handoff: Option<crate::DesktopHandoff>,
+        migrate_legacy: bool,
+        selected_tag: String,
+    },
+    Desktop(Option<crate::DesktopHandoff>),
     Mod(crate::install_catalog_mod::PreparedModInstall),
     Pack(crate::install_modpack::PreparedPackInstall),
     Complete,
 }
 
-#[cfg(windows)]
 impl PreparedItem {
     fn needs_game_exit(&self, root: &std::path::Path) -> Result<bool, String> {
         match self {
-            Self::System => Ok(!scheduled::running_game_processes(root)?.is_empty()),
+            Self::System { .. } => Ok(!scheduled::running_game_processes(root)?.is_empty()),
             Self::Mod(package) => package.needs_game_exit(root),
             Self::Pack(package) => package.needs_game_exit(root),
-            Self::Complete => Ok(false),
+            Self::Desktop(_) | Self::Complete => Ok(false),
         }
     }
 
-    fn install(&self, root: &std::path::Path) -> Result<(), String> {
+    fn install(&mut self, root: &std::path::Path) -> Result<Option<crate::DesktopHandoff>, String> {
         match self {
-            Self::System => crate::system_install::install_staged(
-                root,
-                &shroudforge_loader_config::paths::updates_dir(root).join("pending"),
-            ),
-            Self::Mod(package) => package.install(root).map(|_| ()),
-            Self::Pack(package) => package.install(root).map(|_| ()),
-            Self::Complete => Ok(()),
+            Self::System {
+                handoff,
+                migrate_legacy,
+                selected_tag,
+            } => {
+                crate::system_install::install_staged_with_legacy_migration(
+                    root,
+                    &shroudforge_loader_config::paths::updates_dir(root).join("pending"),
+                    *migrate_legacy,
+                    Some(selected_tag),
+                )?;
+                Ok(handoff.take())
+            }
+            Self::Desktop(handoff) => handoff
+                .take()
+                .map(Some)
+                .ok_or_else(|| "Desktop installer already handed off".into()),
+            Self::Mod(package) => package.install(root).map(|_| None),
+            Self::Pack(package) => package.install(root).map(|_| None),
+            Self::Complete => Ok(None),
         }
     }
 }
 
-#[cfg(windows)]
 fn prepare_item(
     root: &std::path::Path,
     item: &serde_json::Value,
@@ -50,11 +64,33 @@ fn prepare_item(
             Ok(PreparedItem::Complete)
         }
         Some("system") | Some("installer") if item["operation"] != "uninstall" => {
+            let handoff = if item["payload"]["repairRequired"] != true
+                && let Some(prepare) = crate::DESKTOP_UPDATE.get()
+                && crate::fetch_system_release::installation_package(root)?
+                    == crate::ReleasePackage::Client
+            {
+                prepare(root, &item["payload"])?
+            } else {
+                None
+            };
+            if item["payload"]["desktopOnly"] == true {
+                return handoff
+                    .map(|launch| PreparedItem::Desktop(Some(launch)))
+                    .ok_or_else(|| "Check the installed desktop version again".into());
+            }
             if item["operation"] != "install-staged" {
                 scheduled::stage_system_update(root, &item["payload"])?;
             }
-            Ok(PreparedItem::System)
+            Ok(PreparedItem::System {
+                handoff,
+                migrate_legacy: item["payload"]["migrateLegacy"] == true,
+                selected_tag: item["payload"]["version"]
+                    .as_str()
+                    .ok_or("Missing release tag")?
+                    .to_owned(),
+            })
         }
+        #[cfg(windows)]
         Some("installer") if item["operation"] == "uninstall" => {
             set_update_item_state(root, id, "waitingForGame", None)?;
             crate::system_uninstall::uninstall_program_files(
@@ -73,7 +109,24 @@ fn prepare_item(
             let project_id = payload["projectId"]
                 .as_str()
                 .ok_or("queue item has no project ID")?;
-            let version = payload["versionId"].as_str();
+            let version = payload["versionId"]
+                .as_str()
+                .filter(|version| !version.is_empty());
+            if version.is_some_and(|version| {
+                crate::mod_installation::catalog::installed_catalog_versions(root)
+                    .get(project_id)
+                    .is_some_and(|installed| installed == version)
+            }) {
+                return Err(crate::mod_installation::catalog::already_installed_message(
+                    item["kind"].as_str().unwrap_or("mod"),
+                ));
+            }
+            if item["kind"] == "mod" && item["operation"] == "update" && version.is_none() {
+                return Err(
+                    "The queued mod update has no version. Check for updates and queue it again."
+                        .into(),
+                );
+            }
             match item["kind"].as_str() {
                 Some("mod") => crate::install_catalog_mod::prepare_mod_from_catalog(
                     root,
@@ -113,16 +166,30 @@ fn prepare_item(
     }
 }
 
-#[cfg(windows)]
 pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
+    run_with_transfer(root, None)
+}
+
+pub(crate) fn run_with_transfer<'a>(
+    root: &std::path::Path,
+    mut transfer: Option<(&'a [String], crate::start_update_queue::Transfer<'a>)>,
+) -> Result<(), String> {
+    let _profile = shroudforge_loader_config::client_profiles::acquire(root, false)?;
     let queue = read_update_queue_value(root);
     let run = &queue["run"];
+    let server_transfer = run["serverTransfer"] == true;
+    if server_transfer && transfer.is_none() {
+        return Err("Review the server transfer again".into());
+    }
     let token = crate::update_queue_storage::update_queue_run_token(run)
         .ok_or("update queue run has no identity")?;
+    #[cfg(windows)]
     let wait_pid = run["waitPid"].as_u64().unwrap_or_default() as u32;
+    #[cfg(windows)]
     if wait_pid != 0 {
         scheduled::wait_for_process_id(root, wait_pid)?;
     }
+    #[cfg(windows)]
     if run["showWindow"].as_bool().unwrap_or(true) {
         scheduled::open_update_window(root)?;
     }
@@ -165,7 +232,17 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
             return crate::finish_cancelled_queue::finish_cancelled_queue(root, &token);
         }
         let mut made_progress = false;
-        for id in &ids {
+        let batch = ids.iter().map(String::as_str).collect::<Vec<_>>();
+        for (index, id) in ids.iter().enumerate() {
+            if server_transfer && index != 0 {
+                break;
+            }
+            let one = [id.as_str()];
+            let affected = if server_transfer {
+                batch.as_slice()
+            } else {
+                &one
+            };
             let Some(item) = queue["items"]
                 .as_array()
                 .and_then(|items| items.iter().find(|item| item["id"].as_str() == Some(id)))
@@ -174,7 +251,7 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
             };
             if matches!(
                 item["state"].as_str(),
-                Some("complete" | "cancelled" | "error")
+                Some("complete" | "cancelled" | "error" | "awaitingDesktop")
             ) {
                 continue;
             }
@@ -198,8 +275,21 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
                 queue["run"]["cancelable"] = true.into();
                 Ok(())
             })?;
-            let result: Result<bool, String> = (|| {
+            let _diagnostics =
+                shroudforge_logging::begin_diagnostic_operation(if server_transfer {
+                    "server-transfer"
+                } else {
+                    match item["kind"].as_str() {
+                        Some("mod" | "modpack" | "schematic") => "mod-package",
+                        Some("system" | "installer") => "system-installation",
+                        Some("maintenance") => "updater-maintenance",
+                        _ => "update-queue",
+                    }
+                });
+            let result: Result<Option<&str>, String> = (|| {
+                crate::add_update_item::check_profile(root, item)?;
                 if !prepared.contains_key(id) {
+                    shroudforge_logging::diagnostic_step('I', "prepare-package");
                     let _ = shroudforge_logging::append(
                         root,
                         'T',
@@ -216,9 +306,25 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
                         "updater",
                         &format!("Run {token}, item {id}: preparing verified package"),
                     );
-                    prepared.insert(id.clone(), prepare_item(root, item, id)?);
+                    let prepared_item = if server_transfer
+                        || item["kind"] == "transfer"
+                        || item["payload"]["remoteServer"] == true
+                        || item["operation"] == "upload"
+                    {
+                        if transfer
+                            .as_ref()
+                            .is_none_or(|(expected, _)| *expected != ids.as_slice())
+                        {
+                            return Err("Review the transfer again".into());
+                        }
+                        PreparedItem::Complete
+                    } else {
+                        prepare_item(root, item, id)?
+                    };
+                    prepared.insert(id.clone(), prepared_item);
                     made_progress = true;
                 }
+                shroudforge_logging::diagnostic_step('I', "check-game-process");
                 if prepared[id].needs_game_exit(root)? {
                     if item["state"] != "waitingForGame" {
                         set_update_item_state(
@@ -230,8 +336,9 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
                             ),
                         )?;
                     }
-                    return Ok(false);
+                    return Ok(None);
                 }
+                shroudforge_logging::diagnostic_step('I', "begin-installation");
                 scheduled::check_update_cancelled(root)?;
                 update_update_queue(root, |queue| {
                     if crate::update_queue_storage::update_queue_run_token(&queue["run"]).as_deref()
@@ -246,20 +353,52 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
                     queue["run"]["cancelable"] = false.into();
                     Ok(())
                 })?;
-                set_update_item_state(root, id, "installing", None)?;
-                prepared
-                    .get(id)
-                    .expect("prepared item exists")
-                    .install(root)?;
+                crate::set_update_item_state::set_update_items_state(
+                    root,
+                    affected,
+                    "installing",
+                    None,
+                )?;
+                if server_transfer
+                    || item["kind"] == "transfer"
+                    || item["payload"]["remoteServer"] == true
+                    || item["operation"] == "upload"
+                {
+                    shroudforge_logging::diagnostic_step('I', "upload-server-files");
+                    let (_, upload) = transfer.take().ok_or("Missing transfer confirmation")?;
+                    upload()?;
+                }
+                shroudforge_logging::diagnostic_step('I', "install-package");
+                let package = prepared.get_mut(id).expect("prepared item exists");
+                let handoff = package.install(root)?;
+                let handed_off = handoff.is_some();
+                if let Some(launch) = handoff {
+                    // Persist verification before setup can terminate this process.
+                    crate::set_update_item_state::set_update_items_state(
+                        root,
+                        affected,
+                        "awaitingDesktop",
+                        None,
+                    )?;
+                    launch()?;
+                }
                 prepared.remove(id);
-                Ok(true)
+                Ok(Some(if handed_off {
+                    "awaitingDesktop"
+                } else {
+                    "complete"
+                }))
             })();
             match result {
-                Ok(true) => {
-                    set_update_item_state(root, id, "complete", None)?;
+                Ok(Some(state)) => {
+                    if state != "awaitingDesktop" {
+                        crate::set_update_item_state::set_update_items_state(
+                            root, affected, state, None,
+                        )?;
+                    }
                     made_progress = true;
                 }
-                Ok(false) => {}
+                Ok(None) => {}
                 Err(error) if error == "UPDATE_WAITING_FOR_GAME" => {
                     set_update_item_state(root, id, "waitingForGame", None)?;
                 }
@@ -280,8 +419,23 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
                         _ => "prepare",
                     };
                     prepared.remove(id);
-                    crate::telemetry::report_queue_item_failure(root, item, phase, &error);
-                    set_update_item_state(root, id, "error", Some(&error))?;
+                    if server_transfer && affected.len() > 1 {
+                        crate::telemetry::report_update_failure(
+                            root,
+                            "server-transfer",
+                            "server_transfer_failed",
+                            phase,
+                            &error,
+                        );
+                    } else {
+                        crate::telemetry::report_queue_item_failure(root, item, phase, &error);
+                    }
+                    crate::set_update_item_state::set_update_items_state(
+                        root,
+                        affected,
+                        "error",
+                        Some(&error),
+                    )?;
                     shroudforge_logging::write_activity(
                         root,
                         "Updates",
@@ -317,12 +471,19 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
             let pending = selected.iter().any(|item| {
                 !matches!(
                     item["state"].as_str(),
-                    Some("complete" | "error" | "cancelled")
+                    Some("complete" | "error" | "cancelled" | "awaitingDesktop")
                 )
             });
+            let awaiting_desktop = selected
+                .iter()
+                .any(|item| item["state"] == "awaitingDesktop");
             let system = selected.iter().any(|item| {
                 item["kind"] == "system"
-                    || (item["kind"] == "installer" && item["operation"] == "install-latest")
+                    || (item["kind"] == "installer"
+                        && matches!(
+                            item["operation"].as_str(),
+                            Some("install-latest" | "migrate-legacy")
+                        ))
             });
             let uninstall = selected
                 .iter()
@@ -344,10 +505,12 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
             if pending {
                 return Ok(None);
             }
-            queue["run"]["state"] = if errors.is_empty() {
-                "complete"
-            } else {
+            queue["run"]["state"] = if !errors.is_empty() {
                 "error"
+            } else if awaiting_desktop {
+                "awaitingDesktop"
+            } else {
+                "complete"
             }
             .into();
             queue["run"]["error"] = if errors.is_empty() {
@@ -361,23 +524,28 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
                     .unwrap_or_default()
                     .as_secs()
             );
-            Ok(Some((errors, system, uninstall)))
+            Ok(Some((errors, system, uninstall, awaiting_desktop)))
         })?;
-        if let Some((errors, system, uninstall)) = finished {
+        if let Some((errors, system, uninstall, awaiting_desktop)) = finished {
             let _ = std::fs::remove_file(
                 shroudforge_loader_config::paths::updates_dir(root).join("cancel-system-update"),
             );
             let success = errors.is_empty();
             if !uninstall || !success {
-                let status_message = if success {
-                    "Selected installations completed".to_owned()
-                } else {
+                let status_message = if !success {
                     errors.join("\n")
+                } else if awaiting_desktop {
+                    "Waiting for ShroudForge Desktop to start and verify the selected build"
+                        .to_owned()
+                } else {
+                    "Selected installations completed".to_owned()
                 };
                 scheduled::write_status(
                     root,
                     if !success {
                         "error"
+                    } else if awaiting_desktop {
+                        "awaitingDesktop"
                     } else if system {
                         "installed"
                     } else {
@@ -390,10 +558,12 @@ pub(crate) fn run_update_queue(root: &std::path::Path) -> Result<(), String> {
                 root,
                 "Updates",
                 "Run update queue",
-                if success {
-                    "Succeeded"
-                } else {
+                if !success {
                     "Completed with errors"
+                } else if awaiting_desktop {
+                    "Awaiting desktop verification"
+                } else {
+                    "Succeeded"
                 },
                 Some(&token),
                 if success { "info" } else { "error" },
@@ -429,6 +599,26 @@ mod queue_result_tests {
     }
 
     #[test]
+    fn queued_mod_update_without_version_stops_before_download() {
+        let root = tempfile::tempdir().unwrap();
+        let item = json!({
+            "kind": "mod",
+            "operation": "update",
+            "payload": {
+                "projectId": "example-project",
+                "modId": "example-mod",
+                "provider": crate::provider_config::CatalogProviderConfig::default()
+            }
+        });
+        let error = match prepare_item(root.path(), &item, "example-update") {
+            Err(error) => error,
+            Ok(_) => panic!("a versionless mod update must not be prepared"),
+        };
+        assert!(error.contains("has no version"));
+        assert!(!shroudforge_loader_config::paths::updates_dir(root.path()).exists());
+    }
+
+    #[test]
     fn failed_items_are_retained_and_do_not_report_a_successful_run() {
         let root = fixture();
         assert!(run_update_queue(root.path()).is_err());
@@ -440,6 +630,33 @@ mod queue_result_tests {
             assert!(item["finishedAt"].as_u64().is_some());
             assert_eq!(item["selected"], false);
         }
+    }
+
+    #[test]
+    fn handed_off_installer_is_not_restarted_or_reported_as_installed() {
+        let root = fixture();
+        update_update_queue(root.path(), |queue| {
+            for item in queue["items"].as_array_mut().unwrap() {
+                item["state"] = "awaitingDesktop".into();
+            }
+            Ok(())
+        })
+        .unwrap();
+        run_update_queue(root.path()).unwrap();
+        let queue = read_update_queue_value(root.path());
+        assert_eq!(queue["run"]["state"], "awaitingDesktop");
+        assert!(
+            queue["history"]
+                .as_array()
+                .is_none_or(|items| items.is_empty())
+        );
+        assert!(
+            queue["items"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|item| item["state"] == "awaitingDesktop")
+        );
     }
 
     #[test]
@@ -552,4 +769,14 @@ mod queue_result_tests {
             "cancelled"
         );
     }
+}
+
+#[test]
+fn desktop_handoff_does_not_wait_for_game_or_replace_its_files() {
+    let fixture = tempfile::tempdir().unwrap();
+    let mut update = PreparedItem::Desktop(Some(Box::new(|| Ok(()))));
+    assert!(!update.needs_game_exit(fixture.path()).unwrap());
+    update.install(fixture.path()).unwrap().unwrap()().unwrap();
+    assert_eq!(std::fs::read_dir(fixture.path()).unwrap().count(), 0);
+    assert!(update.install(fixture.path()).is_err());
 }

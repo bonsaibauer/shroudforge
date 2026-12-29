@@ -51,10 +51,7 @@ pub(crate) fn replace_catalog_mod_with_runtime_dependencies(
         .capabilities
         .iter()
         .any(|capability| capability.requires_runtime());
-    let runtime_active = runtime_is_active(root);
-    #[cfg(windows)]
-    let runtime_active =
-        runtime_active && !crate::scheduled::running_game_processes(root)?.is_empty();
+    let runtime_active = runtime_is_active(root) && crate::installation::game_running(root)?;
     let unload_old_runtime = runtime_active && old_manifest.enabled && old_has_runtime;
     let reload_new_runtime = runtime_active
         && ((new_manifest.enabled && new_has_runtime) || !additional_runtime_mod_ids.is_empty());

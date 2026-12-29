@@ -185,7 +185,8 @@ switch ($Component) {
         if ($LASTEXITCODE -ne 0) { throw 'Cannot fingerprint repository Gitlinks.' }
         $repositoryIndex = Get-TextHash $stageListing
         $recipeFiles += Join-Path $PSScriptRoot 'build_windows_proxies.ps1'
-        $recipe = 'cargo build --locked --release -p dbghelp-proxy -p dinput8-proxy, parser workspace profile and default rustc host target'
+        $recipeFiles += Join-Path $PSScriptRoot 'build_windows_bootstrap.ps1'
+        $recipe = 'Rust proxy static library linked with the ShroudForge modloader and native KFC runtime into one dinput8.dll'
     }
     'sdl' {
         $inputs += @(Get-WorkingFiles (Join-Path $root 'modules/hotkeys/SDL'))

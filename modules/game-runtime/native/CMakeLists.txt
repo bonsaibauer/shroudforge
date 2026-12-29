@@ -4,8 +4,19 @@ if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     return()
 endif()
 
+# CI may compile this exact component before Rust finishes. Import only the
+# objects and static dependencies from that run, never a cached source build.
+if(SHROUDFORGE_NATIVE_INPUT_DIR)
+    include("${SHROUDFORGE_NATIVE_INPUT_DIR}/native-inputs.cmake")
+    return()
+endif()
+
 enable_language(RC)
 enable_language(C)
+
+add_executable(shroudforge-test-native-plugin-abi EXCLUDE_FROM_ALL
+    ../../mod-runtime/tests/native_plugin_abi.c)
+target_compile_features(shroudforge-test-native-plugin-abi PRIVATE c_std_11)
 
 set(SHROUDFORGE_NATIVE_COMPILE_JOBS 2 CACHE STRING
     "Maximum compiler processes for the native runtime")
@@ -27,25 +38,68 @@ FetchContent_Declare(zydis
     GIT_TAG a2278f1d254e492f6a6b39f6cb5d1f5d515659dc
     GIT_SHALLOW FALSE)
 FetchContent_MakeAvailable(zydis)
+
+# Validate programmable fragments before handing them to a driver. The Tools
+# release's DEPS file pins this matching Headers revision. No optimizer, CLI,
+# tests or shared validator are part of the runtime dependency graph.
+FetchContent_Declare(sf_spirv_headers
+    URL https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/b824a462d4256d720bebb40e78b9eb8f78bbb305
+    URL_HASH SHA256=c693867f10a7760ef1bcf85419d51783586768cc2c601d03841bc6a8b2554b9c
+    SOURCE_SUBDIR download-only)
+FetchContent_Declare(sf_spirv_tools
+    URL https://codeload.github.com/KhronosGroup/SPIRV-Tools/tar.gz/262bdab48146c937467f826699a40da0fdfc0f1a
+    URL_HASH SHA256=8f830936b057003be77e90d37068ff6066eb87a1bab0033f8f2f5feaa966ce56
+    SOURCE_SUBDIR download-only)
+FetchContent_MakeAvailable(sf_spirv_headers sf_spirv_tools)
+set(SPIRV-Headers_SOURCE_DIR "${sf_spirv_headers_SOURCE_DIR}")
+set(SPIRV_SKIP_TESTS ON CACHE BOOL "" FORCE)
+set(SPIRV_SKIP_EXECUTABLES ON CACHE BOOL "" FORCE)
+set(SKIP_SPIRV_TOOLS_INSTALL ON CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_BUILD_STATIC ON CACHE BOOL "" FORCE)
+set(SPIRV_TOOLS_USE_MIMALLOC OFF CACHE BOOL "" FORCE)
+add_subdirectory("${sf_spirv_tools_SOURCE_DIR}" "${sf_spirv_tools_BINARY_DIR}" EXCLUDE_FROM_ALL)
+set_property(TARGET SPIRV-Tools-static PROPERTY MSVC_RUNTIME_LIBRARY
+    "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_library(shroudforge-overlay-shader STATIC graphics/validate_overlay_shader.cpp)
+target_include_directories(shroudforge-overlay-shader PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${sf_spirv_headers_SOURCE_DIR}/include")
+target_compile_features(shroudforge-overlay-shader PRIVATE cxx_std_20)
+target_link_libraries(shroudforge-overlay-shader PRIVATE SPIRV-Tools-static)
+set_property(TARGET shroudforge-overlay-shader PROPERTY MSVC_RUNTIME_LIBRARY
+    "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../game-profile-discovery"
     "${CMAKE_BINARY_DIR}/modules/game-profile-discovery")
 set_property(TARGET Zydis Zycore PROPERTY MSVC_RUNTIME_LIBRARY
     "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-# Profiles are package data under paths.runtime/profiles. The provider embeds
-# licenses only, so a profile update never requires recompiling this DLL.
+# Profiles are package data under paths.runtime/profiles. The native runtime
+# embeds licenses only, so profile updates never require recompiling the entrypoint.
 set(generated_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${generated_dir}")
 set(runtime_license_rc "${generated_dir}/runtime_licenses.rc")
 file(TO_CMAKE_PATH "${zydis_SOURCE_DIR}/LICENSE" zydis_license_path)
 file(TO_CMAKE_PATH "${zydis_SOURCE_DIR}/dependencies/zycore/LICENSE" zycore_license_path)
+file(TO_CMAKE_PATH "${sf_spirv_tools_SOURCE_DIR}/LICENSE" spirv_tools_license_path)
+file(TO_CMAKE_PATH "${sf_spirv_headers_SOURCE_DIR}/LICENSE" spirv_headers_license_path)
 set(runtime_license_content "#include <windows.h>\n")
 string(APPEND runtime_license_content
     "\"ZYDIS_LICENSE\" RCDATA \"${zydis_license_path}\"\n"
-    "\"ZYCORE_LICENSE\" RCDATA \"${zycore_license_path}\"\n")
+    "\"ZYCORE_LICENSE\" RCDATA \"${zycore_license_path}\"\n"
+    "\"SPIRV_TOOLS_LICENSE\" RCDATA \"${spirv_tools_license_path}\"\n"
+    "\"SPIRV_HEADERS_LICENSE\" RCDATA \"${spirv_headers_license_path}\"\n")
 file(CONFIGURE OUTPUT "${runtime_license_rc}" CONTENT "@runtime_license_content@" @ONLY)
 
-add_library(kfc-runtime SHARED
+add_library(kfc-runtime OBJECT
+    map/read_map_frame.cpp
+    map/capture_game_map.cpp
+    map/admit_map_image.cpp
+    map/hud_visibility.cpp
+    map/serve_map_overlay.cpp
+    map/read_map_snapshot_json.cpp
+    graphics/render_overlay.cpp
+    engine-hooks/owned_executable_span.cpp engine-hooks/owned_span_proof.cpp
+    graphics/vulkan_overlay.cpp
+    graphics/notification_overlay.cpp
     ecs/bind_world_entities.cpp
     ecs/resolve_entity_handle.cpp
     ecs/resolve_entity_command_queue.cpp
@@ -99,6 +153,9 @@ add_library(kfc-runtime SHARED
     main-menu/resolve_game_flow.cpp
     main-menu/manage_native_main_menu.cpp
     host/manage_runtime_lifecycle.cpp
+    host/prepare_selected_startup.cpp
+    host/executable_span_validation.cpp
+    host/executable_span_validation_runtime.cpp
     code-inventory/export_function_inspection.cpp
     code-inventory/resolve_original_call_graph.cpp
     host/describe_runtime.cpp
@@ -106,11 +163,14 @@ add_library(kfc-runtime SHARED
     engine-hooks/scan_executable_signature.cpp
     engine-hooks/allocate_near_code.cpp
     engine-hooks/install_engine_hooks.cpp
+    engine-hooks/publish_engine_hook.cpp
     engine-hooks/write_executable_bytes.cpp
     engine-context/observe_entity_manager.cpp
     patches/set_runtime_patch.cpp
     profiles/select_game_profile.cpp
     profiles/read_installed_profiles.cpp
+    profiles/read_hud_capture_profile.cpp
+    profiles/read_map_capture_profile.cpp
     loaded-resources/select_resource_profile.cpp
     profiles/identify_game_image.cpp
     profiles/read_game_profile.cpp
@@ -129,24 +189,49 @@ target_include_directories(kfc-runtime PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/json/single_include")
 target_compile_features(kfc-runtime PRIVATE cxx_std_20)
 target_compile_definitions(kfc-runtime PRIVATE
-    KFC_RUNTIME_BUILD WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(kfc-runtime PRIVATE bcrypt Zydis shroudforge-game-profile-discovery)
+    KFC_RUNTIME_BUILD KFC_RUNTIME_DEF_EXPORTS WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(kfc-runtime PRIVATE bcrypt Zydis shroudforge-game-profile-discovery gdi32 user32)
 set_property(TARGET kfc-runtime PROPERTY MSVC_RUNTIME_LIBRARY
     "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-foreach(configuration DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
-    set_target_properties(kfc-runtime PROPERTIES
-        RUNTIME_OUTPUT_DIRECTORY_${configuration} "${CMAKE_BINARY_DIR}/bin")
-endforeach()
 if(MSVC)
     target_compile_options(kfc-runtime PRIVATE /W4 /EHsc
         "$<$<COMPILE_LANGUAGE:CXX>:/MP${SHROUDFORGE_NATIVE_COMPILE_JOBS}>")
 endif()
 
+# Keep OBJECT linkage, including the embedded license resource. Export build
+# inputs only, without the dependencies' source-tree include directories.
+install(TARGETS kfc-runtime Zydis Zycore shroudforge-game-profile-discovery
+    shroudforge-overlay-shader SPIRV-Tools-static
+    OBJECTS DESTINATION objects COMPONENT shroudforge-native-inputs
+    ARCHIVE DESTINATION lib COMPONENT shroudforge-native-inputs)
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/native-inputs.cmake" [=[
+file(GLOB_RECURSE native_objects LIST_DIRECTORIES false
+    "${CMAKE_CURRENT_LIST_DIR}/objects/*.obj"
+    "${CMAKE_CURRENT_LIST_DIR}/objects/*.res")
+if(NOT native_objects)
+    message(FATAL_ERROR "Native input artifact contains no compiled objects")
+endif()
+add_library(kfc-runtime OBJECT IMPORTED GLOBAL)
+set_property(TARGET kfc-runtime PROPERTY IMPORTED_OBJECTS "${native_objects}")
+foreach(library Zydis Zycore shroudforge-game-profile-discovery shroudforge-overlay-shader SPIRV-Tools)
+    set(location "${CMAKE_CURRENT_LIST_DIR}/lib/${library}.lib")
+    if(NOT EXISTS "${location}")
+        message(FATAL_ERROR "Native input library is missing: ${location}")
+    endif()
+    add_library(${library} STATIC IMPORTED GLOBAL)
+    set_property(TARGET ${library} PROPERTY IMPORTED_LOCATION "${location}")
+endforeach()
+set_property(TARGET Zydis PROPERTY INTERFACE_LINK_LIBRARIES Zycore)
+set_property(TARGET shroudforge-overlay-shader PROPERTY INTERFACE_LINK_LIBRARIES SPIRV-Tools)
+set_property(TARGET kfc-runtime PROPERTY INTERFACE_LINK_LIBRARIES "shroudforge-overlay-shader;gdi32;user32")
+]=])
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/native-inputs.cmake" DESTINATION . COMPONENT shroudforge-native-inputs)
+
 # Development tools never run from the game or from the modloader.
 add_executable(kfc-runtime-test-resource EXCLUDE_FROM_ALL
     ../tests/loaded_resource_access_test.cpp engine-context/resolve_engine_owners.cpp engine-context/resolve_registered_scene.cpp
     engine-context/configure_engine_layout.cpp engine-context/hold_resource_lifetime.cpp engine-context/lock_scene_access.cpp
-    profiles/read_installed_profiles.cpp loaded-resources/select_resource_profile.cpp)
+    profiles/read_installed_profiles.cpp profiles/read_hud_capture_profile.cpp profiles/read_map_capture_profile.cpp loaded-resources/select_resource_profile.cpp)
 target_include_directories(kfc-runtime-test-resource PRIVATE
     "${generated_dir}" "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/loaded-resources" "${CMAKE_CURRENT_SOURCE_DIR}/engine-context"
@@ -184,7 +269,7 @@ foreach(test_target kfc-runtime-test-prop-query kfc-runtime-test-ecs-read kfc-ru
     target_include_directories(${test_target} PRIVATE ${prop_test_includes})
     target_compile_features(${test_target} PRIVATE cxx_std_20)
     target_compile_definitions(${test_target} PRIVATE KFC_RUNTIME_BUILD WIN32_LEAN_AND_MEAN NOMINMAX)
-    target_link_libraries(${test_target} PRIVATE bcrypt Zydis shroudforge-game-profile-discovery)
+    target_link_libraries(${test_target} PRIVATE bcrypt Zydis shroudforge-game-profile-discovery gdi32 user32)
     set_property(TARGET ${test_target} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endforeach()
 
@@ -314,5 +399,85 @@ add_executable(kfc-runtime-test-world-context EXCLUDE_FROM_ALL
 target_include_directories(kfc-runtime-test-world-context PRIVATE ${prop_test_includes})
 target_compile_features(kfc-runtime-test-world-context PRIVATE cxx_std_20)
 target_compile_definitions(kfc-runtime-test-world-context PRIVATE KFC_RUNTIME_BUILD WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(kfc-runtime-test-world-context PRIVATE bcrypt Zydis shroudforge-game-profile-discovery)
+target_link_libraries(kfc-runtime-test-world-context PRIVATE bcrypt Zydis shroudforge-game-profile-discovery gdi32 user32)
 set_property(TARGET kfc-runtime-test-world-context PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# Inert fixtures exercise the same owners and renderer as the native provider.
+add_executable(kfc-runtime-test-map-frame EXCLUDE_FROM_ALL
+    ../tests/map_frame_test.cpp ../tests/executable_span_validation_held_entry_fixture.cpp
+    map/read_map_frame.cpp map/admit_map_image.cpp profiles/read_hud_capture_profile.cpp profiles/read_map_capture_profile.cpp)
+target_compile_definitions(kfc-runtime-test-map-frame PRIVATE
+    SHROUDFORGE_TEST_PROFILE_DIRECTORY="${CMAKE_CURRENT_SOURCE_DIR}/../profiles")
+add_executable(kfc-runtime-test-executable-span-validation EXCLUDE_FROM_ALL
+    ../tests/executable_span_validation_test.cpp ../tests/owned_span_proof_test.cpp
+    host/executable_span_validation.cpp engine-hooks/owned_span_proof.cpp)
+target_include_directories(kfc-runtime-test-executable-span-validation PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(kfc-runtime-test-executable-span-validation PRIVATE cxx_std_20)
+target_compile_definitions(kfc-runtime-test-executable-span-validation PRIVATE
+    WIN32_LEAN_AND_MEAN NOMINMAX)
+set_property(TARGET kfc-runtime-test-executable-span-validation PROPERTY
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_library(kfc-runtime-test-span-service-runtime OBJECT EXCLUDE_FROM_ALL
+    host/executable_span_validation.cpp host/executable_span_validation_runtime.cpp engine-hooks/owned_span_proof.cpp
+    ../tests/executable_span_validation_runtime_fixture.cpp)
+target_include_directories(kfc-runtime-test-span-service-runtime PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(kfc-runtime-test-span-service-runtime PRIVATE cxx_std_20)
+target_compile_definitions(kfc-runtime-test-span-service-runtime PRIVATE
+    KFC_RUNTIME_BUILD WIN32_LEAN_AND_MEAN NOMINMAX)
+set_property(TARGET kfc-runtime-test-span-service-runtime PROPERTY
+    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_executable(kfc-runtime-test-map-service-lifetime EXCLUDE_FROM_ALL
+    ../tests/map_service_lifetime_test.cpp map/read_map_frame.cpp
+    graphics/render_overlay.cpp graphics/notification_overlay.cpp
+    engine-hooks/owned_executable_span.cpp)
+add_executable(kfc-runtime-test-overlay-gpu EXCLUDE_FROM_ALL
+    ../tests/overlay_gpu_test.cpp map/read_map_frame.cpp map/capture_game_map.cpp
+    map/admit_map_image.cpp
+    map/hud_visibility.cpp graphics/render_overlay.cpp graphics/notification_overlay.cpp
+    engine-hooks/write_executable_bytes.cpp engine-hooks/allocate_near_code.cpp
+    engine-hooks/publish_engine_hook.cpp
+    engine-hooks/owned_executable_span.cpp)
+foreach(test_target kfc-runtime-test-map-frame kfc-runtime-test-map-service-lifetime kfc-runtime-test-overlay-gpu)
+    target_include_directories(${test_target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/json/single_include")
+    target_compile_features(${test_target} PRIVATE cxx_std_20)
+    target_compile_definitions(${test_target} PRIVATE KFC_RUNTIME_BUILD WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(${test_target} PRIVATE bcrypt gdi32 user32)
+    set_property(TARGET ${test_target} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endforeach()
+
+add_executable(kfc-runtime-test-executable-write EXCLUDE_FROM_ALL
+    ../tests/executable_write_test.cpp engine-hooks/publish_engine_hook.cpp
+    engine-hooks/write_executable_bytes.cpp engine-hooks/allocate_near_code.cpp)
+target_include_directories(kfc-runtime-test-executable-write PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(kfc-runtime-test-executable-write PRIVATE cxx_std_20)
+target_compile_definitions(kfc-runtime-test-executable-write PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+set_property(TARGET kfc-runtime-test-executable-write PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+add_executable(kfc-runtime-test-service-lifecycle EXCLUDE_FROM_ALL ../tests/runtime_service_lifecycle_test.cpp)
+target_include_directories(kfc-runtime-test-service-lifecycle PRIVATE ${prop_test_includes})
+target_compile_features(kfc-runtime-test-service-lifecycle PRIVATE cxx_std_20)
+target_compile_definitions(kfc-runtime-test-service-lifecycle PRIVATE KFC_RUNTIME_BUILD WIN32_LEAN_AND_MEAN NOMINMAX)
+set_property(TARGET kfc-runtime-test-service-lifecycle PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+foreach(test_target kfc-runtime-test-service-lifecycle kfc-runtime-test-map-service-lifetime
+    kfc-runtime-test-overlay-gpu kfc-runtime-test-map-frame)
+    target_sources(${test_target} PRIVATE $<TARGET_OBJECTS:kfc-runtime-test-span-service-runtime>)
+endforeach()
+target_sources(kfc-runtime-test-service-lifecycle PRIVATE
+    ../tests/executable_span_validation_held_entry_fixture.cpp)
+target_sources(kfc-runtime-test-map-service-lifetime PRIVATE
+    ../tests/executable_span_validation_held_entry_fixture.cpp)
+add_executable(kfc-runtime-test-metadata-startup EXCLUDE_FROM_ALL ../tests/metadata_startup_test.cpp)
+target_include_directories(kfc-runtime-test-metadata-startup PRIVATE ${prop_test_includes})
+target_compile_features(kfc-runtime-test-metadata-startup PRIVATE cxx_std_20)
+target_compile_definitions(kfc-runtime-test-metadata-startup PRIVATE KFC_RUNTIME_BUILD WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(kfc-runtime-test-metadata-startup PRIVATE bcrypt)
+set_property(TARGET kfc-runtime-test-metadata-startup PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+# These existing fixtures compile the real renderer as part of their source set.
+foreach(shader_consumer kfc-runtime kfc-runtime-test-overlay-gpu
+    kfc-runtime-test-map-service-lifetime
+    kfc-runtime-test-prop-query kfc-runtime-test-ecs-read kfc-runtime-test-service
+    kfc-runtime-test-world-context)
+    target_link_libraries(${shader_consumer} PRIVATE shroudforge-overlay-shader)
+endforeach()

@@ -1,4 +1,4 @@
-name: Publish Githubpages
+name: "Publish: GitHub Pages"
 
 on:
   workflow_dispatch:

@@ -22,10 +22,6 @@
 // Private bootstrap state and operations. Public DLL entrypoints stay in startup.cpp.
 namespace BootstrapImplementation {
 
-using CreateRuntime = void* (__cdecl*)(const wchar_t*);
-using PrepareStartup = bool (__cdecl*)(const wchar_t*);
-using UpdateRuntime = bool (__cdecl*)(void*, double);
-using DestroyRuntime = void (__cdecl*)(void*);
 extern HMODULE self_module;
 extern HANDLE stop_event;
 extern HANDLE runtime_thread;

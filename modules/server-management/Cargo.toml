@@ -1,0 +1,20 @@
+[package]
+name = "shroudforge-server-management"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+shroudforge-loader-config.workspace = true
+tempfile = "3"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+url = "2"
+base64 = "0.22"
+ssh2 = { version = "0.9", features = ["openssl-on-win32", "vendored-openssl"] }
+suppaftp = { version = "7", features = ["native-tls", "deprecated"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }

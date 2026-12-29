@@ -489,6 +489,9 @@ export function Compatibility({
         {t(data.vanillaSession ? 'vanilla.active' : 'vanilla.modloaderActive')}
         {data.vanillaSession !== (data.settings.modulePreferences?.modloaderUi?.[data.mode === 'SERVER' ? 'vanillaServer' : 'vanillaClient'] === true) && ` ${t('vanilla.restartRequired')}`}
       </p>}
+      {data.steamLaunchOptions && <p className="settings-module-hint">
+        {t('desktop.steamLaunchOptions')} <code>{data.steamLaunchOptions}</code>
+      </p>}
       {allowedTabs.length > 0 && <Segmented
         value={activeTab!}
         onChange={(value) => setTab(value as CompatibilityTab)}

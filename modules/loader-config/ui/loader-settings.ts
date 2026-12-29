@@ -55,6 +55,7 @@ export type Settings = {
   compactMode: boolean
   reducedMotion: boolean
   showNativeModMenu: boolean
+  discordRichPresence: boolean
   zoomPercent: number
   usernameMode: 'auto' | 'manual'
   detectedUsername?: string | null

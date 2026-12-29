@@ -1,8 +1,14 @@
+#[cfg(windows)]
+#[path = "desktop_hotkeys.rs"]
+mod desktop_hotkeys;
+#[cfg(windows)]
+mod discord_presence;
 #[path = "asset_preparation/mod.rs"]
 mod pregame;
 #[cfg(any(windows, target_os = "linux"))]
 #[path = "start_updater_controller.rs"]
 mod start_updater_controller;
+mod startup_services;
 #[cfg(test)]
 mod tests;
 
@@ -147,6 +153,10 @@ pub struct ModLoader {
     api: Option<ShroudForgeApi>,
     runtime: Option<IngameRuntime>,
     is_client: bool,
+    #[cfg(windows)]
+    desktop_hotkeys: Option<desktop_hotkeys::DesktopHotkeys>,
+    #[cfg(windows)]
+    discord_presence: Option<discord_presence::DiscordPresence>,
 }
 
 impl ModLoader {
@@ -155,6 +165,10 @@ impl ModLoader {
             api: Some(api),
             runtime: None,
             is_client,
+            #[cfg(windows)]
+            desktop_hotkeys: None,
+            #[cfg(windows)]
+            discord_presence: None,
         }
     }
 
@@ -165,24 +179,47 @@ impl ModLoader {
             .ok_or_else(|| LoaderError::Environment("game path is not UTF-8".into()))?;
         let environment = shroudforge_package::ModEnvironment::load(root)
             .map_err(|report| LoaderError::Environment(format!("{report:?}")))?;
+        self.load_environment(&environment)
+    }
+
+    fn load_environment(
+        &mut self,
+        environment: &shroudforge_package::ModEnvironment,
+    ) -> Result<LoadReport, LoaderError> {
         let file_name = if self.is_client {
             "enshrouded"
         } else {
             "enshrouded_server"
         };
         let runtime = match &self.api {
-            Some(api) => IngameRuntime::start(&environment, api.clone(), file_name),
-            None => IngameRuntime::start_live(&environment, file_name),
+            Some(api) => IngameRuntime::start(environment, api.clone(), file_name),
+            None => IngameRuntime::start_live(environment, file_name),
         }
         .map_err(|error| LoaderError::Runtime(error.to_string()))?;
         let report = LoadReport {
             lua: runtime.active_mod_ids(),
         };
         self.runtime = Some(runtime);
+        #[cfg(windows)]
+        if self.is_client
+            && self.api.is_none()
+            && let Some(runtime) = &mut self.runtime
+        {
+            let game = environment.game_dir().as_std_path();
+            self.desktop_hotkeys = desktop_hotkeys::DesktopHotkeys::open(game);
+            self.discord_presence = discord_presence::DiscordPresence::start(
+                game.to_path_buf(),
+                runtime.track_discord_presence(),
+            );
+        }
         Ok(report)
     }
 
     pub fn update(&mut self, delta_seconds: f64) {
+        #[cfg(windows)]
+        if let Some(hotkeys) = &mut self.desktop_hotkeys {
+            hotkeys.update();
+        }
         if let Some(runtime) = &mut self.runtime {
             runtime.update(delta_seconds);
         }
@@ -342,9 +379,43 @@ pub unsafe extern "C" fn shroudforge_prepare_vanilla(game: *const u16) -> bool {
     result.unwrap_or(false)
 }
 
-/// Applies stale pregame asset mods from the bootstrap thread before the live
-/// ECS runtime is created. This lets a normal game start use the bundled
-/// loader instead of requiring a separate `prepare` command.
+/// Pins the selected client profile before bootstrap reads its startup mode.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn shroudforge_begin_client_session(game: *const u16) -> bool {
+    static SESSION: std::sync::OnceLock<
+        std::sync::Arc<shroudforge_loader_config::client_profiles::Lease>,
+    > = std::sync::OnceLock::new();
+    std::panic::catch_unwind(|| {
+        if game.is_null() {
+            return false;
+        }
+        let mut length = 0;
+        unsafe {
+            while length < 32768 && *game.add(length) != 0 {
+                length += 1;
+            }
+        }
+        if length == 32768 {
+            return false;
+        }
+        let root = PathBuf::from(String::from_utf16_lossy(unsafe {
+            std::slice::from_raw_parts(game, length)
+        }));
+        match shroudforge_loader_config::client_profiles::acquire(&root, false) {
+            Ok(lease) => {
+                let _ = SESSION.set(lease);
+                true
+            }
+            Err(error) => {
+                let _ = shroudforge_logging::append(&root, 'E', "client-profile", &error);
+                false
+            }
+        }
+    })
+    .unwrap_or(false)
+}
+
+/// Applies stale pregame asset mods before the live ECS runtime is created.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
     fn path(value: *const u16) -> Option<PathBuf> {
@@ -361,12 +432,14 @@ pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
             std::slice::from_raw_parts(value, length)
         })))
     }
+    let _diagnostics = shroudforge_logging::begin_diagnostic_operation("startup-assets");
     match std::panic::catch_unwind(|| {
         let Some(game) = path(game) else {
             return false;
         };
         let _ = shroudforge_logging::initialize(&game, false);
         let started = std::time::Instant::now();
+        shroudforge_logging::diagnostic_step('I', "pre-startup-maintenance");
         let migrations_ready = match run_post_install_migrations(&game) {
             Ok(()) => true,
             Err(error) => {
@@ -409,8 +482,25 @@ pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
             }
             Err(error) => {
                 let detail = error.to_string();
+                let phase = shroudforge_logging::diagnostic_phase().unwrap_or("asset-prepare");
+                let summary = match error {
+                    LoaderError::Environment(_) => "The game or mod environment could not be read.",
+                    LoaderError::Pregame(_) => "A startup asset preparation step failed.",
+                    LoaderError::Runtime(_) => {
+                        "A runtime dependency failed during startup preparation."
+                    }
+                };
+                shroudforge_logging::diagnostic_step('E', phase);
                 let _ = shroudforge_logging::append(&game, 'W', "startup-assets", &detail);
                 let recovered = pregame::recover_failed_startup(&game, &detail);
+                shroudforge_logging::diagnostic_step(
+                    if recovered { 'I' } else { 'E' },
+                    if recovered {
+                        "assets-restored"
+                    } else {
+                        "asset-recovery-failed"
+                    },
+                );
                 if recovered {
                     shroudforge_logging::capture_diagnostic_warning(
                         &game,
@@ -418,17 +508,17 @@ pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
                         game_process_role(),
                         "startup-assets",
                         "startup_asset_failure_recovered",
-                        "recovery",
+                        phase,
                     );
                 } else {
-                    shroudforge_logging::capture_diagnostic_error(
+                    shroudforge_logging::capture_diagnostic_error_with_summary(
                         &game,
                         shroudforge_logging::DiagnosticCategory::ModStartupErrors,
                         game_process_role(),
                         "startup-assets",
                         "startup_asset_preparation_failed",
-                        "asset-prepare",
-                        None,
+                        phase,
+                        summary,
                     );
                 }
                 recovered
@@ -450,7 +540,7 @@ pub unsafe extern "C" fn shroudforge_prepare_startup(game: *const u16) -> bool {
                     game_process_role(),
                     "startup-assets",
                     "startup_asset_preparation_panicked",
-                    "asset-prepare",
+                    shroudforge_logging::diagnostic_phase().unwrap_or("asset-prepare"),
                     None,
                 );
                 let _ = shroudforge_logging::append(&game, 'E', "startup-assets", &detail);
@@ -499,10 +589,21 @@ pub unsafe extern "C" fn shroudforge_create(game: *const u16) -> *mut RuntimeHan
             api: None,
             runtime: None,
             is_client,
+            #[cfg(windows)]
+            desktop_hotkeys: None,
+            #[cfg(windows)]
+            discord_presence: None,
         };
-        loader
-            .load_directory(&game)
-            .map_err(|error| format!("mod loading failed at {}: {error}", game.display()))?;
+        let admitted = shroudforge_api::startup_services::before_create(&game)?;
+        let result = match admitted {
+            Some(environment) => loader.load_environment(&environment),
+            None => loader.load_directory(&game),
+        };
+        let completion = shroudforge_api::startup_services::after_create(result.is_ok());
+        result.map_err(|error| format!("mod loading failed at {}: {error}", game.display()))?;
+        completion.map_err(|error| {
+            format!("selected native startup did not complete at {}: {error}", game.display())
+        })?;
         Ok(RuntimeHandle(loader))
     }
     match std::panic::catch_unwind(|| {
@@ -528,6 +629,7 @@ pub unsafe extern "C" fn shroudforge_create(game: *const u16) -> *mut RuntimeHan
     }) {
         Ok(handle) => handle,
         Err(payload) => {
+            let _ = shroudforge_api::startup_services::after_create(false);
             if let Some(game) = path(game) {
                 let _ = shroudforge_logging::initialize(&game, false);
                 append_runtime_log(

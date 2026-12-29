@@ -1,7 +1,7 @@
 # Game Profile Discovery
 
 This module prepares experimental `beta_*` game profiles inside the existing
-external JSON catalog. It is a static native component of `kfc-runtime.dll`,
+external JSON catalog. It is statically linked into `dinput8.dll`,
 with no separate DLL, interpreter, scheduler, or configuration reader.
 
 The loader configuration owns `modules.gameProfileDiscovery.enabled`, which
@@ -10,6 +10,17 @@ profile directory, existing cache directory, normal catalog entries, and exact
 current image identity to `GameProfileDiscovery::Prepare`. Normal profiles
 always take precedence over beta profiles. The caller also excludes files with
 a `beta_` filename from the normal baseline set.
+
+Before this module runs, the same shared catalog reader resolves complete
+`profileRevision` replacements for an identical stable ID and exact image
+identity. Historical files remain unchanged. Invalid or conflicting revisions
+block discovery instead of selecting an older baseline. See the
+[profile format](../game-runtime/profiles/README.md).
+
+The optional `hudCapture` and `mapCapture` contracts are preserved only for complete mapped-image
+equivalence. Changed mapped images report `hud-capture-rebase-not-supported` or `map-capture-rebase-not-supported`.
+The canonical rebaser, automatic discovery and standalone report tool cannot
+replace image guard bytes or private offsets with an ECS live-layout proof.
 
 ## Automatic path
 
@@ -141,8 +152,8 @@ operation gates remain responsible for actual calls. An update that changes a
 required private layout or original code contract may need fresh manual
 investigation. The report identifies the missing field and evidence.
 
-The production path runs inside the existing native runtime, including its
-Windows runtime under Proton. It starts no PowerShell, Python, external
+The production path runs inside the native runtime linked into `dinput8.dll`,
+including its Windows runtime under Proton. It starts no PowerShell, Python, external
 disassembler or desktop automation. Development capture reports can inform
 new proof rules, but their ranked candidates never authorize runtime calls.
 

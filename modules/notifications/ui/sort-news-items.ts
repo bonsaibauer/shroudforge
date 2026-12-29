@@ -7,9 +7,7 @@ const infoCategoryOrder = [
   'community',
   'updates',
   'modEvents',
-  'includedMods',
   'configuration',
-  'applySettings',
   'other',
 ] as const
 
@@ -30,8 +28,6 @@ const infoCategoryPriority = (item: NewsItem): InfoCategory => {
     case 'notice.support':
       return 'support'
     case 'notice.localization':
-    case 'notice.feedback':
-    case 'notice.discord':
     case 'notice.nexusMods':
       return 'community'
     case 'mod.update.success':
@@ -41,12 +37,8 @@ const infoCategoryPriority = (item: NewsItem): InfoCategory => {
     case 'mod.install.success':
     case 'mod.remove.success':
       return 'modEvents'
-    case 'notice.modsGuide':
-      return 'includedMods'
     case 'notice.configuration':
       return 'configuration'
-    case 'notice.applySettings':
-      return 'applySettings'
     default:
       return item.id.startsWith('system-') ? 'updates' : 'other'
   }

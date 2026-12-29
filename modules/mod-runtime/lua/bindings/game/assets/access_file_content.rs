@@ -7,7 +7,7 @@ pub(super) fn lua_get_content(
 
     let guid = args.get::<ContentHash>(0)?;
 
-    if !app_state.has_content(&guid) {
+    if !app_state.contains_content(&guid) {
         return Ok(None);
     }
 

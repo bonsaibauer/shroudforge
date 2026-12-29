@@ -10,6 +10,7 @@ import { CatalogIcon } from './show-catalog-icon'
 import { DiscoverFilter } from './show-discover-filter'
 import { LoaderBadge } from './show-loader-badge'
 import type { CatalogGalleryImage, CatalogProject, CatalogProjectVersion } from './update-types'
+import { catalogInstallAction } from './catalog-install-action'
 
 type ProjectTab = 'description' | 'versions' | 'gallery'
 
@@ -30,6 +31,10 @@ type Props = {
   error?: string | null
   enabled: boolean
   installed: boolean
+  installedVersionId?: string | null
+  installedVersionNumber?: string | null
+  updateVersionId?: string | null
+  updateBlocked: boolean
   onClose: () => void
   onTab: (tab: ProjectTab) => void
   onVersion: (versionId: string) => void
@@ -152,6 +157,10 @@ export function CatalogProjectPage({
   error,
   enabled,
   installed,
+  installedVersionId,
+  installedVersionNumber,
+  updateVersionId,
+  updateBlocked,
   onClose,
   onTab,
   onVersion,
@@ -195,7 +204,6 @@ export function CatalogProjectPage({
   const hasSidebar = projectLinks.length > 0 || !projectIsServer || Boolean(project?.dependencies.length)
   const canInstall = projectType === 'mod' || projectType === 'schematic' || projectType === 'modpack'
   const latestVersion = versions[0]
-  const latestVersionId = latestVersion?.id
 
   const toggleVersionFilter = (key: 'gameVersion' | 'platform', value: string) => {
     const selected = versionFilters[key]
@@ -257,16 +265,36 @@ export function CatalogProjectPage({
       aria-label={label}
     ><Icon name="virustotal" /><span>View on VirusTotal</span></button>
   }
-  const renderInstallButton = (version?: string) => canInstall && (
-    <button className="button discover-project-install" type="button" disabled={!enabled || !(version || latestVersionId)} onClick={() => onInstall(version || latestVersionId)}>
-      <Icon name="download" />
-      {projectType === 'schematic'
-        ? t('schematics.import')
-        : projectType === 'modpack'
-          ? t('discover.detail.installPack')
-          : installed ? t('discover.status.updateButton') : t('common.install')}
-    </button>
-  )
+  const actionFor = (version: CatalogProjectVersion | undefined, explicitVersion = false) => catalogInstallAction({
+    versionId: version?.id,
+    versionNumber: version?.versionNumber,
+    installed,
+    installedVersionId,
+    installedVersionNumber,
+    updateVersionId,
+    explicitVersion,
+  })
+  const actionLabel = (action: ReturnType<typeof actionFor>) => action === 'installed'
+    ? t('mod.installed')
+    : action === 'update'
+      ? t('updates.mods.available')
+      : action === 'change'
+        ? t('discover.detail.updateVersion')
+        : projectType === 'schematic'
+          ? t('schematics.import')
+          : projectType === 'modpack'
+            ? t('discover.detail.installPack')
+            : t('common.install')
+  const renderInstallButton = (version: CatalogProjectVersion | undefined, explicitVersion = false) => {
+    const action = actionFor(version, explicitVersion)
+    return canInstall && (
+      <button className={`button discover-project-install${action === 'update' && !updateBlocked ? ' mod-update-available' : ''}`} type="button"
+        disabled={!enabled || action === 'installed' || action === 'unavailable' || (action === 'update' && updateBlocked)}
+        onClick={() => onInstall(version?.id)}>
+        <Icon name="download" /> {actionLabel(action)}
+      </button>
+    )
+  }
 
   return (
     <section className="discover-project-page card" aria-live="polite">
@@ -370,7 +398,7 @@ export function CatalogProjectPage({
                         {latestVersion.gameVersions.map((value) => <span className="discover-badge" key={value}>{value}</span>)}
                         {latestVersion.loaders.map((value) => <LoaderBadge value={value} key={value} />)}
                       </div>
-                      {renderInstallButton(latestVersionId)}
+                      {renderInstallButton(latestVersion)}
                       {latestVersion.published && <p className="discover-project-date">{t('discover.detail.published')} {formatDate(latestVersion.published, locale)}</p>}
                     </> : <p className="muted">{t('discover.detail.noVersions')}</p>}
                   </section>
@@ -527,7 +555,10 @@ export function CatalogProjectPage({
                         <td>{formatNumber(version.downloads, locale) || '—'}</td>
                         <td className="discover-version-actions">
                           {file && renderVirusTotalButton(file)}
-                          {canInstall && <button className="discover-version-install" type="button" disabled={!enabled} aria-label={t('common.install')} title={t('common.install')} onClick={() => onInstall(version.id)}><Icon name="download" /></button>}
+                          {canInstall && <button className={`button discover-version-install${actionFor(version, true) === 'update' && !updateBlocked ? ' mod-update-available' : ''}`} type="button"
+                            disabled={!enabled || actionFor(version, true) === 'installed' || (actionFor(version, true) === 'update' && updateBlocked)}
+                            aria-label={actionLabel(actionFor(version, true))} title={actionLabel(actionFor(version, true))}
+                            onClick={() => onInstall(version.id)}><Icon name="download" /></button>}
                         </td>
                       </tr>
                     )})}
@@ -556,7 +587,7 @@ export function CatalogProjectPage({
                           <p>{selectedVersion.name}</p>
                         )}
                       </div>
-                      {renderInstallButton(selectedVersion.id)}
+                      {renderInstallButton(selectedVersion, true)}
                     </div>
                     <div className="discover-version-detail-meta">
                       <span>{formatDate(selectedVersion.published, locale) || '—'}</span>

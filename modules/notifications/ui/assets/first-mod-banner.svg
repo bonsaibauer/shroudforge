@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">First mod, from spark to code</title>
+  <desc id="desc">A glowing ember flows into a code window, then branches toward a manifest, settings, and API symbol.</desc>
+  <defs>
+    <linearGradient id="background" x1="26" y1="16" x2="1174" y2="320" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0c1b21"/>
+      <stop offset=".52" stop-color="#10242b"/>
+      <stop offset="1" stop-color="#10202a"/>
+    </linearGradient>
+    <radialGradient id="warmLight" cx="0" cy="0" r="1" gradientTransform="matrix(296 0 0 257 224 155)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f5a64e" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#f5a64e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="coolLight" cx="0" cy="0" r="1" gradientTransform="matrix(356 0 0 235 958 154)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3bc7d8" stop-opacity=".19"/>
+      <stop offset="1" stop-color="#3bc7d8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ember" x1="190" y1="82" x2="256" y2="220" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff1b7"/>
+      <stop offset=".42" stop-color="#ffbe6e"/>
+      <stop offset="1" stop-color="#ed6d50"/>
+    </linearGradient>
+    <linearGradient id="frame" x1="327" y1="61" x2="851" y2="260" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#405760"/>
+      <stop offset=".56" stop-color="#2c4a55"/>
+      <stop offset="1" stop-color="#32808b"/>
+    </linearGradient>
+    <linearGradient id="trace" x1="285" y1="176" x2="1035" y2="176" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f7b76b"/>
+      <stop offset=".48" stop-color="#82d5cf"/>
+      <stop offset="1" stop-color="#57c8de"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M36 0H0V36" stroke="#a4d5d9" stroke-opacity=".055"/>
+      <circle cx="0" cy="0" r="1" fill="#b7d9d4" fill-opacity=".13"/>
+    </pattern>
+    <filter id="softGlow" x="-100%" y="-100%" width="300%" height="300%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+    <filter id="smallGlow" x="-100%" y="-100%" width="300%" height="300%" color-interpolation-filters="sRGB">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <clipPath id="round"><rect width="1200" height="320" rx="24"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#round)">
+    <rect width="1200" height="320" fill="url(#background)"/>
+    <rect width="1200" height="320" fill="url(#grid)"/>
+    <rect width="1200" height="320" fill="url(#warmLight)"/>
+    <rect width="1200" height="320" fill="url(#coolLight)"/>
+    <path d="M0 267c173-23 278-18 394 16s266 42 407-1 273-44 399-17" stroke="#86cfd0" stroke-opacity=".08" stroke-width="2"/>
+    <path d="M0 283c173-23 278-18 394 16s266 42 407-1 273-44 399-17" stroke="#86cfd0" stroke-opacity=".04" stroke-width="2"/>
+
+    <!-- A forged spark makes the first step feel approachable. -->
+    <circle cx="205" cy="161" r="99" stroke="#e8ab69" stroke-opacity=".13"/>
+    <circle cx="205" cy="161" r="79" stroke="#e8ab69" stroke-opacity=".22" stroke-dasharray="3 9"/>
+    <circle cx="205" cy="161" r="59" fill="#1f2c2d" stroke="#e9aa67" stroke-opacity=".36" stroke-width="2"/>
+    <circle cx="205" cy="161" r="50" fill="#493525" fill-opacity=".27"/>
+    <path d="M205 94c-8 22-32 37-32 68 0 21 14 37 32 37s32-16 32-37c0-17-10-28-13-43-5 7-8 14-9 22-10-14-13-28-10-47Z" fill="#f49a54" opacity=".8" filter="url(#softGlow)"/>
+    <path d="M205 96c-8 22-31 38-31 66 0 20 13 35 31 35 19 0 31-15 31-35 0-17-10-28-13-43-6 7-8 14-9 22-9-13-12-27-9-45Z" fill="url(#ember)"/>
+    <path d="M205 145c-7 11-16 21-16 31 0 9 7 16 16 16s16-7 16-16c0-8-6-15-9-23-3 5-4 9-5 13-3-7-4-13-2-21Z" fill="#fff4d3"/>
+    <path d="M207 58v10m-64 91h-10m147 0h-10m-112-56-7-7m113 7 7-7m-105 128-7 7m97-7 7 7" stroke="#f7c581" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="162" cy="65" r="2" fill="#ffd697"/>
+    <circle cx="273" cy="213" r="2" fill="#ffd697"/>
+
+    <!-- One path becomes a working Lua file, then branches into deeper guides. -->
+    <path d="M280 161h67m493 0h56m0 0 34-64h33m-67 64 34 64h33" stroke="url(#trace)" stroke-opacity=".34" stroke-width="9" filter="url(#smallGlow)"/>
+    <path d="M280 161h67m493 0h56m0 0 34-64h33m-67 64 34 64h33" stroke="url(#trace)" stroke-opacity=".78" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="303" cy="161" r="4" fill="#f6bc75"/>
+    <circle cx="895" cy="161" r="5" fill="#69d5dc"/>
+
+    <!-- The central window is deliberately text free for every locale. -->
+    <rect x="337" y="59" width="506" height="207" rx="19" fill="#07141a" fill-opacity=".72" stroke="url(#frame)" stroke-width="2"/>
+    <path d="M338 78c0-10 8-18 18-18h468c10 0 18 8 18 18v24H338V78Z" fill="#1d343c"/>
+    <path d="M338 102h504" stroke="#46636a" stroke-opacity=".55"/>
+    <circle cx="362" cy="81" r="4" fill="#f1a86b"/>
+    <circle cx="379" cy="81" r="4" fill="#d9c67e"/>
+    <circle cx="396" cy="81" r="4" fill="#74cbbf"/>
+    <path d="M445 80h104" stroke="#93b5b8" stroke-opacity=".42" stroke-width="5" stroke-linecap="round"/>
+    <rect x="367" y="122" width="93" height="113" rx="11" fill="#173039" stroke="#3b666c" stroke-opacity=".5"/>
+    <path d="M389 143h40l10 10v61h-50v-71Z" fill="#194650" stroke="#70cbd0" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M429 143v12h10M400 175l-7 6 7 6m28-12 7 6-7 6m-15 6 6-23" stroke="#a5e8e4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M484 139h121" stroke="#71cdd1" stroke-width="7" stroke-linecap="round"/>
+    <path d="M484 161h48m18 0h87m22 0h57" stroke="#d7b97e" stroke-opacity=".8" stroke-width="7" stroke-linecap="round"/>
+    <path d="M484 183h30m18 0h126m18 0h64" stroke="#81aeba" stroke-opacity=".8" stroke-width="7" stroke-linecap="round"/>
+    <path d="M484 205h75m18 0h58m18 0h87" stroke="#8b9bca" stroke-opacity=".8" stroke-width="7" stroke-linecap="round"/>
+    <path d="M484 227h140m18 0h50" stroke="#5d8993" stroke-opacity=".8" stroke-width="7" stroke-linecap="round"/>
+    <rect x="746" y="125" width="70" height="112" rx="10" fill="#13333a" stroke="#4999a0" stroke-opacity=".45"/>
+    <circle cx="781" cy="158" r="19" fill="#26515a"/>
+    <path d="m774 158 5 5 10-12" stroke="#a9ebdc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M760 198h43m-43 13h31" stroke="#6ba2a9" stroke-width="5" stroke-linecap="round"/>
+
+    <!-- Three small nodes hint at the manifest, settings, and API. -->
+    <g fill="#173138" stroke="#65bdc4" stroke-opacity=".54" stroke-width="2">
+      <rect x="961" y="65" width="75" height="67" rx="15"/>
+      <rect x="961" y="129" width="75" height="67" rx="15"/>
+      <rect x="961" y="193" width="75" height="67" rx="15"/>
+    </g>
+    <path d="M985 80h20l8 8v28h-28V80Zm20 0v9h8m-21 8h13m-13 8h10" stroke="#a8dfe0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M978 150h41m-41 12h41m-41 12h41" stroke="#a8dfe0" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="992" cy="150" r="4" fill="#f4bc77"/>
+    <circle cx="1008" cy="162" r="4" fill="#6bd3d9"/>
+    <circle cx="988" cy="174" r="4" fill="#a4a8e7"/>
+    <path d="m987 216-8 10 8 10m23-20 8 10-8 10m-8-25-8 30" stroke="#a8dfe0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="1080" cy="78" r="2" fill="#76ced2"/>
+    <circle cx="1104" cy="166" r="1.5" fill="#f6c484"/>
+    <circle cx="1075" cy="244" r="2" fill="#76ced2"/>
+  </g>
+  <rect x=".75" y=".75" width="1198.5" height="318.5" rx="23.25" stroke="#69a8aa" stroke-opacity=".24" stroke-width="1.5"/>
+</svg>

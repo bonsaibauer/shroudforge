@@ -10,6 +10,7 @@ autobins = false
 path = "lib.rs"
 
 [dependencies]
+dunce = "1"
 shroudforge-hotkeys.workspace = true
 shroudforge-loader-config.workspace = true
 shroudforge-logging.workspace = true

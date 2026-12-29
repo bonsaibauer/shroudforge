@@ -1,12 +1,12 @@
 use std::path::Path;
+#[cfg(windows)]
 use std::time::Instant;
 
-pub(crate) fn save_console_preferences(
+pub(crate) fn apply_console_preferences(
     root: &Path,
-    patch: serde_json::Value,
-    next_refresh: &mut Instant,
-) {
-    let result = shroudforge_loader_config::config::update_loader(root, |value| {
+    patch: &serde_json::Value,
+) -> Result<(), String> {
+    shroudforge_loader_config::config::update_loader(root, |value| {
         for key in ["defaultSource", "levelFilter", "autoScroll"] {
             if let Some(setting) = patch.get(key) {
                 value["modules"]["debugConsole"][key] = setting.clone();
@@ -19,7 +19,16 @@ pub(crate) fn save_console_preferences(
             value["modules"]["modloaderUi"]["remoteTarget"] = setting.clone();
         }
         Ok(())
-    });
+    })
+}
+
+#[cfg(windows)]
+pub(crate) fn save_console_preferences(
+    root: &Path,
+    patch: serde_json::Value,
+    next_refresh: &mut Instant,
+) {
+    let result = apply_console_preferences(root, &patch);
     if let Err(error) = result {
         eprintln!("debug preferences: {error}");
         let _ = shroudforge_logging::append(

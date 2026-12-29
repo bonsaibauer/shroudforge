@@ -5,6 +5,7 @@ use std::{collections::HashMap, ops::Deref, sync::Arc};
 #[derive(Debug)]
 pub(crate) struct ModInner {
     pub(crate) info: ModManifest,
+    pub(crate) dll_directory: String,
     pub(crate) fs: Mutex<FileSystem>,
 }
 
@@ -16,6 +17,10 @@ pub struct Mod {
 impl Mod {
     pub fn info(&self) -> &ModManifest {
         &self.inner.info
+    }
+
+    pub fn dll_directory(&self) -> &str {
+        &self.inner.dll_directory
     }
 
     pub fn fs(&self) -> MutexGuard<'_, FileSystem> {

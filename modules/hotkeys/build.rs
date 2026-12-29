@@ -9,6 +9,7 @@ fn main() {
     println!("cargo:rerun-if-changed=SDL/src/events/scancodes_windows.h");
     println!("cargo:rerun-if-changed=SDL");
     println!("cargo:rerun-if-env-changed=CARGO_CFG_TARGET_FEATURE");
+    println!("cargo:rerun-if-env-changed=SHROUDFORGE_STATIC_CRT");
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
@@ -21,7 +22,9 @@ fn main() {
         "The pinned SDL3 submodule is missing. Run git submodule update --init modules/hotkeys/SDL"
     );
     let msvc = env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc");
-    let static_crt = env::var("CARGO_CFG_TARGET_FEATURE")
+    let static_crt = env::var("SHROUDFORGE_STATIC_CRT")
+        .is_ok_and(|value| matches!(value.as_str(), "1" | "true" | "yes"))
+        || env::var("CARGO_CFG_TARGET_FEATURE")
         .unwrap_or_default()
         .split(',')
         .any(|feature| feature == "crt-static");
@@ -69,6 +72,14 @@ fn main() {
     if msvc {
         // Match Cargo's CRT choice instead of SDL selecting a different CRT.
         configuration.static_crt(static_crt);
+        configuration.define(
+            "CMAKE_MSVC_RUNTIME_LIBRARY",
+            if static_crt {
+                "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+            } else {
+                "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL"
+            },
+        );
         configuration.cflag(format!("/MP{compile_jobs}"));
         configuration.cxxflag(format!("/MP{compile_jobs}"));
     }
