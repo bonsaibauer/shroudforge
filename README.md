@@ -37,7 +37,7 @@ ShroudForge is the loader that finds, checks, and starts mods for **Enshrouded**
 - [Quickstart: Install ShroudForge on a Server](https://wiki.shroudforge.net/index.php/Quickstart:_Multiplayer)
 
 <p align="center">
-  <a href="https://www.youtube.com/watch?v=V57iZcn-hfo"><img src="assets\shroudforge-banner-1-ohne-strich_v2.svg" width="100%" alt="ShroudForge on YouTube: watch the trailer"></a>
+  <a href="https://www.youtube.com/watch?v=V57iZcn-hfo"><img src="assets/readme/youtube-trailer-banner-v2.svg" width="100%" alt="ShroudForge on YouTube: watch the trailer"></a>
 </p>
 
 ## Downloads by platform
@@ -196,7 +196,7 @@ To look up functions or Enshrouded game information, open the [searchable API re
 
 Help bring ShroudForge to players worldwide by contributing translations in Fink. Submit your changes as a GitHub pull request. Read the [translation guide](https://wiki.shroudforge.net/index.php/Translate_the_Modloader) for the steps.
 
-[![Help bring ShroudForge to players worldwide. Contribute translations in Fink and submit a pull request on GitHub.](assets/ShroudForge-Wiki-translations.svg)](https://fink.inlang.com/?repo=bonsaibauer/shroudforge&project=modules/ui-resources/project.inlang)
+[![Help bring ShroudForge to players worldwide. Contribute translations in Fink and submit a pull request on GitHub.](assets/readme/wiki-translation-cta.svg)](https://fink.inlang.com/?repo=bonsaibauer/shroudforge&project=modules/ui-resources/project.inlang)
 
 ## Repository structure
 
