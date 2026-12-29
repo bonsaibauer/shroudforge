@@ -355,7 +355,7 @@ fn inspect_packages(root: &Path) -> (Vec<DllCandidate>, PackagePlan) {
     for entry in directories {
         let pack_ready = entry.pack_ready;
         let packed = entry.pack_id.is_some();
-        let directory = if entry.pack_id.is_some() { entry.key() } else { entry.id.clone() };
+        let directory = entry.dll_directory();
         let package = entry.path;
         let raw = fs::read(package.join("mod.json"))
             .ok()
@@ -590,6 +590,10 @@ pub fn read_plugin_ini(package: &Path) -> (&'static str, Option<String>) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return ("missing", None),
         Err(_) => return ("invalid", None),
     };
+    parse_plugin_ini(&text)
+}
+
+fn parse_plugin_ini(text: &str) -> (&'static str, Option<String>) {
     let (mut section, mut found, mut enabled, mut dll, mut invalid) =
         (false, false, None, None, false);
     for line in text
@@ -659,134 +663,47 @@ pub fn chain_load_entries(root: &Path) -> Vec<CandidateLoadEntry> {
     entries.extend(plan.issues.into_iter().map(|issue| CandidateLoadEntry {
         status_id: issue.status_id,
         path: issue.detail,
-        mode: DllLoadMode::Dinput8,
+        mode: DllLoadMode::Library,
         source: "chain".into(),
     }));
     entries
 }
 fn append_chain(root: &Path, plan: &mut DllLoadPlan) {
-    let text = match fs::read_to_string(root.join("dinput8-chain.ini")) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
-        Err(error) => {
-            plan.issues.push(DllPlanIssue {
-                status_id: "dll:chain".into(),
-                detail: format!("dinput8-chain.ini: {error}"),
-            });
+    let entries = match shroudforge_loader_config::dinput8_chain::read(root, "ShroudForge") {
+        Ok(entries) => entries,
+        Err(detail) => {
+            plan.issues.push(DllPlanIssue { status_id: "dll:chain".into(), detail });
             return;
         }
     };
-    let Ok(canonical_root) = root.canonicalize() else {
-        return;
-    };
-    let mut section = false;
-    let mut index = 0;
-    for line in text.lines() {
-        let line = line.trim().trim_start_matches('\u{feff}');
-        if line.is_empty() || line.starts_with([';', '#']) {
-            continue;
-        }
-        if line.starts_with('[') && line.ends_with(']') {
-            section = line[1..line.len() - 1].trim().eq_ignore_ascii_case("chain");
-            continue;
-        }
-        if !section {
-            continue;
-        }
-        let relative = line.trim_matches('"').replace('\\', "/");
+    let Ok(canonical_root) = root.canonicalize() else { return; };
+    let mut seen = HashSet::new();
+    for (index, relative) in entries.into_iter().enumerate() {
         let status_id = format!("dll:chain:{index}");
-        index += 1;
-        let path = if !relative_file(&relative) || !relative.to_ascii_lowercase().ends_with(".dll")
-        {
-            Err("Chain entry must be a DLL path relative to the game folder".into())
-        } else if is_excluded_dll_name(root, &relative) {
-            Err(format!("Chain DLL is excluded: {relative}"))
-        } else {
-            root.join(&relative)
-                .canonicalize()
+        let path = relative.and_then(|relative| {
+            if is_excluded_dll_name(root, &relative) {
+                return Err(format!("Chain DLL is excluded: {relative}"));
+            }
+            root.join(&relative).canonicalize()
                 .map_err(|error| format!("Chain DLL {relative}: {error}"))
-        };
+        });
         match path {
             Ok(path) if path.starts_with(&canonical_root) && path.is_file() => {
-                if ["dinput8.dll", "dbghelp.dll", "winmm.dll"]
-                    .iter()
-                    .any(|name| {
-                        canonical_root
-                            .join(name)
-                            .canonicalize()
-                            .is_ok_and(|own| own == path)
-                    })
-                {
-                    tracing::debug!(target: "shroudforge::dll_manager", dll = %path.display(), "Skipped own bootstrap in DLL chain");
+                if [canonical_root.join("dinput8.dll"),
+                    shroudforge_loader_config::paths::runtime_library(root)]
+                    .iter().any(|own| own.canonicalize().is_ok_and(|own| own == path))
+                    || !seen.insert(path.to_string_lossy().to_lowercase()) {
+                    tracing::debug!(target: "shroudforge::dll_manager", dll = %path.display(),
+                        "Skipped self or duplicate chain entry");
                     continue;
                 }
-                let package_file =
-                    crate::paths::mods_dir(root)
-                        .canonicalize()
-                        .ok()
-                        .and_then(|mods| {
-                            let relative = path.strip_prefix(mods).ok()?;
-                            let mut components = relative.components();
-                            let directory = components
-                                .next()?
-                                .as_os_str()
-                                .to_string_lossy()
-                                .into_owned();
-                            let file = components.as_path().to_string_lossy().replace('\\', "/");
-                            (!file.is_empty()).then_some((directory, file))
-                        });
-                let Some((package_directory, file)) = package_file else {
-                    plan.issues.push(DllPlanIssue {
-                        status_id,
-                        detail: format!("Chain DLL '{relative}' must be inside mods/<mod-folder>/. Move the mod DLL and its companion files into its own mod folder and update dinput8-chain.ini"),
-                    });
-                    continue;
-                };
-                let path = match resolve_package_dll_path(
-                    root,
-                    &package_directory,
-                    &DllProfileFile {
-                        path: file,
-                        mode: DllLoadMode::Dinput8,
-                    },
-                ) {
-                    Ok(path) => path,
-                    Err(error) => {
-                        plan.issues.push(DllPlanIssue {
-                            status_id,
-                            detail: format!("Chain DLL '{relative}': {error}"),
-                        });
-                        continue;
-                    }
-                };
-                let package = crate::paths::mods_dir(root).join(&package_directory);
-                let mod_id = if package.join("mod.json").exists() {
-                    match crate::read_manifest_path(root, &package) {
-                        Ok(manifest) => Some(manifest.id),
-                        Err(error) => {
-                            plan.issues.push(DllPlanIssue {
-                                status_id,
-                                detail: format!("Chain mod manifest is invalid: {error}"),
-                            });
-                            continue;
-                        }
-                    }
-                } else {
-                    None
-                };
                 plan.entries.push(DllLoadEntry {
-                    status_id,
-                    mod_id,
-                    package_directory,
-                    path,
-                    mode: DllLoadMode::Dinput8,
-                    source: "chain".into(),
+                    status_id, mod_id: None, package_directory: String::new(), path,
+                    mode: DllLoadMode::Library, source: "chain".into(),
                 });
             }
-            Ok(_) => plan.issues.push(DllPlanIssue {
-                status_id,
-                detail: "Chain DLL is outside the game installation".into(),
-            }),
+            Ok(_) => plan.issues.push(DllPlanIssue { status_id,
+                detail: "Chain DLL is outside the game installation".into() }),
             Err(detail) => plan.issues.push(DllPlanIssue { status_id, detail }),
         }
     }
@@ -837,16 +754,23 @@ pub fn validate_profiles(root: &Path, value: &Value) -> Result<Value, String> {
     }
     serde_json::to_value(profiles).map_err(|error| error.to_string())
 }
+
+pub fn resolve_package_directory(root: &Path, directory: &str) -> Result<PathBuf, String> {
+    if single_folder(directory) && !directory.starts_with('.') {
+        return Ok(crate::paths::mods_dir(root).join(directory));
+    }
+    crate::modpack::package_by_key(root, directory)
+        .filter(|location| location.pack_ready)
+        .map(|location| location.path)
+        .ok_or_else(|| "DLL package is missing or incomplete".into())
+}
+
 pub fn resolve_package_dll_path(
     root: &Path,
     directory: &str,
     file: &DllProfileFile,
 ) -> Result<PathBuf, String> {
-    if !(single_folder(directory) || crate::modpack::package_by_key(root, directory).is_some())
-        || directory.starts_with('.')
-        || !relative_file(&file.path)
-        || !file.path.to_ascii_lowercase().ends_with(".dll")
-    {
+    if !relative_file(&file.path) || !file.path.to_ascii_lowercase().ends_with(".dll") {
         return Err("DLL path must stay inside one installed mod folder".into());
     }
     if is_excluded_dll_name(root, &file.path) {
@@ -855,9 +779,7 @@ pub fn resolve_package_dll_path(
     let mods = crate::paths::mods_dir(root)
         .canonicalize()
         .map_err(|error| error.to_string())?;
-    let package = crate::modpack::package_by_key(root, directory)
-        .map(|location| location.path)
-        .unwrap_or_else(|| mods.join(directory))
+    let package = resolve_package_directory(root, directory)?
         .canonicalize()
         .map_err(|error| error.to_string())?;
     let path = package
@@ -875,4 +797,38 @@ pub fn resolve_package_dll_path(
         return Err("DLL is outside its installed mod folder".into());
     }
     Ok(path)
+}
+
+#[cfg(test)]
+mod plugin_ini_tests {
+    use super::parse_plugin_ini;
+
+    #[test]
+    fn only_enabled_and_dll_control_plugin_selection() {
+        let ordinary = parse_plugin_ini("[Plugin]\nDll=bin\\sample.dll\n");
+        assert_eq!(ordinary, ("enabled", Some("bin/sample.dll".into())));
+        assert_eq!(
+            parse_plugin_ini("[Plugin]\nEnabled=false\n"),
+            ("disabled", None)
+        );
+        for value in ["shroudforge-v1", "shroudforge-v2", "other-v9"] {
+            let draft = parse_plugin_ini(&format!(
+                "[Plugin]\nDll=bin/sample.dll\nLifecycle={value}\nServices=shroudforge.overlay\n"
+            ));
+            assert_eq!(draft, ordinary);
+        }
+    }
+
+    #[test]
+    fn malformed_and_duplicate_plugin_declarations_are_invalid() {
+        for text in [
+            "[Other]\nDll=sample.dll",
+            "[Plugin]\nEnabled=maybe\nDll=sample.dll",
+            "[Plugin]\nDll=one.dll\nDll=two.dll",
+            "[Plugin]\nEnabled=true\nEnabled=false\nDll=sample.dll",
+            "[Plugin]\nmalformed",
+        ] {
+            assert_eq!(parse_plugin_ini(text).0, "invalid", "{text}");
+        }
+    }
 }

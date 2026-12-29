@@ -1,7 +1,5 @@
-#[cfg(windows)]
 use crate::update_queue_storage::update_update_queue;
 
-#[cfg(windows)]
 pub fn clear_update_queue(root: &std::path::Path) -> Result<(), String> {
     update_update_queue(root, |queue| {
         if queue["run"]["state"] == "running" {
@@ -11,14 +9,11 @@ pub fn clear_update_queue(root: &std::path::Path) -> Result<(), String> {
             .as_array_mut()
             .ok_or("update queue has an invalid items list")?;
         items.retain(|item| {
-            item["kind"] == "maintenance" && crate::maintenance_jobs::is_required_migration(item)
+            item["state"] == "awaitingDesktop"
+                || (item["kind"] == "maintenance"
+                    && crate::maintenance_jobs::is_required_migration(item))
         });
         queue["run"] = serde_json::Value::Null;
         Ok(())
     })
-}
-
-#[cfg(not(windows))]
-pub fn clear_update_queue(_: &std::path::Path) -> Result<(), String> {
-    Err("update queue is available on Windows only".into())
 }

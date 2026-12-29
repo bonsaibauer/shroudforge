@@ -510,6 +510,24 @@ fn retryable_file_lock(error: &std::io::Error) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn chained_bootstrap_update_and_rollback_preserve_the_root_loader() {
+        let root = tempfile::tempdir().unwrap();
+        let source = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("dinput8.dll"), b"Kiln root").unwrap();
+        std::fs::write(root.path().join("shroudforge-loader.dll"), b"old SF").unwrap();
+        std::fs::write(root.path().join("dinput8-chain.ini"), b"[Kiln]\nshroudforge-loader.dll\n").unwrap();
+        std::fs::write(source.path().join("dinput8.dll"), b"new SF").unwrap();
+        let paths = vec!["dinput8.dll".to_owned()];
+        let backup = crate::recycle_bin::preserve_update_files(root.path(), "chain-test", "System update", &paths).unwrap();
+        super::apply(source.path(), root.path(), &paths).unwrap();
+        assert_eq!(std::fs::read(root.path().join("dinput8.dll")).unwrap(), b"Kiln root");
+        assert_eq!(std::fs::read(root.path().join("shroudforge-loader.dll")).unwrap(), b"new SF");
+        crate::restore_release_files::restore_with_progress(&backup, root.path(), &paths, |_, _, _, _, _| Ok(())).unwrap();
+        assert_eq!(std::fs::read(root.path().join("shroudforge-loader.dll")).unwrap(), b"old SF");
+        assert_eq!(std::fs::read(root.path().join("dinput8.dll")).unwrap(), b"Kiln root");
+    }
+
     use super::*;
     use std::time::{SystemTime, UNIX_EPOCH};
 

@@ -17,7 +17,8 @@
   let frame = 0
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const post = (command, payload = {}) =>
-    window.ipc?.postMessage(JSON.stringify({ command, ...payload }))
+    window.__TAURI__ ? window.__shroudforgeDesktopPost?.({ command, ...payload })
+      : window.ipc?.postMessage(JSON.stringify({ command, ...payload }))
   const clearPending = () => {
     clearTimeout(finishTimer)
     clearTimeout(removeTimer)

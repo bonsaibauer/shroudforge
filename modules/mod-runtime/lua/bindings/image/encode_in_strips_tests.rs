@@ -275,31 +275,11 @@ fn the_pregame_pass_gets_the_cores() {
 }
 
 #[test]
-fn one_thread_unless_a_pass_says_otherwise_and_put_back_after_it() {
-    // the only test in this binary that changes the process-wide setting: the in-game runtime (and
-    // any caller that is not a pregame pass) keeps the serial encode
-    assert_eq!(encode_threads(), 1);
-    {
-        let _outer = EncodeThreads::set(6);
-        assert_eq!(encode_threads(), 6);
-        {
-            // two passes at once (tests of the loader run them side by side): the last one to end
-            // puts it back
-            let _inner = EncodeThreads::set(3);
-            assert_eq!(encode_threads(), 3);
-        }
-        assert_eq!(encode_threads(), 3, "the other pass still runs");
-    }
-    assert_eq!(encode_threads(), 1);
-    let _zero = EncodeThreads::set(0);
-    assert_eq!(encode_threads(), 1, "0 is taken as 1");
-}
-
-#[test]
-fn a_split_texture_is_counted() {
-    // the loader's pass test reads this count to see that its pass cut textures into strips
-    let before = textures_encoded_in_strips();
-    let src = rgba(64, 64, 2);
-    split(PixelFormat::BC7_srgb_block, 64, 64, &src, 4).unwrap();
-    assert!(textures_encoded_in_strips() > before);
+fn ingame_sessions_stay_serial_while_pregame_sessions_use_their_own_count() {
+    use crate::RuntimePhase::{Ingame, Pregame};
+    assert_eq!(threads_for_phase(Pregame, Some("6"), 8), 6);
+    assert_eq!(threads_for_phase(Ingame, Some("6"), 8), 1);
+    assert_eq!(threads_for_phase(Pregame, Some("3"), 8), 3);
+    assert_eq!(threads_for_phase(Ingame, Some("64"), 8), 1);
+    assert_eq!(threads_for_phase(Pregame, None, 8), 8);
 }

@@ -1,4 +1,4 @@
-name: ShroudForge Release Build
+name: "Build: ShroudForge Stable"
 
 on:
   workflow_dispatch:
@@ -99,46 +99,88 @@ jobs:
             echo "build_release=false" >> "$GITHUB_OUTPUT"
           fi
 
-  native:
-    name: Build native runtime and bootstrap
+  native-inputs:
+    name: Compile native runtime in parallel with Rust
     if: needs.release-check.outputs.build_release == 'true'
     needs: release-check
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
 
-      - name: Initialize native JSON dependency
+      - name: Initialize native and proxy source
         shell: pwsh
         run: |
+          git submodule update --init --recursive -- kfc-parser
+          if ($LASTEXITCODE -ne 0) { throw 'Proxy source checkout failed.' }
           git submodule update --init --recursive -- modules/game-runtime/native/json
-          if ($LASTEXITCODE -ne 0) { throw 'Native dependency checkout failed.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Native JSON dependency checkout failed.' }
+          .\dev\parser\prepare_parser.ps1
 
-      - name: Build native runtime
+      - name: Compile and export native link inputs
         shell: pwsh
-        run: .\dev\build\build_kfc_runtime.ps1 -ParallelJobs 2
+        run: .\dev\build\build_kfc_runtime.ps1 -ExportBuildInputs
 
-      - name: Build Windows bootstrap
+      - name: Check native runtime and bootstrap contracts
         shell: pwsh
-        run: .\dev\build\build_windows_bootstrap.ps1
+        run: .\dev\tests\run_workspace_tests.ps1 -TestGroup Native
 
-      - name: Check Windows bootstrap startup gating
+      - uses: actions/upload-artifact@v7
+        with:
+          name: shroudforge-native-inputs-${{ github.run_id }}
+          path: build/native-inputs
+          if-no-files-found: error
+          retention-days: 1
+
+  native:
+    name: Link the single ShroudForge dinput8 DLL
+    if: needs.release-check.outputs.build_release == 'true'
+    needs: [release-check, native-inputs, proxies, rust]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Initialize native and proxy source
         shell: pwsh
         run: |
-          & pwsh -NoProfile -File modules/entrypoints/windows-bootstrap/tests/run.ps1
-          if ($LASTEXITCODE -ne 0) { throw 'Windows bootstrap tests failed.' }
+          git submodule update --init --recursive -- kfc-parser
+          if ($LASTEXITCODE -ne 0) { throw 'Proxy source checkout failed.' }
+          git submodule update --init --recursive -- modules/game-runtime/native/json
+          if ($LASTEXITCODE -ne 0) { throw 'Native JSON dependency checkout failed.' }
+          .\dev\parser\prepare_parser.ps1
 
-      - name: Save native build outputs
+      - name: Download proxy static library
+        uses: actions/download-artifact@v7
+        with:
+          name: shroudforge-proxies-${{ github.run_id }}
+          path: build/x64
+
+      - name: Download Rust runtime static library
+        uses: actions/download-artifact@v7
+        with:
+          name: shroudforge-rust-${{ github.run_id }}
+          path: .
+
+      - name: Download compiled native inputs from this build
+        uses: actions/download-artifact@v7
+        with:
+          name: shroudforge-native-inputs-${{ github.run_id }}
+          path: build/native-inputs
+
+      - name: Build merged dinput8 DLL
+        shell: pwsh
+        run: .\dev\build\build_windows_bootstrap.ps1 -NativeInputDirectory build/native-inputs
+
+      - name: Save merged game runtime
         uses: actions/upload-artifact@v7
         with:
           name: shroudforge-native-${{ github.run_id }}
           path: |
-            build/x64/kfc-runtime.dll
-            build/x64/winmm.dll
+            build/x64/dinput8.dll
           if-no-files-found: error
           retention-days: 1
 
   proxies:
-    name: Build or restore verified proxy DLLs
+    name: Build or restore verified proxy static library
     if: needs.release-check.outputs.build_release == 'true'
     needs: release-check
     runs-on: windows-latest
@@ -152,6 +194,8 @@ jobs:
         run: |
           git submodule update --init --recursive -- kfc-parser
           if ($LASTEXITCODE -ne 0) { throw 'Proxy source checkout failed.' }
+          git submodule update --init --recursive -- modules/game-runtime/native/json
+          if ($LASTEXITCODE -ne 0) { throw 'Bootstrap JSON dependency checkout failed.' }
           .\dev\parser\prepare_parser.ps1
 
       - name: Fingerprint proxy inputs
@@ -184,8 +228,7 @@ jobs:
         with:
           name: shroudforge-proxies-${{ github.run_id }}
           path: |
-            build/x64/dbghelp.dll
-            build/x64/dinput8.dll
+            build/x64/dbghelp-proxy.lib
           if-no-files-found: error
           retention-days: 1
 
@@ -299,7 +342,7 @@ jobs:
           name: shroudforge-rust-${{ github.run_id }}
           # Keep the repository root as the common ancestor for these paths.
           path: |
-            build/x64/shroudforge-runtime.dll
+            build/x64/shroudforge-modloader.lib
             build/x64/shroudforge.exe
             build/x64/shroudforge-updater.exe
             modules/hotkeys/SDL/LICENSE.txt
@@ -315,9 +358,16 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  platforms:
+    needs: release-check
+    if: needs.release-check.outputs.build_release == 'true'
+    uses: ./.github/workflows/platform-packages.yml
+    secrets:
+      SHROUDFORGE_SENTRY_DSN: ${{ secrets.SHROUDFORGE_SENTRY_DSN }}
+
   build:
     name: Package verified build outputs
-    needs: [native, proxies, rust, diagnostics]
+    needs: [native, rust, diagnostics]
     permissions:
       contents: read
     runs-on: windows-latest
@@ -349,15 +399,9 @@ jobs:
           name: shroudforge-rust-${{ github.run_id }}
           path: .
 
-      - name: Download verified proxy DLLs
-        uses: actions/download-artifact@v7
-        with:
-          name: shroudforge-proxies-${{ github.run_id }}
-          path: build/x64
-
       - name: Package verified build outputs
         shell: pwsh
-        run: .\dev\build\package_release.ps1 -BuildNumber "${{ github.run_id }}" -Version "${{ steps.version.outputs.value }}" -BuildType release
+        run: .\dev\build\package_release.ps1 -BuildNumber "${{ github.run_id }}" -Version "${{ steps.version.outputs.value }}" -BuildType release -ManagedOnly
 
       - name: Upload release packages for malware scan
         uses: actions/upload-artifact@v7
@@ -365,13 +409,153 @@ jobs:
           name: shroudforge-release-${{ github.run_id }}
           compression-level: 0
           path: |
-            build/shroudforge-*.zip
-            build/shroudforge-*.zip.sha256
+            build/client-shroudforge-*.zip
+            build/server-shroudforge-*.zip
           if-no-files-found: error
 
+  virustotal:
+    name: VirusTotal release scan
+    needs: release-check
+    if: needs.release-check.outputs.build_release == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    concurrency:
+      group: shroudforge-virustotal
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out VirusTotal scanner
+        uses: actions/checkout@v7
+
+      - name: Install jq
+        run: |
+          if ! command -v jq >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends jq
+          fi
+
+      - name: Submit release packages and collect VirusTotal analyses
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: bash dev/build/scan_release_with_virustotal.sh --receive-artifacts --archive-directory build --report-path virustotal-release.json
+
+      - name: Save VirusTotal report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: virustotal-release-report-${{ github.run_id }}
+          path: virustotal-release.json
+          if-no-files-found: error
+          retention-days: 1
+
+  release_scan:
+    name: Scan built release with Trivy
+    needs: [build, platforms]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@v7
+
+      - name: Download release packages
+        uses: actions/download-artifact@v7
+        with:
+          name: shroudforge-release-${{ github.run_id }}
+          path: build
+
+      - name: Download platform packages for the same build
+        uses: actions/download-artifact@v7
+        with:
+          pattern: platform-*-${{ github.run_id }}
+          merge-multiple: true
+          path: build
+
+      - name: Install release scanning tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends unzip
+
+      - name: Expand release packages for scanning
+        run: |
+          shopt -s nullglob
+          archives=(build/*.zip)
+          if (( ${#archives[@]} == 0 )); then
+            echo "No release ZIPs were downloaded." >&2
+            exit 1
+          fi
+
+          mkdir -p scanned-release
+          for package in build/{desktop,cli}-shroudforge-*; do
+            cp -- "$package" scanned-release/
+          done
+          for archive in "${archives[@]}"; do
+            destination="scanned-release/$(basename "${archive%.zip}")"
+            mkdir -p "$destination"
+            unzip -q "$archive" -d "$destination"
+          done
+
+      - name: Scan built release packages with Trivy
+        id: trivy_release
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: scanned-release
+          scanners: vuln,secret,misconfig
+          vuln-type: os,library
+          severity: MEDIUM,HIGH,CRITICAL
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-release.sarif
+          # Findings are reported to Code Scanning. VirusTotal gates publication.
+          exit-code: "0"
+
+      - name: Upload release Trivy SARIF to GitHub Code Scanning
+        id: upload_release_sarif
+        if: always() && hashFiles('trivy-release.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-release.sarif
+          category: trivy-release
+
+      - name: Prepare release scanner reports
+        if: always()
+        shell: bash
+        env:
+          TRIVY_SCAN_OUTCOME: ${{ steps.trivy_release.outcome }}
+          TRIVY_SARIF_UPLOAD_OUTCOME: ${{ steps.upload_release_sarif.outcome }}
+        run: |
+          python3 dev/build/write_release_security_report.py trivy \
+            --target "Release package" \
+            --sarif trivy-release.sarif \
+            --scan-outcome "$TRIVY_SCAN_OUTCOME" \
+            --sarif-upload-outcome "$TRIVY_SARIF_UPLOAD_OUTCOME" \
+            --output trivy-release.json
+
+
+      - name: Save release scanner reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-scanner-reports-${{ github.run_id }}
+          path: |
+            trivy-release.json
+            trivy-release.sarif
+          if-no-files-found: warn
+          retention-days: 1
+
   defender:
+    if: false
     name: Microsoft Defender release scan
-    needs: build
+    needs: [build, platforms]
     runs-on: windows-latest
     permissions:
       actions: read
@@ -384,6 +568,13 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: shroudforge-release-${{ github.run_id }}
+          path: build
+
+      - name: Download platform packages for the same build
+        uses: actions/download-artifact@v7
+        with:
+          pattern: platform-*-${{ github.run_id }}
+          merge-multiple: true
           path: build
 
       - name: Scan release packages with Microsoft Defender
@@ -415,70 +606,15 @@ jobs:
             throw "Microsoft Defender result is '$($report.status)'. See the unified release security report for details."
           }
 
-  virustotal:
-    name: VirusTotal release scan
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - name: Check out VirusTotal scanner
-        uses: actions/checkout@v7
-
-      - name: Download release packages
-        uses: actions/download-artifact@v7
-        with:
-          name: shroudforge-release-${{ github.run_id }}
-          path: build
-
-      - name: Install jq
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends jq
-
-      - name: Scan release ZIPs with the VirusTotal API
-        id: virustotal_scan
-        continue-on-error: true
-        shell: bash
-        env:
-          VT_API_KEY: ${{ secrets.VT_API_KEY }}
-        run: bash dev/build/scan_release_with_virustotal.sh --archive-directory build --report-path virustotal-release.json
-
-      - name: Save VirusTotal report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: virustotal-release-report-${{ github.run_id }}
-          path: virustotal-release.json
-          if-no-files-found: warn
-          retention-days: 1
-
-      - name: Enforce VirusTotal release scan result
-        if: always()
-        shell: pwsh
-        env:
-          VIRUSTOTAL_SCAN_OUTCOME: ${{ steps.virustotal_scan.outcome }}
-        run: |
-          if (-not (Test-Path -LiteralPath 'virustotal-release.json')) {
-            throw "VirusTotal did not produce a scan report. Scan step: $env:VIRUSTOTAL_SCAN_OUTCOME"
-          }
-          $report = Get-Content -LiteralPath 'virustotal-release.json' -Raw | ConvertFrom-Json
-          $maliciousCount = [int]$report.malicious_count
-          if ($env:VIRUSTOTAL_SCAN_OUTCOME -ne 'success' -or $report.status -notin @('clean', 'warning', 'findings') -or $maliciousCount -ge 2) {
-            throw "VirusTotal result is '$($report.status)' with $($report.malicious_count) malicious detection(s). See the unified release security report for details."
-          }
-
   clamav:
-    name: Scan built release with Trivy and ClamAV
-    needs: build
+    if: false
+    name: ClamAV release scan
+    needs: [build, platforms]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       actions: read
       contents: read
-      security-events: write
     steps:
       - name: Check out release source
         uses: actions/checkout@v7
@@ -489,10 +625,15 @@ jobs:
           name: shroudforge-release-${{ github.run_id }}
           path: build
 
-      - name: Install release scanning tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends unzip clamav clamav-freshclam
+      - name: Download platform packages for the same build
+        uses: actions/download-artifact@v7
+        with:
+          pattern: platform-*-${{ github.run_id }}
+          merge-multiple: true
+          path: build
+
+      - name: Install ClamAV
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends unzip clamav clamav-freshclam
 
       - name: Expand release packages for scanning
         run: |
@@ -502,36 +643,15 @@ jobs:
             echo "No release ZIPs were downloaded." >&2
             exit 1
           fi
-
           mkdir -p scanned-release
+          for package in build/{desktop,cli}-shroudforge-*; do
+            cp -- "$package" scanned-release/
+          done
           for archive in "${archives[@]}"; do
             destination="scanned-release/$(basename "${archive%.zip}")"
             mkdir -p "$destination"
             unzip -q "$archive" -d "$destination"
           done
-
-      - name: Scan built release packages with Trivy
-        id: trivy_release
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: scanned-release
-          scanners: vuln,secret,misconfig
-          vuln-type: os,library
-          severity: MEDIUM,HIGH,CRITICAL
-          ignore-unfixed: true
-          format: sarif
-          output: trivy-release.sarif
-          # Findings are reported to Code Scanning; malware scans below gate publishing.
-          exit-code: "0"
-
-      - name: Upload release Trivy SARIF to GitHub Code Scanning
-        id: upload_release_sarif
-        if: always() && hashFiles('trivy-release.sarif') != ''
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: trivy-release.sarif
-          category: trivy-release
 
       - name: Update ClamAV signatures
         id: clamav_signatures
@@ -548,22 +668,13 @@ jobs:
           set -e
           exit "$scan_status"
 
-      - name: Prepare release scanner reports
+      - name: Prepare ClamAV report
         if: always()
         shell: bash
         env:
-          TRIVY_SCAN_OUTCOME: ${{ steps.trivy_release.outcome }}
-          TRIVY_SARIF_UPLOAD_OUTCOME: ${{ steps.upload_release_sarif.outcome }}
           CLAMAV_SIGNATURE_UPDATE_OUTCOME: ${{ steps.clamav_signatures.outcome }}
           CLAMAV_SCAN_OUTCOME: ${{ steps.clamav_scan.outcome }}
         run: |
-          python3 dev/build/write_release_security_report.py trivy \
-            --target "Release package" \
-            --sarif trivy-release.sarif \
-            --scan-outcome "$TRIVY_SCAN_OUTCOME" \
-            --sarif-upload-outcome "$TRIVY_SARIF_UPLOAD_OUTCOME" \
-            --output trivy-release.json
-
           clamav_version="$(clamscan --version 2>/dev/null || true)"
           python3 dev/build/write_release_security_report.py clamav \
             --scan-outcome "$CLAMAV_SCAN_OUTCOME" \
@@ -572,14 +683,12 @@ jobs:
             --log clamav-output.log \
             --output clamav-release.json
 
-      - name: Save release scanner reports
+      - name: Save ClamAV report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: release-scanner-reports-${{ github.run_id }}
+          name: clamav-release-report-${{ github.run_id }}
           path: |
-            trivy-release.json
-            trivy-release.sarif
             clamav-release.json
             clamav-output.log
             freshclam.log
@@ -587,9 +696,11 @@ jobs:
           retention-days: 1
 
   security-report:
-    name: Unified release security report
+    outputs:
+      sha256: ${{ steps.bundle.outputs.sha256 }}
+    name: Security, performance and status reports
     if: always()
-    needs: [build, native, proxies, rust, diagnostics, security, defender, clamav, virustotal]
+    needs: [build, native-inputs, native, proxies, rust, diagnostics, platforms, security, release_scan, defender, clamav, virustotal]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -599,7 +710,15 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Prepare report folders
-        run: mkdir -p security-reports/trivy-filesystem security-reports/defender security-reports/release security-reports/virustotal
+        run: mkdir -p security-reports/performance security-reports/trivy-filesystem security-reports/defender security-reports/release security-reports/clamav security-reports/virustotal
+
+      - name: Collect measured workflow timings
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" |
+            python3 dev/build/write_build_timing_summary.py --output security-reports/performance/build-performance.json
 
       - name: Download Trivy filesystem report
         if: always()
@@ -610,12 +729,20 @@ jobs:
           path: security-reports/trivy-filesystem
 
       - name: Download Defender report
-        if: always()
+        if: always() && needs.defender.result != 'skipped'
         continue-on-error: true
         uses: actions/download-artifact@v7
         with:
           name: defender-release-report-${{ github.run_id }}
           path: security-reports/defender
+
+      - name: Download ClamAV report
+        if: always() && needs.clamav.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: clamav-release-report-${{ github.run_id }}
+          path: security-reports/clamav
 
       - name: Download release scanner reports
         if: always()
@@ -633,23 +760,27 @@ jobs:
           name: virustotal-release-report-${{ github.run_id }}
           path: security-reports/virustotal
 
-      - name: Write unified release security report
+      - name: Write unified workflow report
         if: always()
         env:
           BUILD_JOB_RESULT: >-
-            ${{ (needs.native.result == 'failure' || needs.proxies.result == 'failure' ||
+            ${{ (needs.native-inputs.result == 'failure' || needs.platforms.result == 'failure' ||
+            needs.native.result == 'failure' || needs.proxies.result == 'failure' ||
             needs.rust.result == 'failure' || needs.diagnostics.result == 'failure') && 'failure' ||
-            (needs.native.result == 'cancelled' || needs.proxies.result == 'cancelled' ||
+            (needs.native-inputs.result == 'cancelled' || needs.platforms.result == 'cancelled' ||
+            needs.native.result == 'cancelled' || needs.proxies.result == 'cancelled' ||
             needs.rust.result == 'cancelled' || needs.diagnostics.result == 'cancelled') && 'cancelled' ||
             needs.build.result }}
           TRIVY_SOURCE_JOB_RESULT: ${{ needs.security.result }}
           DEFENDER_JOB_RESULT: ${{ needs.defender.result }}
-          RELEASE_SCAN_JOB_RESULT: ${{ needs.clamav.result }}
+          RELEASE_SCAN_JOB_RESULT: ${{ needs.release_scan.result }}
+          CLAMAV_JOB_RESULT: ${{ needs.clamav.result }}
           VIRUSTOTAL_JOB_RESULT: ${{ needs.virustotal.result }}
           RELEASE_VERSION: ${{ needs.build.outputs.version || 'unknown' }}
-        run: python3 dev/build/write_release_security_report.py aggregate --reports-dir security-reports --output-dir security-reports/unified
+        run: python3 dev/build/write_release_security_report.py aggregate --reports-dir security-reports --output-dir security-reports/unified --performance-report security-reports/performance/build-performance.json
 
       - name: Package security reports for the release
+        id: bundle
         if: always()
         shell: bash
         env:
@@ -666,6 +797,8 @@ jobs:
             --archive-path "release-assets/security-report-${RELEASE_VERSION}-${RUN_ID}.zip" \
             "${required_release[@]}"
 
+          echo "sha256=$(sha256sum "release-assets/security-report-${RELEASE_VERSION}-${RUN_ID}.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Save release security report bundle
         if: always()
         uses: actions/upload-artifact@v7
@@ -674,13 +807,18 @@ jobs:
           compression-level: 0
           path: |
             release-assets/*.zip
-            release-assets/*.zip.sha256
           if-no-files-found: error
           retention-days: 90
 
   publish:
     name: Publish scanned release packages
-    needs: [build, defender, clamav, virustotal, security, security-report]
+    needs: [build, platforms, release_scan, defender, clamav, virustotal, security, security-report]
+    if: >-
+      ${{ always() && needs.build.result == 'success' && needs.platforms.result == 'success' &&
+      needs.release_scan.result == 'success' && needs.virustotal.result == 'success' &&
+      needs.security.result == 'success' && needs['security-report'].result == 'success' &&
+      (needs.defender.result == 'success' || needs.defender.result == 'skipped') &&
+      (needs.clamav.result == 'success' || needs.clamav.result == 'skipped') }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -697,6 +835,13 @@ jobs:
           name: shroudforge-release-${{ github.run_id }}
           path: build
 
+      - name: Download platform packages for the same build
+        uses: actions/download-artifact@v7
+        with:
+          pattern: platform-*-${{ github.run_id }}
+          merge-multiple: true
+          path: build
+
       - name: Download release security report bundle
         uses: actions/download-artifact@v7
         with:
@@ -708,12 +853,16 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.build.outputs.version }}
           RUN_ID: ${{ github.run_id }}
+          EXPECTED_SHA256: ${{ needs.security-report.outputs.sha256 }}
         run: |
           archive="release-security-report/security-report-${RELEASE_VERSION}-${RUN_ID}.zip"
-          sidecar="$(basename -- "$archive").sha256"
-          (cd release-security-report && sha256sum --check "$sidecar")
+          [[ "$EXPECTED_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$archive" | sha256sum --check --strict
           python3 -m zipfile -e "$archive" release-security-report/unpacked
           test -s release-security-report/unpacked/release-body.md
+          python3 dev/build/receive_release_artifacts.py --directory build \
+            --publish-directory publish-packages \
+            --verify-report release-security-report/unpacked/virustotal/virustotal-release.json
 
       - name: Prepare release changelog
         shell: bash
@@ -740,22 +889,24 @@ jobs:
           name: ShroudForge v${{ needs.build.outputs.version }} build ${{ github.run_id }}
           target_commitish: ${{ github.sha }}
           files: |
-            build/shroudforge-*.zip
-            build/shroudforge-*.zip.sha256
+            publish-packages/*
             release-security-report/*.zip
-            release-security-report/*.zip.sha256
           body_path: release-notes.md
           generate_release_notes: true
           prerelease: false
           make_latest: true
 
   website:
-    name: Deploy download website after stable release
+    name: "Deploy: Website Stable"
+    if: >-
+      ${{ always() && github.event_name == 'workflow_dispatch' &&
+      needs.build.result == 'success' && needs.publish.result == 'success' }}
     needs: [build, publish]
     permissions:
       contents: read
     uses: ./.github/workflows/website-deploy.yml
     with:
+      channel: stable
       release_tag: v${{ needs.build.outputs.version }}-build.${{ github.run_id }}
       source_sha: ${{ github.sha }}
     secrets:

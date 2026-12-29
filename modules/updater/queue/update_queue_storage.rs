@@ -73,6 +73,37 @@ pub(crate) fn write_update_queue_value(
         .map_err(|error| error.to_string())
 }
 
+fn approval_revision(item: &serde_json::Value) -> String {
+    shroudforge_loader_config::config::revision(item.to_string().as_bytes())
+}
+
+pub(crate) fn server_approval(items: &[serde_json::Value]) -> serde_json::Value {
+    serde_json::Value::Array(
+        items
+            .iter()
+            .map(|item| serde_json::json!({"id":item["id"], "revision":approval_revision(item)}))
+            .collect(),
+    )
+}
+
+pub(crate) fn approved_server_items(queue: &serde_json::Value) -> Option<Vec<serde_json::Value>> {
+    let queue_items = queue["items"].as_array()?;
+    queue["serverApproval"]
+        .as_array()?
+        .iter()
+        .map(|entry| {
+            queue_items
+                .iter()
+                .find(|item| {
+                    item["id"] == entry["id"]
+                        && item["selected"] == true
+                        && entry["revision"] == approval_revision(item)
+                })
+                .cloned()
+        })
+        .collect()
+}
+
 pub(crate) fn update_update_queue<T>(
     root: &std::path::Path,
     update: impl FnOnce(&mut serde_json::Value) -> Result<T, String>,
@@ -80,6 +111,9 @@ pub(crate) fn update_update_queue<T>(
     let _lock = shroudforge_loader_config::config::installation_lock(root)?;
     let mut queue = try_read_update_queue_value(root)?;
     let result = update(&mut queue)?;
+    if queue["serverApproval"].is_array() && approved_server_items(&queue).is_none() {
+        queue["serverApproval"] = serde_json::Value::Null;
+    }
     write_update_queue_value(root, &queue)?;
     Ok(result)
 }

@@ -153,6 +153,9 @@ pub(crate) fn save_settings(root: &Path, settings: &UiSettings) -> Result<(), St
             "showNativeModMenu".into(),
             settings.show_native_mod_menu.into(),
         );
+        if let Some(enabled) = settings.discord_rich_presence {
+            general.insert("discordRichPresence".into(), enabled.into());
+        }
         general.insert(
             "usernameMode".into(),
             if settings.username_mode == "manual" {

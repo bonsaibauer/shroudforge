@@ -61,7 +61,6 @@ return {{}}
         ),
         &[],
     );
-    let before = shroudforge_api::textures_encoded_in_strips();
     run_startup(&game.0).unwrap();
     let record = game.record();
     assert_eq!(record["status"], "applied", "{record}\n{}", game.log());
@@ -74,14 +73,4 @@ return {{}}
         Some(serial.as_slice()),
         "the pass's texture is the serial encode, byte for byte"
     );
-    // a PC with more than one thread: the pregame pass cut it into strips (other tests' passes
-    // only add to the count)
-    if std::thread::available_parallelism().map_or(1, |n| n.get()) > 1
-        && std::env::var(shroudforge_api::ENCODE_THREADS_VARIABLE).is_err()
-    {
-        assert!(
-            shroudforge_api::textures_encoded_in_strips() > before,
-            "the pass encoded on one thread"
-        );
-    }
 }

@@ -13,11 +13,13 @@ pub(crate) fn without_queue_details(mut snapshot: Value) -> Value {
 
 #[cfg(windows)]
 fn native_snapshot() -> Value {
-    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
-    let name: Vec<u16> = "kfc-runtime.dll\0".encode_utf16().collect();
+    use windows_sys::Win32::System::LibraryLoader::GetProcAddress;
     unsafe {
-        let module = GetModuleHandleW(name.as_ptr());
+        let module = shroudforge_loader_config::paths::runtime_module();
         if module.is_null() {
+            return json!({"error":"runtime-provider-not-loaded"});
+        }
+        if GetProcAddress(module, c"KfcRuntimeAbi".as_ptr().cast()).is_none() {
             return json!({"error":"runtime-provider-not-loaded"});
         }
         let Some(symbol) = GetProcAddress(module, c"KfcRuntimeDiagnostics".as_ptr().cast()) else {

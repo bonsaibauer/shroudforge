@@ -25,20 +25,22 @@ export function UpdatePreferences({
   recycleBin,
   changeRecycleBin,
   geometryControls,
+  fileServer,
 }: {
   system: Record<string, any>
   automatic: Record<string, any>
   enabled: boolean
   updaterAvailable: boolean
   onCommand: UpdaterCommand
-  windowVisible: boolean
+  windowVisible?: boolean
   changeEnabled(value: boolean): void
-  changeWindowVisibility(value: boolean): void
+  changeWindowVisibility?(value: boolean): void
   changeSystem(key: string, value: unknown): void
   changeAutomatic(key: string, value: unknown): void
-  recycleBin: Record<string, any>
-  changeRecycleBin(key: string, value: unknown): void
-  geometryControls: ReactNode
+  recycleBin?: Record<string, any>
+  changeRecycleBin?(key: string, value: unknown): void
+  geometryControls?: ReactNode
+  fileServer?: boolean
 }) {
   const { t } = useI18n()
   return (
@@ -46,16 +48,16 @@ export function UpdatePreferences({
       <p className="hint settings-module-description">
         {t('settings.modules.updates.description')}
       </p>
-      <UpdaterAvailability
+      {!fileServer && <UpdaterAvailability
         updaterAvailable={updaterAvailable}
         enabled={enabled}
         onCommand={onCommand}
-      />
+      />}
       <div className="settings-options">
-        <div className="settings-window-control">
+        {changeWindowVisibility && <div className="settings-window-control">
           <Toggle
             label={t('settings.modules.windowVisible')}
-            checked={windowVisible}
+            checked={Boolean(windowVisible)}
             disabled={!enabled || !updaterAvailable}
             onChange={changeWindowVisibility}
           />
@@ -64,7 +66,7 @@ export function UpdatePreferences({
               ? t('settings.modules.windowOpen')
               : t('settings.modules.windowClosed')}
           </span>
-        </div>
+        </div>}
         <ModuleEnabledRow
           label={t('settings.modules.field.active')}
           enabled={enabled}
@@ -119,6 +121,7 @@ export function UpdatePreferences({
         <p className="hint settings-module-hint">
           {t('settings.modules.updates.autoQueueHint')}
         </p>
+        {recycleBin && changeRecycleBin && <>
         <SettingsRow
           label={t('settings.modules.updates.recycleBinCleanup')}
           control={
@@ -143,6 +146,7 @@ export function UpdatePreferences({
         <p className="hint settings-module-hint">
           {t('settings.modules.updates.recycleBinHint')}
         </p>
+        </>}
         {geometryControls}
       </div>
     </Card>

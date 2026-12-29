@@ -1,11 +1,15 @@
 use crate::apply_release_files::apply_with_progress_and_cancel;
+#[cfg(windows)]
 use crate::read_install_arguments::Arguments;
 use crate::read_managed_release_files::{managed_paths, obsolete_managed_paths};
 use crate::remove_release_files::{remove_empty_mod_directories, remove_entry};
 use crate::restore_release_files::restore_with_progress;
+#[cfg(not(windows))]
+use crate::scheduled::append_log;
 use crate::validate_update_paths::{
     installed_path, mod_relative_path, validate_file_path, validate_roots,
 };
+#[cfg(windows)]
 use crate::windows::append_log;
 use std::{fs, path::Path, time::SystemTime};
 
@@ -67,11 +71,43 @@ impl Drop for QueueInstallationGuard<'_> {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn run_install() -> Result<(), String> {
     let arguments = Arguments::read()?;
     install_staged(&arguments.root, &arguments.staged)
 }
 pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
+    install_staged_with_legacy_migration(root, staged, false, None)
+}
+
+fn verify_installed_release(root: &Path, expected: &serde_json::Value) -> Result<(), String> {
+    let installed: serde_json::Value = serde_json::from_slice(
+        &fs::read(root.join("shroudforge/version.json"))
+            .map_err(|error| format!("Cannot read installed version manifest: {error}"))?,
+    )
+    .map_err(|error| format!("Invalid installed version manifest: {error}"))?;
+    if installed != *expected {
+        return Err(format!(
+            "Installed manifest differs from the verified package. Expected {} build {}, found {} build {}",
+            expected["version"], expected["build"], installed["version"], installed["build"]
+        ));
+    }
+    let invalid = super::missing_required_files(root);
+    if !invalid.is_empty() {
+        return Err(format!(
+            "Installed release failed verification: {}",
+            invalid.join(", ")
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn install_staged_with_legacy_migration(
+    root: &Path,
+    staged: &Path,
+    migrate_legacy: bool,
+    selected_tag: Option<&str>,
+) -> Result<(), String> {
     super::scheduled::write_status(
         root,
         "waitingForGame",
@@ -101,6 +137,15 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
     if !source.join("shroudforge/version.json").is_file() {
         return Err("staged release does not contain shroudforge/version.json".into());
     }
+    let release: serde_json::Value = serde_json::from_slice(
+        &fs::read(source.join("shroudforge/version.json")).map_err(|error| error.to_string())?,
+    )
+    .map_err(|error| error.to_string())?;
+
+    // The pending folder can change while we wait for the game to exit.
+    if let Some(tag) = selected_tag {
+        crate::system_stage::verify_manifest_target(&release, tag)?;
+    }
 
     let stamp = SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -117,7 +162,18 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
         &format!("Starting update from {}", staged.display()),
     );
 
+    crate::read_managed_release_files::validate_package_for_legacy_migration(
+        root,
+        source,
+        migrate_legacy,
+    )?;
     let paths = managed_paths(source)?;
+    if paths.iter().any(|path| path.eq_ignore_ascii_case("dinput8.dll")) {
+        let bootstrap = shroudforge_loader_config::paths::runtime_library(root);
+        if bootstrap.exists() && !shroudforge_loader_config::dinput8_chain::is_bootstrap(&bootstrap) {
+            return Err(format!("Refusing to replace another loader at {}. Install ShroudForge as shroudforge-loader.dll and add that name to dinput8-chain.ini [Chain] before updating", bootstrap.display()));
+        }
+    }
     let obsolete_paths = match obsolete_managed_paths(root, &paths) {
         Ok(paths) => paths,
         Err(error) => {
@@ -131,7 +187,10 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
             Vec::new()
         }
     };
+    let chained_bootstrap = paths.iter().any(|path| path.eq_ignore_ascii_case("dinput8.dll"))
+        && shroudforge_loader_config::dinput8_chain::bootstrap_relative(root) == "shroudforge-loader.dll";
     let mut transaction_paths = paths.clone();
+    if chained_bootstrap { transaction_paths.push("dinput8-chain.ini".into()); }
     transaction_paths.extend(obsolete_paths.iter().cloned());
     transaction_paths.sort();
     transaction_paths.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
@@ -149,6 +208,7 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
             return Err(format!("missing release file: {relative}"));
         }
     }
+    #[cfg(windows)]
     super::scheduled::prepare_release_file_locks(root, &transaction_paths)?;
     // A single recycle-bin entry is both the rollback snapshot and the
     // recoverable copy of replaced or removed files.
@@ -206,50 +266,48 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
         };
     }
     super::scheduled::write_status(root, "installing", "Applying the verified update");
-    let result = apply_with_progress_and_cancel(
-        source,
-        root,
-        &paths,
-        Some(root),
-        |completed, total, relative, copied, file_total| {
-            crate::check_update_cancelled::check_update_cancelled(root)?;
-            crate::write_update_status::write_file_progress(
-                root,
-                "installing",
-                "Installing update",
-                completed,
-                total,
-                relative,
-                copied,
-                file_total,
-            );
-            Ok(())
-        },
-    )
-    .and_then(|()| {
-        for relative in &obsolete_paths {
-            crate::check_update_cancelled::check_update_cancelled(root)?;
-            let current = installed_path(root, relative);
-            remove_entry(&current)?;
-            if mod_relative_path(relative).is_some() {
-                remove_empty_mod_directories(root, &current)?;
+    let result = (|| {
+        if chained_bootstrap { shroudforge_loader_config::dinput8_chain::set_bootstrap_entry(root, true)?; }
+        apply_with_progress_and_cancel(
+            source,
+            root,
+            &paths,
+            Some(root),
+            |completed, total, relative, copied, file_total| {
+                crate::check_update_cancelled::check_update_cancelled(root)?;
+                crate::write_update_status::write_file_progress(
+                    root,
+                    "installing",
+                    "Installing update",
+                    completed,
+                    total,
+                    relative,
+                    copied,
+                    file_total,
+                );
+                Ok(())
+            },
+        )
+        .and_then(|()| {
+            for relative in &obsolete_paths {
+                crate::check_update_cancelled::check_update_cancelled(root)?;
+                let current = installed_path(root, relative);
+                remove_entry(&current)?;
+                if mod_relative_path(relative).is_some() {
+                    remove_empty_mod_directories(root, &current)?;
+                }
             }
-        }
-        crate::check_update_cancelled::check_update_cancelled(root)?;
-        Ok(())
-    });
+            verify_installed_release(root, &release)?;
+            crate::check_update_cancelled::check_update_cancelled(root)?;
+            Ok(())
+        })
+    })();
     match result {
         Ok(()) => {
-            let release: serde_json::Value = serde_json::from_slice(
-                &fs::read(source.join("shroudforge/version.json"))
-                    .map_err(|error| error.to_string())?,
-            )
-            .map_err(|error| error.to_string())?;
             let state = serde_json::json!({
                 "schemaVersion": 1, "status": "installed", "version": release["version"],
                 "build": release["build"], "installedAt": stamp, "backup": backup_entry
             });
-            let repair_required = !super::missing_required_files(root).is_empty();
             let installed_version = release["version"]
                 .as_str()
                 .map(|version| version.trim_start_matches('v').to_owned());
@@ -258,21 +316,21 @@ pub(crate) fn install_staged(root: &Path, staged: &Path) -> Result<(), String> {
                     .as_str()
                     .and_then(|build| build.parse::<u64>().ok())
             });
-            if !repair_required
-                && let Err(error) =
-                    shroudforge_loader_config::config::update_loader(root, |config| {
-                        let latest = &mut config["modules"]["updates"]["system"]["latestRelease"];
-                        let same_release = latest["baseVersion"].as_str()
-                            == installed_version.as_deref()
-                            && latest["build"].as_u64() == installed_build;
-                        if same_release {
-                            latest["updateAvailable"] = serde_json::Value::Bool(false);
-                            latest["mandatory"] = serde_json::Value::Bool(false);
-                            latest["repairRequired"] = serde_json::Value::Bool(false);
-                        }
-                        Ok(())
-                    })
-            {
+            if let Err(error) = shroudforge_loader_config::config::update_loader(root, |config| {
+                let latest = &mut config["modules"]["updates"]["system"]["latestRelease"];
+                let same_release = latest["baseVersion"].as_str() == installed_version.as_deref()
+                    && latest["build"].as_u64() == installed_build;
+                if same_release {
+                    latest["updateAvailable"] = serde_json::Value::Bool(false);
+                    latest["mandatory"] = serde_json::Value::Bool(false);
+                    latest["repairRequired"] = serde_json::Value::Bool(false);
+                } else if latest["repairRequired"] == true {
+                    // Repair can reinstall the current build while the cache
+                    // describes a newer release. Refresh that update normally.
+                    *latest = serde_json::Value::Null;
+                }
+                Ok(())
+            }) {
                 append_log(
                     root,
                     'W',
@@ -369,6 +427,29 @@ fn rollback_failed_installation(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn valid_files_of_a_different_build_do_not_confirm_the_selected_release() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path();
+        fs::create_dir(root.join("shroudforge")).unwrap();
+        let path = root.join("shroudforge/version.json");
+        let expected = serde_json::json!({
+            "version":"2.4.0", "build":"73", "managedPaths":["shroudforge/version.json"]
+        });
+        let tag = "v2.4.0-build.73";
+        crate::system_stage::verify_manifest_target(&expected, tag).unwrap();
+        fs::write(&path, expected.to_string()).unwrap();
+        verify_installed_release(root, &expected).unwrap();
+        let mut other = expected.clone();
+        other["build"] = 72.into();
+        fs::write(&path, other.to_string()).unwrap();
+        assert!(crate::missing_required_files(root).is_empty());
+        assert!(crate::system_stage::verify_manifest_target(&other, tag).is_err());
+        assert!(verify_installed_release(root, &expected).is_err());
+        fs::remove_file(path).unwrap();
+        assert!(verify_installed_release(root, &expected).is_err());
+    }
 
     #[test]
     fn interrupted_installation_restores_its_backup_before_cancelling() {

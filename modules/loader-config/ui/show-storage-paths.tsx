@@ -6,6 +6,9 @@ import { Card } from '../../ui-resources/show-card'
 export function StoragePathsEditor({ data }: { data: Snapshot }) {
   const { t } = useI18n()
   const paths = data.settings.paths || []
+  const label = (id: string) => id === 'game'
+    ? t('compatibility.row.game')
+    : t(`settings.paths.${id}` as TranslationKey)
   const reset = (id: string) =>
     postRequest('save-setting', { scope: 'paths', key: id, value: null })
   return (
@@ -16,12 +19,12 @@ export function StoragePathsEditor({ data }: { data: Snapshot }) {
           <section className="settings-module" key={item.id}>
             <header>
               <div>
-                <h3>{t(`settings.paths.${item.id}` as TranslationKey)}</h3>
-                <p className="hint">
+                <h3>{label(item.id)}</h3>
+                {item.id !== 'game' && <p className="hint">
                   {item.path === item.defaultPath
                     ? t('settings.paths.default')
                     : t('settings.paths.custom')}
-                </p>
+                </p>}
                 {item.id === 'mods' && (
                   <p className="hint">{t('settings.paths.modsWarning')}</p>
                 )}
@@ -29,7 +32,7 @@ export function StoragePathsEditor({ data }: { data: Snapshot }) {
             </header>
             <div className="storage-path-row">
               <input
-                aria-label={t(`settings.paths.${item.id}` as TranslationKey)}
+                aria-label={label(item.id)}
                 value={item.path}
                 readOnly
                 title={item.path}

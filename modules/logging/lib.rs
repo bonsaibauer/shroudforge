@@ -27,9 +27,15 @@ pub use format_log_line::{format_line, timestamp};
 mod initialize_logging;
 pub use initialize_logging::initialize;
 mod sentry_telemetry;
+mod diagnostic_operation;
+pub use diagnostic_operation::{
+    DiagnosticOperation, begin_diagnostic_operation, diagnostic_mod_failure, diagnostic_phase,
+    diagnostic_step,
+};
 pub use sentry_telemetry::{
-    DiagnosticCategory, capture_diagnostic_error, capture_diagnostic_error_with_summary,
-    capture_diagnostic_warning, flush_pending_telemetry, flush_telemetry, initialize_telemetry,
+    DiagnosticCategory, TelemetryProcess, capture_diagnostic_error,
+    capture_diagnostic_error_with_summary, capture_diagnostic_warning, flush_pending_telemetry,
+    flush_telemetry, initialize_host_telemetry, initialize_telemetry, installation_telemetry_scope,
 };
 mod append_log;
 pub use append_log::append;

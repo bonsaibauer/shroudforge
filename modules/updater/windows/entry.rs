@@ -28,6 +28,7 @@ pub fn run_scheduled_worker() -> Result<(), String> {
         .windows(2)
         .find(|pair| pair[0] == "--run-id")
         .map(|pair| pair[1].as_str());
+    let _profile = shroudforge_loader_config::client_profiles::acquire(&root, false)?;
     let worker_mutex_result = if expected_token.is_some() {
         wait_for_queue_worker_mutex(&root).map(Some)
     } else {
@@ -195,7 +196,7 @@ pub fn run_scheduled_worker() -> Result<(), String> {
             );
         }
     }
-    if queue_result.is_ok() {
+    {
         let final_queue = read_update_queue_value(&root);
         if crate::update_queue_storage::update_queue_run_token(&final_queue["run"])
             == completed_token
@@ -247,7 +248,7 @@ fn restart_desktop_after_system_update(
                 })
         })
     });
-    if !completed_system_update {
+    if !completed_system_update && run["state"] != "error" && run["state"] != "cancelled" {
         return;
     }
     let executable = shroudforge_loader_config::paths::loader_executable(root);
@@ -338,6 +339,9 @@ fn run_installed_post_install_maintenance(root: &std::path::Path) -> Result<(), 
     use std::{io::Write, process::Stdio};
 
     let executable = shroudforge_loader_config::paths::updater_executable(root);
+    if !executable.is_file() && crate::scheduled::desktop_worker_active() {
+        return crate::maintenance_jobs::run_after_install(root);
+    }
     if !executable.is_file() {
         return Err(format!(
             "installed updater executable is missing: {}",
@@ -403,7 +407,6 @@ fn run_queue_with_failure_handling(root: &std::path::Path) -> Result<(), String>
     }
 }
 
-#[cfg(windows)]
 pub(crate) fn record_queue_worker_failure(
     root: &std::path::Path,
     expected_token: &str,
@@ -428,7 +431,7 @@ pub(crate) fn record_queue_worker_failure(
             {
                 if matches!(
                     item["state"].as_str(),
-                    Some("complete" | "cancelled" | "error")
+                    Some("complete" | "cancelled" | "error" | "awaitingDesktop")
                 ) {
                     false
                 } else {
@@ -591,7 +594,7 @@ pub fn run_module() -> Result<(), String> {
             .parent()
             .and_then(std::path::Path::parent)
             .map(std::path::Path::to_path_buf)
-            .filter(|root| crate::ui::host::window::is_game_root(root));
+            .filter(|root| crate::installation::is_game_root(root));
         return match root {
             Some(root) => run_updater_window(root),
             None => crate::ui::host::window::run(None),
@@ -602,7 +605,7 @@ pub fn run_module() -> Result<(), String> {
 
 #[cfg(windows)]
 fn run_updater_window(root: std::path::PathBuf) -> Result<(), String> {
-    if crate::ui::host::window::is_game_root(&root) {
+    if crate::installation::is_game_root(&root) {
         let _ = crate::run_request(
             &root,
             &serde_json::json!({"command":"run-post-install-maintenance"}),

@@ -214,7 +214,6 @@ pub(crate) fn install_modpack_from_catalog(
         queue_item_id,
         optional_mods,
     )?;
-    #[cfg(windows)]
     while prepared.needs_game_exit(root)? {
         crate::set_active_queue_item_state(root, queue_item_id, "waitingForGame", None)?;
         crate::check_update_cancelled(root)?;
@@ -413,10 +412,8 @@ impl PreparedPackInstall {
         crate::check_update_cancelled(root)?;
         let old_runtime = enabled_runtime_mods(root, &destination)?;
         let new_runtime = enabled_runtime_mods(root, &stage.0)?;
-        let runtime_active = shroudforge_loader_config::runtime_status::runtime_is_active(root);
-        #[cfg(windows)]
-        let runtime_active =
-            runtime_active && !crate::scheduled::running_game_processes(root)?.is_empty();
+        let runtime_active = shroudforge_loader_config::runtime_status::runtime_is_active(root)
+            && crate::installation::game_running(root)?;
         if runtime_active && !old_runtime.is_empty() {
             crate::request_runtime_mod_unload(root, &old_runtime)?;
         }

@@ -8,9 +8,9 @@
 //! width and the strip's height. The strips are put back in order: byte for byte the serial encode
 //! (encode_in_strips_tests.rs, the loader's encode_pass_tests.rs).
 //!
-//! The thread count is 1 (the serial encode) unless a pregame pass sets it
-//! (`EncodeThreads::for_pregame_pass` in `run_with_api`): the PC's threads, at most 16, or
-//! `SHROUDFORGE_ENCODE_THREADS`. The in-game runtime stays serial.
+//! Each AppState owns its thread count. Pregame sessions use the PC's threads, at most 16,
+//! or `SHROUDFORGE_ENCODE_THREADS`. In-game sessions always use the serial encode, even while
+//! another session is preparing assets.
 //!
 //! The Windows loader lock: a thread created while another thread holds it (a DLL's initializer),
 //! or while this one does (code called from a DllMain), does not run until the lock is free. So the
@@ -35,27 +35,11 @@ const MAX_THREADS: usize = 64;
 /// A strip has at least this many blocks: a smaller one costs more in a new thread than it saves.
 const MIN_STRIP_BLOCKS: usize = 64;
 
-static THREADS: AtomicUsize = AtomicUsize::new(1);
-/// (the `EncodeThreads` still alive, the count before the first of them)
-static SCOPES: Mutex<(usize, usize)> = Mutex::new((0, 1));
-static TEXTURES_IN_STRIPS: AtomicUsize = AtomicUsize::new(0);
 /// Helper threads made that have not started yet.
 static HELPERS_NOT_STARTED: AtomicUsize = AtomicUsize::new(0);
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// The thread count `image.encode_texture` gives a block-compressed texture now (1: the serial
-/// encode).
-pub fn encode_threads() -> usize {
-    THREADS.load(Ordering::Relaxed).max(1)
-}
-
-/// How many textures were cut into strips in this process (tests read it to see that a pass used
-/// threads).
-pub fn textures_encoded_in_strips() -> usize {
-    TEXTURES_IN_STRIPS.load(Ordering::Relaxed)
 }
 
 /// A pregame pass's thread count: `variable` (SHROUDFORGE_ENCODE_THREADS) when it is a count of at
@@ -70,53 +54,24 @@ pub fn pregame_encode_threads(variable: Option<&str>, available: usize) -> usize
     }
 }
 
-/// The thread count for as long as this lives. When the last one alive ends, the count before the
-/// first comes back.
-#[must_use]
-pub struct EncodeThreads(());
-
-impl EncodeThreads {
-    /// Sets the count (0 is taken as 1).
-    pub fn set(threads: usize) -> Self {
-        let mut scopes = lock(&SCOPES);
-        let previous = THREADS.swap(threads.max(1), Ordering::Relaxed);
-        if scopes.0 == 0 {
-            scopes.1 = previous;
-        }
-        scopes.0 += 1;
-        Self(())
-    }
-
-    /// A pregame pass's count (`pregame_encode_threads` with the environment and the PC's threads).
-    pub fn for_pregame_pass() -> Self {
-        let available = std::thread::available_parallelism().map_or(1, |n| n.get());
-        Self::set(pregame_encode_threads(
-            std::env::var(THREADS_VARIABLE).ok().as_deref(),
-            available,
-        ))
-    }
+/// Resolve once when the session is created. The phase belongs to that session.
+pub(crate) fn session_encode_threads(phase: crate::RuntimePhase) -> usize {
+    threads_for_phase(
+        phase,
+        std::env::var(THREADS_VARIABLE).ok().as_deref(),
+        std::thread::available_parallelism().map_or(1, |n| n.get()),
+    )
 }
 
-impl Drop for EncodeThreads {
-    fn drop(&mut self) {
-        let mut scopes = lock(&SCOPES);
-        scopes.0 = scopes.0.saturating_sub(1);
-        if scopes.0 == 0 {
-            THREADS.store(scopes.1, Ordering::Relaxed);
-        }
+pub(super) fn threads_for_phase(
+    phase: crate::RuntimePhase,
+    variable: Option<&str>,
+    available: usize,
+) -> usize {
+    match phase {
+        crate::RuntimePhase::Pregame => pregame_encode_threads(variable, available),
+        crate::RuntimePhase::Ingame => 1,
     }
-}
-
-/// `image.encode_texture`'s encode: kfc's `encode`, block-compressed formats on `encode_threads()`
-/// threads.
-pub(super) fn encode_texture(
-    format: PixelFormat,
-    width: usize,
-    height: usize,
-    src: &[u8],
-    dst: &mut [u8],
-) -> anyhow::Result<()> {
-    encode_with_threads(format, width, height, src, dst, encode_threads())
 }
 
 /// kfc's `encode`, with a block-compressed format cut into strips of at least 64 blocks on up to
@@ -294,7 +249,6 @@ pub(super) fn encode_split(
     if wanted <= 1 {
         return encode(format, width, height, src, dst);
     }
-    TEXTURES_IN_STRIPS.fetch_add(1, Ordering::Relaxed);
     let block_rows = height / 4;
     let rows_per_strip = block_rows.div_ceil(wanted);
     let strips = block_rows.div_ceil(rows_per_strip);

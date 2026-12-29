@@ -1,5 +1,6 @@
 use crate::{ShroudForgeApi, runner::LuaModRunner};
 use mlua::RegistryKey;
+use std::sync::{Arc, Mutex};
 
 mod activate_runtime_mod;
 mod load_native_plugins;
@@ -50,9 +51,25 @@ pub struct IngameRuntime {
     lifecycle: Vec<Lifecycle>,
     processed_reload_request: Option<String>,
     publish_on_drop: bool,
+    discord_presence: Option<Arc<Mutex<DiscordPresenceState>>>,
+}
+
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DiscordPresenceState {
+    Connecting,
+    DiscordNotRunning,
+    Published,
+    Unavailable,
 }
 
 impl IngameRuntime {
+    pub fn track_discord_presence(&mut self) -> Arc<Mutex<DiscordPresenceState>> {
+        let status = Arc::new(Mutex::new(DiscordPresenceState::Connecting));
+        self.discord_presence = Some(Arc::clone(&status));
+        status
+    }
+
     pub fn active_mod_ids(&self) -> Vec<String> {
         self.lifecycle
             .iter()

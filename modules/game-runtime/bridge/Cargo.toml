@@ -9,6 +9,7 @@ rust-version.workspace = true
 path = "lib.rs"
 
 [dependencies]
+shroudforge-loader-config.workspace = true
 kfc = { path = "../../../kfc-parser/crates/kfc", features = ["resource", "content"] }
 serde_json = "1.0"
 shroudforge-runtime-diagnostics = { path = "../../runtime-diagnostics" }

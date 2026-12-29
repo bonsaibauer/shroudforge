@@ -225,11 +225,24 @@ fn prepare_release_file_locks_with_shutdown(
                 processes.join(", ")
             ));
         }
-        let remaining = restart_manager_processes(session)?;
+        // Restart Manager can still report an exited process while Windows
+        // finishes releasing its resources. Allow that shutdown to settle.
+        let started = std::time::Instant::now();
+        let mut remaining = restart_manager_processes(session)?;
+        while !remaining.is_empty() && started.elapsed() < std::time::Duration::from_secs(5) {
+            check_update_cancelled(root)?;
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            remaining = restart_manager_processes(session)?;
+        }
         if !remaining.is_empty() {
+            let pids = remaining
+                .iter()
+                .map(|process| process.Process.dwProcessId.to_string())
+                .collect::<Vec<_>>()
+                .join(", ");
             return Err(format!(
-                "Update files remain locked after closing ShroudForge processes ({} process(es) reported)",
-                remaining.len()
+                "Update files remain locked after closing ShroudForge processes ({} process(es) reported, PIDs: {pids})",
+                remaining.len(),
             ));
         }
         Ok(())
@@ -671,6 +684,16 @@ pub(crate) fn process_is_running(pid: u32) -> Result<bool, String> {
     }
 }
 
+pub(crate) type GameProcess = u32;
+
+pub(crate) fn runtime_matches_process(
+    _root: &Path,
+    pid: &GameProcess,
+    runtime: &serde_json::Value,
+) -> bool {
+    runtime["pid"].as_u64() == Some(u64::from(*pid))
+}
+
 pub(crate) fn running_game_processes(root: &Path) -> Result<Vec<u32>, String> {
     use std::mem::size_of;
     let root = root
@@ -858,9 +881,26 @@ pub fn open_update_window(root: &Path) -> Result<(), String> {
     }
 }
 
+// Only the desktop entrypoint opts in. The worker executable is never
+// supplied by a webview, a game folder setting or an update request.
+static DESKTOP_WORKER: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+pub(crate) fn desktop_worker_active() -> bool {
+    DESKTOP_WORKER.get().is_some()
+}
+
+pub fn use_desktop_worker() -> Result<(), String> {
+    let path = std::env::current_exe().map_err(|error| error.to_string())?;
+    let _ = DESKTOP_WORKER.set(path);
+    Ok(())
+}
+
 pub fn start_system_waiter(root: &Path, run_token: &str) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
-    let executable = shroudforge_loader_config::paths::updater_executable(root);
+    let executable = DESKTOP_WORKER
+        .get()
+        .cloned()
+        .unwrap_or_else(|| shroudforge_loader_config::paths::updater_executable(root));
     if !executable.is_file() {
         return Err(format!(
             "updater executable missing: {}",
@@ -868,7 +908,16 @@ pub fn start_system_waiter(root: &Path, run_token: &str) -> Result<(), String> {
         ));
     }
     let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
-    Command::new(executable)
+    let worker = if DESKTOP_WORKER.get().is_some() {
+        crate::windows::prepare_independent_worker(root, &executable)?
+    } else {
+        executable.clone()
+    };
+    let mut command = Command::new(worker);
+    if DESKTOP_WORKER.get().is_some() {
+        command.env("SHROUDFORGE_DESKTOP_EXECUTABLE", &executable);
+    }
+    command
         .args(["--run-queue", "--root"])
         .arg(canonical_root)
         .arg("--run-id")
@@ -877,4 +926,23 @@ pub fn start_system_waiter(root: &Path, run_token: &str) -> Result<(), String> {
         .spawn()
         .map(|_| ())
         .map_err(|error| format!("could not start the queued update waiter: {error}"))
+}
+
+pub fn reopen_desktop_after_failure(root: &Path) -> Result<(), String> {
+    let Some(executable) = std::env::var_os("SHROUDFORGE_DESKTOP_EXECUTABLE").map(PathBuf::from) else {
+        return Ok(());
+    };
+    let expected = executable.canonicalize().map_err(|e| e.to_string())?;
+    if process_parent_ids()?.keys().any(|pid| {
+        process_image_path(*pid).and_then(|path| path.canonicalize().map_err(|e| e.to_string()))
+            .is_ok_and(|path| path == expected)
+    }) {
+        return Ok(());
+    }
+    use std::os::windows::process::CommandExt;
+    Command::new(executable)
+        .args(["--update-result", "--root"]).arg(root)
+        .env_remove("SHROUDFORGE_DESKTOP_EXECUTABLE")
+        .creation_flags(0x08000000).spawn()
+        .map(|_| ()).map_err(|e| format!("Could not reopen ShroudForge Desktop: {e}"))
 }

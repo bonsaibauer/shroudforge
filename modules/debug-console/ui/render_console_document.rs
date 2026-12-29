@@ -1,4 +1,4 @@
-pub(crate) fn render_console_document() -> String {
+pub fn render_console_document() -> String {
     let styles = format!(
         "{}\n{}",
         include_str!("../../ui-resources/tokens.css"),
@@ -13,8 +13,7 @@ pub(crate) fn render_console_document() -> String {
 }
 
 fn png_data_uri(png: &[u8]) -> String {
-    const BASE64: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut encoded = String::with_capacity((png.len() + 2) / 3 * 4);
     for chunk in png.chunks(3) {
         let first = chunk[0] as u32;

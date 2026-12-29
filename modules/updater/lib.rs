@@ -16,13 +16,17 @@ pub use system_updates_requests::*;
 
 #[path = "system-updates/queue_installation.rs"]
 mod queue_installation;
-pub use queue_installation::{queue_latest_installation, queue_uninstall};
+pub use queue_installation::{
+    queue_latest_installation, queue_remote_server_installation, queue_uninstall,
+    resume_client_installation, start_latest_server_installation, start_local_server_installation,
+};
 
 #[path = "mod-installation/requests.rs"]
 mod mod_installation_requests;
 pub use mod_installation_requests::*;
 
 mod download_response_body;
+pub mod installation;
 
 #[path = "mod-installation/install_catalog_schematic.rs"]
 mod install_catalog_schematic;
@@ -47,7 +51,6 @@ mod windows;
 #[path = "windows/restore_gamefiles.rs"]
 mod restore_worker;
 
-#[cfg(windows)]
 #[path = "system-updates/install_system_update.rs"]
 mod system_install;
 
@@ -55,13 +58,68 @@ mod system_install;
 #[path = "system-updates/uninstall_system.rs"]
 mod system_uninstall;
 
-#[cfg(windows)]
 #[path = "system-updates/stage_system_update.rs"]
 mod system_stage;
+pub use shroudforge_release_feed::{Package as ReleasePackage, Platform};
+pub use system_stage::download_verified;
+
+/// Platform handoff belongs to the installed app. Standalone and server
+/// workers never register a desktop installer.
+pub type DesktopHandoff = Box<dyn FnOnce() -> Result<(), String>>;
+pub type PrepareDesktop =
+    fn(&std::path::Path, &serde_json::Value) -> Result<Option<DesktopHandoff>, String>;
+static DESKTOP_UPDATE: std::sync::OnceLock<PrepareDesktop> = std::sync::OnceLock::new();
+static DESKTOP_VERSION: std::sync::OnceLock<(&'static str, u64, Platform)> =
+    std::sync::OnceLock::new();
+pub fn register_desktop_update(
+    prepare: PrepareDesktop,
+    version: &'static str,
+    build: u64,
+    platform: Platform,
+) {
+    let _ = DESKTOP_UPDATE.set(prepare);
+    let _ = DESKTOP_VERSION.set((version, build, platform));
+}
+
+pub fn platform_release(
+    package: ReleasePackage,
+    prerelease: bool,
+    version: &str,
+    build: u64,
+) -> Result<Option<release::Release>, String> {
+    let mut provider = provider_config::default_system_provider();
+    provider.include_prereleases = prerelease;
+    fetch_system_release::fetch_for_installation(
+        package,
+        &provider,
+        version,
+        Some(build),
+        None,
+    )
+    .map(|selected| {
+        selected.map(|(release, _)| release).filter(|release| {
+            release.base_version == version
+                && release.build == build
+                && release.prerelease == prerelease
+        })
+    })
+}
+
+#[cfg(not(windows))]
+#[path = "queue/portable_worker.rs"]
+mod scheduled;
+#[cfg(not(windows))]
+pub(crate) use scheduled::acquire_queue_worker_mutex;
+#[cfg(not(windows))]
+pub use scheduled::run_scheduled_worker;
 
 #[cfg(windows)]
 #[path = "windows/scheduler.rs"]
 mod scheduled;
+#[cfg(windows)]
+pub use scheduled::reopen_desktop_after_failure;
+#[cfg(windows)]
+pub use scheduled::use_desktop_worker;
 
 #[path = "system-updates/check.rs"]
 pub mod configured_check;
@@ -77,7 +135,9 @@ pub mod catalog_item;
 pub mod provider_config;
 mod telemetry;
 
+mod client_profiles;
 mod recycle_bin;
+pub use client_profiles::change_client_profile;
 
 pub(crate) const UPDATE_MODULE_DISABLED_MESSAGE: &str = "Updates module is disabled in Settings. The update service is unavailable until it is enabled.";
 
@@ -121,11 +181,13 @@ pub fn run_request(
     root: &std::path::Path,
     request: &serde_json::Value,
 ) -> Result<serde_json::Value, String> {
+    let _profile = shroudforge_loader_config::client_profiles::acquire(root, false)?;
+    let _diagnostics = shroudforge_logging::begin_diagnostic_operation("updater-request");
+    shroudforge_logging::diagnostic_step('I', "request-started");
     let _ = shroudforge_logging::initialize(root, false);
     if !root.is_dir() {
         return Err("updater request root is not a directory".into());
     }
-    #[cfg(windows)]
     if (crate::read_update_queue_value(root)["run"]["state"] != "running"
         || request["command"] == "run-post-install-maintenance")
         && let Err(error) = maintenance_jobs::run_after_install(root)
@@ -184,39 +246,32 @@ pub fn run_request(
     }
     let result: Result<serde_json::Value, String> = (|| match command {
         "check-system-update" => {
-            #[cfg(windows)]
-            {
-                let mode = if request["manual"].as_bool().unwrap_or(true) {
-                    update_check::SystemUpdateCheckMode::Manual
-                } else {
-                    update_check::SystemUpdateCheckMode::Automatic
+            let mode = if request["manual"].as_bool().unwrap_or(true) {
+                update_check::SystemUpdateCheckMode::Manual
+            } else {
+                update_check::SystemUpdateCheckMode::Automatic
+            };
+            headless_check_system_updates(root, mode).map(|message| {
+                let release = shroudforge_loader_config::config::read_loader(root)
+                    .ok()
+                    .and_then(|config| {
+                        config
+                            .pointer("/modules/updates/system/latestRelease")
+                            .cloned()
+                    });
+                let success_message = match release {
+                    Some(value) if value["updateAvailable"].as_bool() == Some(true) => {
+                        "updates.check.available"
+                    }
+                    Some(value) if value.is_null() => "updates.check.none",
+                    _ if message.contains("No compatible") => "updates.check.none",
+                    _ => "updates.check.upToDate",
                 };
-                headless_check_system_updates(root, mode).map(|message| {
-                    let release = shroudforge_loader_config::config::read_loader(root)
-                        .ok()
-                        .and_then(|config| {
-                            config
-                                .pointer("/modules/updates/system/latestRelease")
-                                .cloned()
-                        });
-                    let success_message = match release {
-                        Some(value) if value["updateAvailable"].as_bool() == Some(true) => {
-                            "updates.check.available"
-                        }
-                        Some(value) if value.is_null() => "updates.check.none",
-                        _ if message.contains("No compatible") => "updates.check.none",
-                        _ => "updates.check.upToDate",
-                    };
-                    serde_json::json!({
-                        "message": message,
-                        "successMessage": success_message
-                    })
+                serde_json::json!({
+                    "message": message,
+                    "successMessage": success_message
                 })
-            }
-            #[cfg(not(windows))]
-            {
-                Err("system update checks are unavailable on this platform".into())
-            }
+            })
         }
         "check-mod-updates" => mod_installation::catalog::check_catalog_mod_updates(
             root,
@@ -468,7 +523,15 @@ pub fn run_request(
                 provider_value,
                 version_id,
             )?;
-            Ok(serde_json::json!({"queued":true,"message":"updates.queue.added"}))
+            if request["start"] == true {
+                start_update_queue(
+                    root,
+                    &[format!("{content_type}-update:{project_id}")],
+                    false,
+                    false,
+                )?;
+            }
+            Ok(serde_json::json!({"started":request["start"] == true,"queued":true,"message":"updates.queue.added"}))
         })(),
         "stage-system-update" => (|| {
             if shroudforge_loader_config::config::read_loader(root)?
@@ -536,6 +599,11 @@ pub fn run_request(
                     .collect::<Result<Vec<_>, _>>()?,
                 None => Vec::new(),
             };
+            if crate::start_update_queue::approve_server_updates(root, &ids)? {
+                return Ok(
+                    serde_json::json!({"approved":true,"successMessage":"updates.queue.approved"}),
+                );
+            }
             let restart_desktop_target = match request["restartDesktopTarget"].as_str() {
                 Some(target @ ("client" | "server")) => Some(target),
                 Some(_) => return Err("desktop restart target must be client or server".into()),
@@ -710,11 +778,15 @@ fn checked_system_release(root: &std::path::Path) -> Result<serde_json::Value, S
     if !update_check::updates_enabled(root) {
         return Err(UPDATE_MODULE_DISABLED_MESSAGE.into());
     }
-    shroudforge_loader_config::config::read_loader(root)?
+    let release = shroudforge_loader_config::config::read_loader(root)?
         .pointer("/modules/updates/system/latestRelease")
         .cloned()
         .filter(|release| release.is_object() && release["updateAvailable"].as_bool() == Some(true))
-        .ok_or_else(|| "Check for system updates before adding one to the queue.".into())
+        .ok_or("Check for system updates before adding one to the queue.")?;
+    if release["repairRequired"] == true {
+        return Err("Use the install or repair action for this installation.".into());
+    }
+    Ok(release)
 }
 
 mod maintenance_jobs;
@@ -735,6 +807,9 @@ pub use read_installed_release::installed_version;
 mod fetch_system_release;
 pub use fetch_system_release::fetch_latest;
 pub use fetch_system_release::fetch_latest_github;
+pub use fetch_system_release::{
+    has_migratable_legacy_manifest, legacy_bridge_required, legacy_migration_required,
+};
 
 #[path = "system-updates/compare_release_versions.rs"]
 mod compare_release_versions;
@@ -752,6 +827,10 @@ pub(crate) use update_queue_storage::try_read_update_queue_value;
 #[path = "queue/read_update_queue.rs"]
 mod read_update_queue;
 pub use read_update_queue::read_update_queue;
+
+#[path = "queue/verify_desktop_update.rs"]
+mod verify_desktop_update;
+pub use verify_desktop_update::verify_desktop_update;
 
 #[path = "queue/set_update_item_state.rs"]
 mod set_update_item_state;
@@ -783,11 +862,13 @@ pub use cancel_update_queue::cancel_update_queue;
 mod start_update_queue;
 pub(crate) use start_update_queue::start_update_queue_with_item;
 pub(crate) use start_update_queue::start_update_queue_with_items;
-pub use start_update_queue::{start_update_queue, start_update_queue_with_restart};
+pub use start_update_queue::{
+    ensure_gamefiles_restore_idle, run_reviewed_transfer, run_server_transfer, start_update_queue,
+    start_update_queue_with_restart,
+};
 
 #[path = "queue/run_update_queue.rs"]
 mod run_update_queue;
-#[cfg(windows)]
 pub(crate) use run_update_queue::run_update_queue;
 
 #[path = "queue/finish_cancelled_queue.rs"]
@@ -814,15 +895,12 @@ mod complete_update_action;
 #[path = "control/update_control_action.rs"]
 mod update_control_action;
 
-#[cfg(windows)]
 #[path = "system-updates/write_update_status.rs"]
 mod write_update_status;
 
-#[cfg(windows)]
 #[path = "system-updates/check_update_cancelled.rs"]
 mod check_update_cancelled;
 
-#[cfg(windows)]
 #[path = "system-updates/clear_staged_update.rs"]
 mod clear_staged_update;
 
@@ -845,6 +923,10 @@ mod restore_release_files;
 #[path = "system-updates/remove_release_files.rs"]
 mod remove_release_files;
 
+#[path = "system-updates/migrate_legacy_shroudforge_dlls.rs"]
+mod migrate_legacy_shroudforge_dlls;
+pub(crate) use migrate_legacy_shroudforge_dlls::migrate_legacy_shroudforge_dlls;
+
 #[path = "control/capture_original_game_files.rs"]
 mod capture_original_game_files;
 #[cfg(windows)]
@@ -857,6 +939,7 @@ mod read_action_parameters;
 
 #[path = "control/check_due_system_update.rs"]
 mod check_due_system_update;
+pub use check_due_system_update::server_update_checks_due;
 pub(crate) use check_due_system_update::system_update_check_delay;
 pub(crate) use check_due_system_update::{check_due_mod_updates, mod_update_check_delay};
 

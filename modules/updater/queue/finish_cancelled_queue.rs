@@ -1,9 +1,6 @@
-#[cfg(windows)]
 use crate::scheduled;
-#[cfg(windows)]
 use crate::update_queue_storage::update_update_queue;
 
-#[cfg(windows)]
 pub(crate) fn finish_cancelled_queue(
     root: &std::path::Path,
     expected_token: &str,
@@ -41,7 +38,7 @@ pub(crate) fn finish_cancelled_queue(
                 continue;
             };
             let previous_state = item["state"].as_str().unwrap_or("unknown").to_owned();
-            if matches!(previous_state.as_str(), "complete" | "error") {
+            if matches!(previous_state.as_str(), "complete" | "error" | "awaitingDesktop") {
                 continue;
             }
             if previous_state != "cancelled" {
@@ -123,7 +120,6 @@ pub(crate) fn finish_cancelled_queue(
     Ok(())
 }
 
-#[cfg(windows)]
 fn remove_file_if_present(path: &std::path::Path, errors: &mut Vec<String>) {
     if let Err(error) = std::fs::remove_file(path)
         && error.kind() != std::io::ErrorKind::NotFound
@@ -132,7 +128,6 @@ fn remove_file_if_present(path: &std::path::Path, errors: &mut Vec<String>) {
     }
 }
 
-#[cfg(windows)]
 fn remove_directory_if_present(path: &std::path::Path, errors: &mut Vec<String>) {
     if let Err(error) = std::fs::remove_dir_all(path)
         && error.kind() != std::io::ErrorKind::NotFound

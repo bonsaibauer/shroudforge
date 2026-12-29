@@ -22,9 +22,18 @@ export type RuntimeProblemCode =
   | 'runtime-not-ready'
 
 export type Snapshot = {
+  clientProfiles?: import('./client-profiles').ClientProfileState
   vanillaSession?: boolean | null
   uiVanilla?: boolean
+  remoteModsReady?: boolean
+  gameRunning?: boolean
+  serverServiceSupported?: boolean
+  steamLaunchOptions?: string
+  deckMode?: boolean
+  installationId?: string
   installationTarget?: 'client' | 'server'
+  discordPresenceAvailable?: boolean
+  discordPresenceStatus?: 'waitingForGame' | 'connecting' | 'discordNotRunning' | 'published' | 'unavailable' | null
   diagnostics?: DiagnosticStatus
   sentryLocal: SentrySettings
   sentryRemote: SentrySettings
@@ -73,6 +82,7 @@ export type Snapshot = {
   serverRights?: ServerRights
   connected: boolean
   remoteServerState: 'connecting' | 'connected' | 'disconnected'
+  remoteServerPeer?: string | null
   mode: string
   gameVersion: string
   version: string
@@ -84,6 +94,7 @@ export type Snapshot = {
     mods: Array<{ id: string; source: string; optional: boolean; selected: boolean; installed: boolean }>
   }>
   schematics: SchematicInfo[]
+  schematicsPath: string
   schematicsEnabled: boolean
   hotkeyConflicts: Array<{
     firstId: string
@@ -239,6 +250,7 @@ export const empty: Snapshot = {
   mods: [],
   modpacks: [],
   schematics: [],
+  schematicsPath: '',
   schematicsEnabled: true,
   hotkeyConflicts: [],
   activity: [],
@@ -288,6 +300,7 @@ export const empty: Snapshot = {
     compactMode: false,
     reducedMotion: false,
     showNativeModMenu: true,
+    discordRichPresence: true,
     zoomPercent: 100,
     usernameMode: 'auto',
     detectedUsername: null,
