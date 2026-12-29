@@ -7,6 +7,11 @@
       "actor_id": 15368,
       "actor_type": "Integration",
       "bypass_mode": "always"
+    },
+    {
+      "actor_id": 129884416,
+      "actor_type": "User",
+      "bypass_mode": "always"
     }
   ],
   "conditions": {
