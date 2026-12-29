@@ -263,11 +263,12 @@ impl AppState {
         if !self.has_feature(AppFeatures::RUNTIME_DLL) {
             return Err("native DLL loading is unavailable in this execution phase".into());
         }
+        let relative_path = relative_path.replace(std::path::MAIN_SEPARATOR, "/");
         let canonical = mod_loader::dll_manager::resolve_package_dll_path(
             self.env.game_dir().as_std_path(),
             &entry.package_directory,
             &mod_loader::dll_manager::DllProfileFile {
-                path: relative_path.to_owned(),
+                path: relative_path.clone(),
                 mode: DllLoadMode::Library,
             },
         )?;
@@ -323,7 +324,7 @@ impl AppState {
             .push(PendingNativeDll {
                 mod_id,
                 path: canonical,
-                package_relative_path: relative_path.to_owned(),
+                package_relative_path: relative_path,
                 mode,
                 package: target_mod.clone(),
                 package_generation,
@@ -1017,7 +1018,12 @@ mod tests {
         let (finished, completion) = mpsc::channel();
         let worker = std::thread::spawn(move || {
             let fixture = crate::session::asset_tests::Fixture::new();
-            fs::write(fixture.root.join("mods/fixture/invalid.dll"), b"invalid").unwrap();
+            fs::create_dir(fixture.root.join("mods/fixture/bin")).unwrap();
+            fs::write(
+                fixture.root.join("mods/fixture/bin/invalid.dll"),
+                b"invalid",
+            )
+            .unwrap();
             let mut state = fixture
                 .lua
                 .app_data_mut::<crate::session::AppState>()
@@ -1028,12 +1034,12 @@ mod tests {
                 .insert(crate::session::AppFeatures::RUNTIME_DLL);
             let package = state.env.mod_registry().get("fixture").unwrap().clone();
             let entry = mod_loader::dll_manager::DllLoadEntry {
-                status_id: "dll:fixture:invalid.dll".into(),
+                status_id: "dll:fixture:bin/invalid.dll".into(),
                 mod_id: Some("fixture".into()),
                 package_directory: "fixture".into(),
                 path: fixture
                     .root
-                    .join("mods/fixture/invalid.dll")
+                    .join("mods/fixture/bin/invalid.dll")
                     .canonicalize()
                     .unwrap(),
                 mode: mod_loader::dll_manager::DllLoadMode::Library,
@@ -1042,12 +1048,13 @@ mod tests {
             state
                 .queue_mod_native_dll(
                     &package,
-                    "invalid.dll",
+                    r"bin\invalid.dll",
                     NativePluginMode::ShroudForgeV1,
                     entry,
                 )
                 .unwrap();
             let request = state.pending_native_dlls.borrow_mut().pop().unwrap();
+            assert_eq!(request.package_relative_path, "bin/invalid.dll");
             assert!(matches!(
                 request
                     .receiver
