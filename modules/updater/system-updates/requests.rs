@@ -31,7 +31,8 @@ pub fn request_staged_install(root: &std::path::Path, pid: u32) -> Result<(), St
             "state": "queued",
             "selected": true,
             "message": "Verified package is ready for installation",
-            "payload": {"version":version,"waitPid":pid}
+            "payload": {"version":version,"waitPid":pid,
+                "migrateLegacy":crate::legacy_migration_required(root)}
         }),
     )?;
     start_update_queue(root, &[id], true, false)
@@ -43,11 +44,12 @@ pub fn check_update_cancelled(root: &std::path::Path) -> Result<(), String> {
 
 pub fn enqueue_system_update(
     root: &std::path::Path,
-    release: serde_json::Value,
+    mut release: serde_json::Value,
 ) -> Result<(), String> {
     let version = release["version"]
         .as_str()
-        .ok_or("release has no version")?;
+        .ok_or("release has no version")?
+        .to_owned();
     let checksum = release["checksum"]
         .as_str()
         .ok_or("release has no SHA-256 checksum")?;
@@ -59,7 +61,10 @@ pub fn enqueue_system_update(
     {
         return Err("release download URL or SHA-256 checksum is invalid".into());
     }
-    crate::parse_release_tag(version)?;
+    crate::parse_release_tag(&version)?;
+    if release["remoteServer"] != true && crate::legacy_migration_required(root) {
+        release["migrateLegacy"] = true.into();
+    }
     enqueue_update_item(
         root,
         serde_json::json!({"id":format!("system:{version}"),"kind":"system","title":format!("ShroudForge {version}"),"version":version,"prerelease":release["prerelease"].as_bool().unwrap_or(false),"state":"queued","selected":true,"releaseUrl":release["releaseUrl"],"payload":release}),

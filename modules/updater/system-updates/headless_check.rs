@@ -86,11 +86,15 @@ fn check_target(
     let package = if remote.is_some() {
         crate::ReleasePackage::Server
     } else {
-        crate::fetch_system_release::installation_package(root)?
+        crate::fetch_system_release::update_package(root)?
     };
     let client_check = crate::DESKTOP_VERSION
         .get()
-        .filter(|_| package == crate::ReleasePackage::Client && !local_repair_required)
+        .filter(|_| {
+            package == crate::ReleasePackage::Client
+                && !local_repair_required
+                && !crate::legacy_migration_required(root)
+        })
         .map(
             |&(desktop_version, desktop_build, platform)| shroudforge_release_feed::ClientCheck {
                 client_build: current_build,

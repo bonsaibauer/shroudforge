@@ -162,15 +162,7 @@ pub fn queue_latest_installation(root: &Path) -> Result<serde_json::Value, Strin
     }
     let installed = crate::installed_release(root);
     let migrate_legacy = crate::legacy_migration_required(root);
-    let package = if migrate_legacy {
-        if shroudforge_loader_config::paths::is_dedicated_server(root) {
-            crate::ReleasePackage::Server
-        } else {
-            crate::ReleasePackage::Client
-        }
-    } else {
-        crate::fetch_system_release::installation_package(root)?
-    };
+    let package = crate::fetch_system_release::update_package(root)?;
     let mut item = latest_installation_item(
         root,
         package,
