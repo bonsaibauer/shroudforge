@@ -40,10 +40,7 @@ fn discovery_waits_for_world(provider: &Value) -> bool {
         })
         && matches!(
             live_error,
-            Some(
-                "live-profile-pointer-out-of-user-range"
-                    | "live-profile-ready-scene-not-unique"
-            )
+            Some("live-profile-pointer-out-of-user-range" | "live-profile-ready-scene-not-unique")
         )
 }
 
@@ -292,7 +289,10 @@ pub fn configuration(root: &Path, server: bool, api: &str, game_pid: Option<u32>
         .map(|value| &value["runtimeProvider"]);
     let discovery_notice = profile_discovery_notice(root, game_pid, runtime_check, now);
     let profile_discovery_pending = discovery_notice.as_ref().is_some_and(|value| {
-        matches!(value["state"].as_str(), Some("searching" | "waiting-for-world"))
+        matches!(
+            value["state"].as_str(),
+            Some("searching" | "waiting-for-world")
+        )
     });
     let runtime_status =
         runtime_compatibility_check(runtime_check, desktop, server, profile_discovery_pending);
@@ -348,17 +348,27 @@ pub fn configuration(root: &Path, server: bool, api: &str, game_pid: Option<u32>
     if let Ok(entries) = fs::read_dir(shroudforge_loader_config::paths::mods_dir(root)) {
         for entry in entries.flatten() {
             let path = entry.path();
-            if !path.join("modpack.json").is_file() { continue }
+            if !path.join("modpack.json").is_file() {
+                continue;
+            }
             match fs::read(path.join("modpack.json"))
                 .map_err(|error| error.to_string())
-                .and_then(|bytes| crate::modpack::parse_manifest(&bytes)) {
-                Ok(pack) if path.file_name().and_then(|name| name.to_str()) == Some(pack.id.as_str()) => {}
-                Ok(_) => errors.push(format!("{}: modpack id differs from its folder", path.display())),
+                .and_then(|bytes| crate::modpack::parse_manifest(&bytes))
+            {
+                Ok(pack)
+                    if path.file_name().and_then(|name| name.to_str())
+                        == Some(pack.id.as_str()) => {}
+                Ok(_) => errors.push(format!(
+                    "{}: modpack id differs from its folder",
+                    path.display()
+                )),
                 Err(error) => errors.push(format!("{}: {error}", path.display())),
             }
         }
     }
-    if let Ok(entries) = crate::modpack::package_locations(&shroudforge_loader_config::paths::mods_dir(root)) {
+    if let Ok(entries) =
+        crate::modpack::package_locations(&shroudforge_loader_config::paths::mods_dir(root))
+    {
         for entry in entries {
             let path = entry.path;
             if !path.is_dir() && path.extension().is_none_or(|extension| extension != "zip") {
@@ -376,9 +386,8 @@ pub fn configuration(root: &Path, server: bool, api: &str, game_pid: Option<u32>
     match root
         .to_str()
         .ok_or("installation path is not UTF-8")
-        .and_then(|path| {
-            crate::ModEnvironment::load(path).map_err(|_| "mod discovery failed")
-        }) {
+        .and_then(|path| crate::ModEnvironment::load(path).map_err(|_| "mod discovery failed"))
+    {
         Ok(env) => {
             let (plan, failures) = env.plan_report_detailed(server, api);
             let plan_issues: std::collections::HashMap<_, _> = failures
@@ -387,9 +396,7 @@ pub fn configuration(root: &Path, server: bool, api: &str, game_pid: Option<u32>
                 .collect();
             let applied_assets = crate::prepared::fingerprint(&env, server, api)
                 .ok()
-                .is_some_and(|fingerprint| {
-                    crate::prepared::matches(root, &fingerprint)
-                });
+                .is_some_and(|fingerprint| crate::prepared::matches(root, &fingerprint));
             let preparation = shroudforge_loader_config::config::read_document(
                 root,
                 shroudforge_game_assets::documents::APPLIED,
@@ -673,19 +680,23 @@ pub fn configuration(root: &Path, server: bool, api: &str, game_pid: Option<u32>
                     Some("loaded" | "loading" | "error")
                 )
             {
-                let (directory, relative) = id.strip_prefix("dll:").and_then(|value| value.rsplit_once(':')).unwrap_or(("", ""));
-                let package = crate::modpack::package_by_key(root, directory).map(|location| location.path)
-                    .unwrap_or_else(|| shroudforge_loader_config::paths::mods_dir(root).join(directory));
-                let selected_by_plan = package
-                    .join(relative)
-                    .canonicalize()
-                    .is_ok_and(|path| {
-                        planned_paths.contains(&path.to_string_lossy().to_ascii_lowercase())
+                let (directory, relative) = id
+                    .strip_prefix("dll:")
+                    .and_then(|value| value.rsplit_once(':'))
+                    .unwrap_or(("", ""));
+                let package = crate::modpack::package_by_key(root, directory)
+                    .map(|location| location.path)
+                    .unwrap_or_else(|| {
+                        shroudforge_loader_config::paths::mods_dir(root).join(directory)
                     });
+                let selected_by_plan = package.join(relative).canonicalize().is_ok_and(|path| {
+                    planned_paths.contains(&path.to_string_lossy().to_ascii_lowercase())
+                });
                 let lua_active = effect["nativeSource"] == "Lua register_dll"
                     && dll_enabled
                     && !crate::dll_manager::is_excluded_dll_name(root, relative)
-                    && !directory.is_empty() && {
+                    && !directory.is_empty()
+                    && {
                         let enabled = crate::dll_manager::read_selections(root)
                             .into_iter()
                             .find(|selection| {
@@ -697,8 +708,7 @@ pub fn configuration(root: &Path, server: bool, api: &str, game_pid: Option<u32>
                                     && selection.target.applies_to(server)
                             });
                         enabled
-                            && crate::read_manifest_path(root, &package)
-                            .is_ok_and(|manifest| {
+                            && crate::read_manifest_path(root, &package).is_ok_and(|manifest| {
                                 manifest.enabled && manifest.target.supports_process(server)
                             })
                     };
@@ -728,18 +738,32 @@ pub fn configuration(root: &Path, server: bool, api: &str, game_pid: Option<u32>
             })
         });
     }
-    if let Ok(locations) = crate::modpack::package_locations(&shroudforge_loader_config::paths::mods_dir(root)) {
-        let copies = locations.into_iter().filter_map(|location| {
-            crate::config::read_manifest_path(root, &location.path).ok().map(|manifest| (location.key(), manifest, location.pack_ready))
-        }).collect::<Vec<_>>();
+    if let Ok(locations) =
+        crate::modpack::package_locations(&shroudforge_loader_config::paths::mods_dir(root))
+    {
+        let copies = locations
+            .into_iter()
+            .filter_map(|location| {
+                crate::config::read_manifest_path(root, &location.path)
+                    .ok()
+                    .map(|manifest| (location.key(), manifest, location.pack_ready))
+            })
+            .collect::<Vec<_>>();
         let mut enabled_counts = std::collections::HashMap::<String, usize>::new();
         for (_, manifest, ready) in &copies {
-            if manifest.enabled && *ready { *enabled_counts.entry(manifest.id.clone()).or_default() += 1; }
+            if manifest.enabled && *ready {
+                *enabled_counts.entry(manifest.id.clone()).or_default() += 1;
+            }
         }
         for (key, manifest, ready) in copies {
             let state = if !ready {
                 json!({"state":"blocked","detail":"A required modpack member is missing. The pack is not loaded."})
-            } else if enabled_counts.get(&manifest.id).copied().unwrap_or_default() > 1 {
+            } else if enabled_counts
+                .get(&manifest.id)
+                .copied()
+                .unwrap_or_default()
+                > 1
+            {
                 errors.push(format!("multiple enabled copies of mod {}", manifest.id));
                 json!({"state":"blocked","detail":"Multiple copies of this mod are enabled. Disable all but one."})
             } else if !manifest.enabled {

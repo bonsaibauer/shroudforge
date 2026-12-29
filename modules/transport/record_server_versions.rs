@@ -70,7 +70,9 @@ fn describe_issues(check: &serde_json::Value) -> String {
                     text("serverVersion")
                 ),
                 "mod-missing-client" => format!("{} missing here", text("modId")),
-                "mod-missing-server" => format!("{} missing or disabled on the server", text("modId")),
+                "mod-missing-server" => {
+                    format!("{} missing or disabled on the server", text("modId"))
+                }
                 code => code.to_owned(),
             }
         })

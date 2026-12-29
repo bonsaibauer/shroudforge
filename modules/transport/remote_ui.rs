@@ -304,7 +304,12 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
     receive_client_messages(root, peer, client, true);
 }
 
-fn receive_client_messages(root: &Path, peer: u64, client: &mut ClientState, selected_server: bool) {
+fn receive_client_messages(
+    root: &Path,
+    peer: u64,
+    client: &mut ClientState,
+    selected_server: bool,
+) {
     for _ in 0..RECEIVE_BUDGET {
         let message = match crate::receive_remote_ui() {
             Ok(Some(message)) => {
@@ -344,12 +349,14 @@ fn receive_client_messages(root: &Path, peer: u64, client: &mut ClientState, sel
             }
             Some("admin-auth-result") => receive_auth_result(&value, client),
             Some("config-update-result") => receive_config_result(root, &value, client),
-            Some("compatibility-result") if client.compatibility_report_peer == Some(peer) => crate::record_server_versions::record_server_versions(
-                root,
-                peer,
-                &value,
-                &mut client.server_versions,
-            ),
+            Some("compatibility-result") if client.compatibility_report_peer == Some(peer) => {
+                crate::record_server_versions::record_server_versions(
+                    root,
+                    peer,
+                    &value,
+                    &mut client.server_versions,
+                )
+            }
             Some("mods-list-result" | "mod-operation-result" | "server-rights-result") => {
                 receive_mod_result(&value, client)
             }
