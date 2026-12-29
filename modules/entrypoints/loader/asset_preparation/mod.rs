@@ -13,7 +13,7 @@ mod select_game_target;
 
 use apply_asset_mods::run_inner;
 use capture_original_game_files::ensure_original_gamefiles;
-use check_asset_preparation::{already_applied, export_pass_needed};
+use check_asset_preparation::already_applied;
 use lock_startup_assets::startup_asset_lease;
 pub use prepare_game_assets::run;
 pub(crate) use prepare_startup_assets::{prepare_vanilla, run_startup};

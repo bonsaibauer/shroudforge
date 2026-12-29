@@ -87,11 +87,7 @@ fn play_a_session(game: &Game, session: u32) {
 }
 
 fn reused(game: &Game) -> bool {
-    assert!(
-        export_pass_needed(&game.0, "enshrouded").unwrap(),
-        "a pregame exporter is enabled"
-    );
-    already_applied(&game.0, "enshrouded", true).unwrap()
+    already_applied(&game.0, "enshrouded").unwrap()
 }
 
 #[test]
@@ -243,23 +239,19 @@ return {}
 "#,
         &[],
     );
-    assert!(
-        !export_pass_needed(&game.0, "enshrouded").unwrap(),
-        "no package has the export capability"
-    );
     run_startup(&game.0).unwrap();
     assert_eq!(game.record()["status"], "applied", "{}", game.record());
     let seen = || fs::read_to_string(exports(&game).join("reader/seen.txt")).unwrap();
     assert_eq!(seen(), "none");
     play_a_session(&game, 1);
-    assert!(already_applied(&game.0, "enshrouded", false).unwrap());
+    assert!(already_applied(&game.0, "enshrouded").unwrap());
     fs::write(exports(&game).join("reader/settings.txt"), b"on").unwrap();
     assert!(
-        !already_applied(&game.0, "enshrouded", false).unwrap(),
+        !already_applied(&game.0, "enshrouded").unwrap(),
         "the export the pass looked for appeared"
     );
     run_startup(&game.0).unwrap();
     assert_eq!(seen(), "on");
     play_a_session(&game, 2);
-    assert!(already_applied(&game.0, "enshrouded", false).unwrap());
+    assert!(already_applied(&game.0, "enshrouded").unwrap());
 }
