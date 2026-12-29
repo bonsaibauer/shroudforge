@@ -22,8 +22,8 @@ function releaseFixture(build = "42", version = "1.2.3") {
   return {
     tag, version, build, prerelease: false,
     asset: { name, url: `${base}/${name}`, size: 1234, downloadCount: 0 },
-    checksum: { name: `${name}.sha256`, url: `${base}/${name}.sha256` },
-    securityReport: { name: reportName, url: `${base}/${reportName}` },
+    checksum: archiveSha256,
+    securityReport: { name: reportName, url: `${base}/${reportName}`, checksum: bundleSha256 },
   };
 }
 
@@ -81,7 +81,7 @@ function multiPackageFixture(version = "1.2.3") {
     file.api_response.meta.file_info.sha256 = digest;
     report.scanners[2].files.push(file);
     const url = `${release.asset.url.slice(0, release.asset.url.lastIndexOf('/') + 1)}${name}`;
-    return { name, group, label, size: 1234, url, checksum: { name: `${name}.sha256`, url: `${url}.sha256` } };
+    return { name, group, label, size: 1234, url, checksum: digest };
   });
   if (version === "1.9.0") {
     release.asset = release.checksum = hashes.archiveSha256 = null;
@@ -93,8 +93,9 @@ function multiPackageFixture(version = "1.2.3") {
 
 function githubReleaseFixture(release, files, prerelease) {
   const tag = prerelease ? release.tag.replace("-build.", "-dev.") : release.tag;
-  const assets = files.flatMap(file => ["", ".sha256"].map(suffix => ({ name: file.name + suffix, state: "uploaded",
-    browser_download_url: file.url.replace(release.tag, tag) + suffix, size: 1234, download_count: 0 })));
+  const assets = files.map(file => ({ name: file.name, state: "uploaded",
+    browser_download_url: file.url.replace(release.tag, tag), size: 1234, download_count: 0,
+    digest: `sha256:${file.checksum || release.checksum}` }));
   return { tag_name: tag, assets, prerelease, draft: false,
     html_url: `https://github.com/${repository}/releases/tag/${tag}`, published_at: "2026-12-17T00:00:00Z" };
 }
@@ -142,7 +143,7 @@ test("1.9.0 stable and dev retain per-package evidence without a standalone ZIP"
     const raw = githubReleaseFixture(release, files, prerelease);
     const [published] = normalizeReleases([raw], repository);
     assert.equal(published.asset, null);
-    assert.ok(published.downloads.every(file => file.checksum.name === `${file.name}.sha256`));
+    assert.ok(published.downloads.every(file => /^[a-f\d]{64}$/.test(file.checksum)));
     const result = normalize(report, published, hashes);
     assert.equal(result.state, "available", result.message);
     assert.equal(result.status, "clean");
@@ -155,8 +156,8 @@ test("1.9.0 stable and dev retain per-package evidence without a standalone ZIP"
       ([, key, value]) => ({ attributes: { [key]: value } }));
     assert.equal(validateSecurityCatalog({ releases: [published], securityReports: { [published.tag]: result },
       links, tags, repository }), 1);
-    for (const name of ["client-shroudforge-1.9.0-42.zip.sha256", "security-report-1.9.0-42.zip.sha256"]) {
-      const assets = raw.assets.filter(asset => asset.name !== name);
+    for (const name of ["client-shroudforge-1.9.0-42.zip", "security-report-1.9.0-42.zip"]) {
+      const assets = raw.assets.map(asset => asset.name === name ? { ...asset, digest: null } : asset);
       assert.deepEqual(normalizeReleases([{ ...raw, assets }], repository), []);
     }
   }
@@ -242,16 +243,12 @@ test("an unavailable package checksum prevents only that package from claiming a
   assert.equal(renderVirusTotalLink(result, { archive: missing }), "");
 });
 
-test("reader binds every package to its own sidecar without contacting VirusTotal", async t => {
+test("reader binds every package to its own GitHub digest without checksum downloads", async t => {
   const { release, report, hashes } = multiPackageFixture();
   const bundle = zipSync({ "unified/release-security-report.json": strToU8(JSON.stringify(report)) });
   const bundleHash = createHash("sha256").update(bundle).digest("hex");
-  const responses = new Map([
-    [release.checksum.url, `${archiveSha256}  ${release.asset.name}\n`],
-    [`${release.securityReport.url}.sha256`, `${bundleHash}  ${release.securityReport.name}\n`],
-    [release.securityReport.url, bundle],
-    ...release.downloads.map(file => [file.checksum.url, `${hashes.packageSha256[file.name]}  ${file.name}\n`]),
-  ]);
+  release.securityReport.checksum = bundleHash;
+  const responses = new Map([[release.securityReport.url, bundle]]);
   const calls = [];
   t.mock.method(globalThis, "fetch", async url => {
     calls.push(url);
@@ -260,10 +257,10 @@ test("reader binds every package to its own sidecar without contacting VirusTota
   });
   const result = (await readSecurityReports([release], repository))[release.tag];
   assert.equal(result.status, "clean");
-  assert.equal(calls.length, 17);
+  assert.deepEqual(calls, [release.securityReport.url]);
   assert.ok(calls.every(url => new URL(url).hostname === "github.com"));
   assert.equal(result.virusTotal.files.length, 15);
-  responses.set(release.downloads[0].checksum.url, `${archiveSha256}  unrelated.exe\n`);
+  release.downloads[0].checksum = null;
   const incomplete = (await readSecurityReports([release], repository))[release.tag];
   assert.equal(incomplete.state, "available");
   assert.equal(incomplete.status, "incomplete");
@@ -467,25 +464,25 @@ function mockEvidence(t, { bundle, bundleChecksum, archiveChecksum, reportStatus
   const release = releaseFixture();
   bundle ??= zipSync({ "unified/release-security-report.json": strToU8(JSON.stringify(reportFixture())) });
   bundleChecksum ??= createHash("sha256").update(bundle).digest("hex");
+  release.checksum = archiveChecksum ?? archiveSha256;
+  release.securityReport.checksum = bundleChecksum;
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     calls.push({ url, options });
-    if (url === release.checksum.url) return new Response(archiveChecksum ?? `${archiveSha256}  ${release.asset.name}\n`);
-    if (url === `${release.securityReport.url}.sha256`) return new Response(`${bundleChecksum}  ${release.securityReport.name}\n`);
     if (url === release.securityReport.url) return new Response(bundle, { status: reportStatus });
     throw new Error("Unexpected network request");
   });
   return { release, calls };
 }
 
-test("reader verifies both sidecars and reads only the unified JSON from the existing bundle", async t => {
+test("reader uses GitHub digests and downloads only the security report bundle", async t => {
   const { release, calls } = mockEvidence(t);
   const result = (await readSecurityReports([release], repository))[release.tag];
   assert.equal(result.state, "available");
   assert.equal(result.status, "clean");
   assert.equal(result.archiveSha256, archiveSha256);
   assert.match(result.bundleSha256, /^[a-f\d]{64}$/);
-  assert.deepEqual(calls.map(call => call.url), [release.checksum.url, `${release.securityReport.url}.sha256`, release.securityReport.url]);
+  assert.deepEqual(calls.map(call => call.url), [release.securityReport.url]);
   assert.equal(calls.some(call => call.options.headers.Authorization), false);
 });
 
@@ -497,12 +494,12 @@ test("bundle corruption is invalid evidence rather than a clean scan", async t =
   assert.equal(result.virusTotal, null);
 });
 
-test("a SHA sidecar naming another package cannot provide a scan lookup", async t => {
+test("an invalid GitHub digest cannot provide a scan lookup", async t => {
   const { release, calls } = mockEvidence(t, { archiveChecksum: `${archiveSha256}  another.zip\n` });
   const result = (await readSecurityReports([release], repository))[release.tag];
   assert.equal(result.state, "invalid");
   assert.equal(result.lookupUrl, null);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 0);
 });
 
 test("report download failures remain unavailable and preserve a separately verified lookup", async t => {
@@ -528,23 +525,15 @@ test("an oversized uncompressed ZIP member is rejected before extraction", async
   assert.match(result.message, /uncompressed.*size/);
 });
 
-test("legacy checksum lookups use at most four concurrent public downloads", async t => {
+test("checksum lookups without security bundles need no downloads", async t => {
   const releases = Array.from({ length: 9 }, (_, index) => ({ ...releaseFixture(String(index + 1)), securityReport: null }));
-  let active = 0;
-  let maximumActive = 0;
   let calls = 0;
-  t.mock.method(globalThis, "fetch", async url => {
-    active++;
+  t.mock.method(globalThis, "fetch", async () => {
     calls++;
-    maximumActive = Math.max(active, maximumActive);
-    await new Promise(resolve => setTimeout(resolve, 2));
-    active--;
-    const name = decodeURIComponent(new URL(url).pathname.split("/").at(-1)).slice(0, -".sha256".length);
-    return new Response(`${archiveSha256}  ${name}\n`);
+    throw new Error("Checksum lookups must not download files");
   });
   const results = await readSecurityReports(releases, repository);
-  assert.equal(calls, releases.length);
-  assert.equal(maximumActive, 4);
+  assert.equal(calls, 0);
   for (const result of Object.values(results)) {
     assert.equal(result.state, "missing");
     assert.equal(result.virusTotal, null);

@@ -77,7 +77,6 @@ foreach ($managedPath in $versionManifest.managedPaths) {
 
 if (-not $ManagedOnly) {
     $archive = Join-Path $root "build\shroudforge-$version-$BuildNumber.zip"
-    $checksum = "$archive.sha256"
     Assert-BuildPath $archive
     $versionManifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $dataPackage 'version.json') -Encoding utf8
     Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
@@ -94,9 +93,7 @@ if (-not $ManagedOnly) {
     } finally {
         $releaseZip.Dispose()
     }
-    $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    Set-Content -LiteralPath $checksum -Value "$archiveHash  $([IO.Path]::GetFileName($archive))" -Encoding ascii
-    Write-Host "ShroudForge $version-$BuildNumber standalone ZIP: $archive ($checksum)"
+    Write-Host "ShroudForge $version-$BuildNumber standalone ZIP: $archive"
 }
 foreach ($target in 'client','server') {
     & (Join-Path $PSScriptRoot 'package_managed.ps1') -Target $target -Package $package -Manifest $versionManifest -OutputDirectory (Join-Path $root 'build')

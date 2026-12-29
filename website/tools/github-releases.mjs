@@ -33,6 +33,11 @@ function isGithubUrl(value, expectedPath) {
   }
 }
 
+function assetChecksum(asset) {
+  const match = typeof asset?.digest === "string" && asset.digest.match(/^sha256:([a-f\d]{64})$/i);
+  return match ? match[1].toLowerCase() : null;
+}
+
 function findAsset(assets, name, repository, tag) {
   const matches = assets.filter(asset => asset?.name === name);
   if (matches.length !== 1) return null;
@@ -83,10 +88,10 @@ function platformDownloads(assets, repository, tag, version, build) {
     if (name.startsWith("shroudforge-")) return [];
     const file = findAsset(assets, name, repository, tag);
     if (!file || !Number.isSafeInteger(file.size) || file.size <= 0) return [];
-    const checksum = findAsset(assets, `${name}.sha256`, repository, tag);
+    const checksum = assetChecksum(file);
     return [{
       group, label, name, url: file.browser_download_url, size: file.size,
-      checksum: checksum ? { name: checksum.name, url: checksum.browser_download_url } : null,
+      checksum,
     }];
   });
 }
@@ -108,7 +113,7 @@ function normalizeRelease(release, repository) {
   }
   const assetName = `shroudforge-${version}-${build}.zip`;
   const asset = findAsset(release.assets, assetName, repository, tag);
-  const checksum = findAsset(release.assets, `${assetName}.sha256`, repository, tag);
+  const checksum = assetChecksum(asset);
   const downloads = platformDownloads(release.assets, repository, tag, version, build);
   if (release.assets.some(file => file?.name === assetName || file?.name === `${assetName}.sha256`)) {
     if (standaloneZipRetired || !asset || !checksum || !Number.isSafeInteger(asset.size) || asset.size <= 0 ||
@@ -121,7 +126,7 @@ function normalizeRelease(release, repository) {
   const published = typeof release.published_at === "string" ? new Date(release.published_at) : null;
   if (!published || !Number.isFinite(published.getTime())) return null;
   const securityReport = findAsset(release.assets, `security-report-${version}-${build}.zip`, repository, tag);
-  if (!asset && (!securityReport || !findAsset(release.assets, `${securityReport.name}.sha256`, repository, tag))) return null;
+  if (!asset && (!securityReport || !assetChecksum(securityReport))) return null;
   return {
     tag,
     version,
@@ -135,9 +140,9 @@ function normalizeRelease(release, repository) {
       size: asset.size,
       downloadCount: asset.download_count,
     },
-    checksum: checksum && { name: checksum.name, url: checksum.browser_download_url },
+    checksum,
     downloads,
-    securityReport: securityReport ? { name: securityReport.name, url: securityReport.browser_download_url } : null,
+    securityReport: securityReport ? { name: securityReport.name, url: securityReport.browser_download_url, checksum: assetChecksum(securityReport) } : null,
   };
 }
 

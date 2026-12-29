@@ -51,6 +51,15 @@ pub struct GithubRelease {
 pub struct GithubAsset {
     pub name: String,
     pub browser_download_url: String,
+    #[serde(default)]
+    pub digest: Option<String>,
+}
+
+impl GithubAsset {
+    pub fn sha256(&self) -> Option<String> {
+        let hash = self.digest.as_deref()?.strip_prefix("sha256:")?;
+        is_sha256(hash).then(|| hash.to_ascii_lowercase())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,18 +108,18 @@ impl Package {
         let name = self.file_name(version, build);
         let find = |file: &str| {
             let mut matching = assets.iter().filter(|asset| asset.name == file);
-            let url = &matching.next()?.browser_download_url;
-            (matching.next().is_none() && !url.is_empty()).then(|| url.clone())
+            let asset = matching.next()?;
+            (matching.next().is_none() && !asset.browser_download_url.is_empty()).then_some(asset)
         };
-        Some((find(&name)?, find(&format!("{name}.sha256"))?))
+        let asset = find(&name)?;
+        Some((asset.browser_download_url.clone(), asset.sha256()?))
     }
 }
 
 /// Find the newest compatible ShroudForge GitHub release.
 ///
-/// When `include_checksum` is false this performs only the release metadata
-/// request. The updater requests the checksum before it accepts a release for
-/// installation. The Modloader news fallback only needs release metadata.
+/// The checksum comes from the same GitHub metadata response as the asset URL.
+/// No package or checksum file is downloaded by a release check.
 pub fn fetch_latest(
     base_url: &str,
     project_id: &str,
@@ -118,64 +127,13 @@ pub fn fetch_latest(
     include_prereleases: bool,
     include_checksum: bool,
 ) -> Result<Option<ReleaseMetadata>, String> {
-    fetch_latest_with_cached_checksum(
-        base_url,
-        project_id,
-        current_version,
-        include_prereleases,
-        include_checksum,
-        None,
-        None,
-        None,
-    )
-}
-
-/// Find the newest compatible release and reuse its previously verified
-/// checksum when the selected release tag has not changed.
-pub fn fetch_latest_with_cached_checksum(
-    base_url: &str,
-    project_id: &str,
-    current_version: &str,
-    include_prereleases: bool,
-    include_checksum: bool,
-    cached_version: Option<&str>,
-    cached_checksum: Option<&str>,
-    cached_download_url: Option<&str>,
-) -> Result<Option<ReleaseMetadata>, String> {
-    fetch_package(
+    fetch_package_preferring_build(
         Package::Legacy,
         base_url,
         project_id,
         current_version,
         include_prereleases,
         include_checksum,
-        cached_version,
-        cached_checksum,
-        cached_download_url,
-    )
-}
-
-pub fn fetch_package(
-    package: Package,
-    base_url: &str,
-    project_id: &str,
-    current_version: &str,
-    include_prereleases: bool,
-    include_checksum: bool,
-    cached_version: Option<&str>,
-    cached_checksum: Option<&str>,
-    cached_download_url: Option<&str>,
-) -> Result<Option<ReleaseMetadata>, String> {
-    fetch_package_preferring_build(
-        package,
-        base_url,
-        project_id,
-        current_version,
-        include_prereleases,
-        include_checksum,
-        cached_version,
-        cached_checksum,
-        cached_download_url,
         None,
         None,
     )
@@ -188,9 +146,6 @@ pub fn fetch_package_preferring_build(
     current_version: &str,
     include_prereleases: bool,
     include_checksum: bool,
-    cached_version: Option<&str>,
-    cached_checksum: Option<&str>,
-    cached_download_url: Option<&str>,
     installed_build: Option<u64>,
     client_check: Option<ClientCheck<'_>>,
 ) -> Result<Option<ReleaseMetadata>, String> {
@@ -238,22 +193,11 @@ pub fn fetch_package_preferring_build(
             _ => select_release(&releases, package, include_prereleases, installed),
         };
     }
-    let Some((mut release, checksum_url)) = selected else {
+    let Some((mut release, checksum)) = selected else {
         return Ok(None);
     };
     if include_checksum {
-        let cached_checksum = cached_version
-            .zip(cached_checksum)
-            .filter(|(cached_version, checksum)| {
-                *cached_version == release.version
-                    && cached_download_url == Some(release.download_url.as_str())
-                    && is_sha256(checksum)
-            })
-            .map(|(_, checksum)| checksum.to_ascii_lowercase());
-        release.checksum = Some(match cached_checksum {
-            Some(checksum) => checksum,
-            None => fetch_checksum(&client, &checksum_url)?,
-        });
+        release.checksum = Some(checksum);
     }
     Ok(Some(release))
 }
@@ -343,8 +287,7 @@ fn select_release(
                 return None;
             }
             let parsed = Version::parse(&base_version).ok()?;
-            let (download_url, checksum_url) =
-                package.assets(&release.assets, &base_version, build)?;
+            let (download_url, checksum) = package.assets(&release.assets, &base_version, build)?;
             let metadata = ReleaseMetadata {
                 target: UpdateTarget::Package,
                 version,
@@ -356,34 +299,10 @@ fn select_release(
                 body: release.body.clone(),
                 prerelease: release.prerelease,
             };
-            Some(((exact, parsed, build), (metadata, checksum_url)))
+            Some(((exact, parsed, build), (metadata, checksum)))
         })
         .max_by(|left, right| left.0.cmp(&right.0))
         .map(|(_, selected)| selected)
-}
-
-fn fetch_checksum(client: &reqwest::blocking::Client, url: &str) -> Result<String, String> {
-    let response = client
-        .get(url)
-        .send()
-        .map_err(|error| format!("Could not download GitHub checksum: {error}"))?;
-    if !response.status().is_success() {
-        return Err(format!(
-            "GitHub checksum endpoint returned HTTP {}",
-            response.status()
-        ));
-    }
-    let checksum = response
-        .text()
-        .map_err(|error| format!("Could not read GitHub checksum: {error}"))?
-        .split_whitespace()
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if !is_sha256(&checksum) {
-        return Err("GitHub release does not contain a valid SHA-256 checksum".into());
-    }
-    Ok(checksum)
 }
 
 fn is_sha256(value: &str) -> bool {
@@ -452,10 +371,11 @@ mod tests {
                             .iter()
                             .flat_map(|package| {
                                 let name = package.file_name(version, build);
-                                [name.clone(), format!("{name}.sha256")]
+                                [name.clone()]
                             })
                             .map(|name| GithubAsset {
                                 browser_download_url: name.clone(),
+                                digest: Some(format!("sha256:{}", "a".repeat(64))),
                                 name,
                             })
                             .collect(),
@@ -476,8 +396,8 @@ mod tests {
                     choose(&releases, true, check),
                     (12, UpdateTarget::ClientAndDesktop)
                 );
-                // Removing only the installer checksum also disqualifies the installer.
-                releases[1].assets.pop();
+                // An installer without a valid metadata digest is unavailable.
+                releases[1].assets.last_mut().unwrap().digest = None;
                 assert_eq!(choose(&releases, true, check), (12, UpdateTarget::Package));
                 let installed = ClientCheck {
                     client_build: 12,
@@ -523,10 +443,11 @@ mod tests {
                     prerelease,
                     body: String::new(),
                     html_url: String::new(),
-                    assets: [name.clone(), format!("{name}.sha256")]
+                    assets: [name.clone()]
                         .into_iter()
                         .map(|name| GithubAsset {
                             browser_download_url: name.clone(),
+                            digest: Some(format!("sha256:{}", "a".repeat(64))),
                             name,
                         })
                         .collect(),
@@ -564,10 +485,11 @@ mod tests {
         let mut assets = Vec::new();
         for kind in kinds {
             let name = kind.file_name("1.8.5", 123);
-            for file in [name.clone(), format!("{name}.sha256")] {
+            for file in [name.clone()] {
                 assets.push(GithubAsset {
                     name: file.clone(),
                     browser_download_url: file,
+                    digest: Some(format!("sha256:{}", "a".repeat(64))),
                 });
             }
         }
@@ -580,12 +502,13 @@ mod tests {
         for kind in kinds {
             let (file, checksum) = kind.assets(&assets, "1.8.5", 123).unwrap();
             assert_eq!(file, kind.file_name("1.8.5", 123));
-            assert_eq!(checksum, format!("{file}.sha256"));
+            assert_eq!(checksum, "a".repeat(64));
             assert!(kind.assets(&assets, "1.8.5", 124).is_none());
         }
         assets.push(GithubAsset {
             name: assets[0].name.clone(),
             browser_download_url: "ambiguous".into(),
+            digest: Some(format!("sha256:{}", "a".repeat(64))),
         });
         assert!(Package::Server.assets(&assets, "1.8.5", 123).is_none());
         assets.pop();
@@ -596,4 +519,75 @@ mod tests {
             parse_release_tag("v1.8.5-build.123").unwrap()
         );
     }
+}
+
+#[test]
+fn release_checks_read_current_digest_without_checksum_downloads() {
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        for hash in ['a', 'b'] {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut request = Vec::new();
+            let mut chunk = [0; 1024];
+            while !request.windows(4).any(|window| window == b"\r\n\r\n") {
+                let size = stream.read(&mut chunk).unwrap();
+                assert!(size > 0);
+                request.extend_from_slice(&chunk[..size]);
+            }
+            assert!(
+                String::from_utf8_lossy(&request)
+                    .starts_with("GET /repos/example/project/releases?per_page=100 ")
+            );
+            let digest: String = std::iter::repeat_n(hash, 64).collect();
+            let body = format!(
+                r#"[{{"tag_name":"v1.9.0-build.99","html_url":"https://github.com/example/project/releases/tag/v1.9.0-build.99","assets":[{{"name":"desktop-shroudforge-1.9.0-99-windows-x64.exe","browser_download_url":"https://github.com/example/project/releases/download/v1.9.0-build.99/desktop-shroudforge-1.9.0-99-windows-x64.exe","digest":"sha256:{digest}"}}]}},{{"tag_name":"v1.8.6-build.42","html_url":"https://github.com/example/project/releases/tag/v1.8.6-build.42","assets":[{{"name":"shroudforge-1.8.6-42.zip","browser_download_url":"https://github.com/example/project/releases/download/v1.8.6-build.42/shroudforge-1.8.6-42.zip","digest":"sha256:{digest}"}}]}}]"#
+            );
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body).unwrap();
+        }
+    });
+    for hash in ['a', 'b'] {
+        let release = fetch_latest(
+            &format!("http://{address}"),
+            "example/project",
+            "1.8.5",
+            false,
+            true,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(release.base_version, "1.8.6");
+        assert_eq!(
+            release.checksum,
+            Some(std::iter::repeat_n(hash, 64).collect())
+        );
+    }
+    server.join().unwrap();
+}
+
+#[test]
+fn asset_digests_require_sha256_and_exact_hash_length() {
+    let mut asset = GithubAsset {
+        name: "package.zip".into(),
+        browser_download_url: "package.zip".into(),
+        digest: None,
+    };
+    for digest in [
+        None,
+        Some("sha512:abcd".into()),
+        Some("sha256:abcd".into()),
+        Some(format!("sha256:{}", "g".repeat(64))),
+    ] {
+        asset.digest = digest;
+        assert!(asset.sha256().is_none());
+    }
+    asset.digest = Some(format!("sha256:{}", "A".repeat(64)));
+    assert_eq!(asset.sha256(), Some("a".repeat(64)));
 }

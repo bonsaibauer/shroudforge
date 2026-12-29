@@ -94,16 +94,8 @@ fn latest_installation_item(
         .pointer("/modules/updates/system/includePrereleases")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
-    let cached = config.pointer("/modules/updates/system/latestRelease");
     let (release, _) = crate::fetch_system_release::fetch_for_installation(
-        package,
-        &provider,
-        current,
-        cached.and_then(|release| release["version"].as_str()),
-        cached.and_then(|release| release["checksum"].as_str()),
-        cached.and_then(|release| release["downloadUrl"].as_str()),
-        build,
-        None,
+        package, &provider, current, build, None,
     )?
     .ok_or("No compatible ShroudForge release is available for installation.")?;
     if build.is_some_and(|build| {

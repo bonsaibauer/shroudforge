@@ -1,4 +1,4 @@
-"""Exercise the VirusTotal gate offline with real package and sidecar files."""
+"""Exercise the VirusTotal gate offline with real package files and GitHub artifact digests."""
 
 import hashlib
 import io
@@ -29,7 +29,6 @@ class PublicationTests(unittest.TestCase):
             path = self.incoming / name
             path.write_bytes(name.encode())
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            (self.incoming / (name + ".sha256")).write_text(f"{digest}  {name}\n")
             entries.append({"archive": name, "sha256": digest, "stats": {"malicious": count},
                             "status": "findings" if count else "clean"})
         self.report.write_text(json.dumps({"files": entries, "status": "findings",
@@ -48,9 +47,9 @@ class PublicationTests(unittest.TestCase):
             verify_report(self.incoming, self.report, self.output)
         verify_report(self.incoming, self.report, self.output, allow_partial=True)
         self.assertEqual({p.name for p in self.output.iterdir()},
-                         {name + suffix for name in allowed for suffix in ("", ".sha256")})
+                         set(allowed))
 
-    def test_release_preserves_each_package_and_its_checksum(self):
+    def test_release_preserves_exact_scanned_package_bytes(self):
         names = [
             "client-shroudforge-1.9.0-42.zip",
             "server-shroudforge-1.9.0-42.zip",
@@ -60,33 +59,34 @@ class PublicationTests(unittest.TestCase):
         self.scan(dict.fromkeys(names, 0), allow_partial=False)
         verify_report(self.incoming, self.report, self.output)
         self.assertEqual({p.name for p in self.output.iterdir()},
-                         {name + suffix for name in names for suffix in ("", ".sha256")})
+                         set(names))
         for name in names:
-            sidecar = name + ".sha256"
-            self.assertEqual((self.output / sidecar).read_bytes(), (self.incoming / sidecar).read_bytes())
+            self.assertEqual((self.output / name).read_bytes(), (self.incoming / name).read_bytes())
 
-    def test_release_cannot_publish_a_managed_zip_without_its_checksum(self):
+    def test_release_rejects_changed_managed_zip_bytes(self):
         name = "server-shroudforge-1.9.0-42.zip"
         self.scan({name: 0}, allow_partial=False)
-        (self.incoming / (name + ".sha256")).unlink()
-        with self.assertRaises(FileNotFoundError):
+        (self.incoming / name).write_bytes(b"changed after scanning")
+        with self.assertRaisesRegex(ValueError, "differs from completed scan"):
             verify_report(self.incoming, self.report, self.output)
         self.assertFalse(self.output.exists())
 
-    def test_scan_receives_managed_zip_pairs_before_platform_artifacts_arrive(self):
+    def test_scan_receives_verified_managed_zips_before_platform_artifacts_arrive(self):
         names = ["client-shroudforge-1.9.0-42.zip", "server-shroudforge-1.9.0-42.zip"]
         artifact = io.BytesIO()
         with zipfile.ZipFile(artifact, "w") as bundle:
             for name in names:
                 body = name.encode()
                 bundle.writestr(name, body)
-                bundle.writestr(name + ".sha256", f"{hashlib.sha256(body).hexdigest()}  {name}\n")
+
+        artifact_digest = "sha256:" + hashlib.sha256(artifact.getvalue()).hexdigest()
 
         def github_request(path, output=None):
             if output is not None:
                 output.write(artifact.getvalue())
             elif "artifacts?" in path:
                 return {"artifacts": [{"id": 99, "name": "shroudforge-release-42", "expired": False,
+                                       "digest": artifact_digest,
                                        "workflow_run": {"id": 42, "head_sha": "commit"}}]}
             else:
                 return {"jobs": []}
@@ -99,7 +99,13 @@ class PublicationTests(unittest.TestCase):
         self.assertFalse(result["complete"])
         self.assertEqual(result["packages"], names)
         self.assertEqual({p.name for p in self.incoming.iterdir()},
-                         {name + suffix for name in names for suffix in ("", ".sha256")})
+                         set(names))
+
+        for index, artifact_digest in enumerate([None, "sha256:invalid", "sha256:" + "0" * 64]):
+            with (self.subTest(digest=artifact_digest), patch.dict(os.environ, environment),
+                  patch("receive_release_artifacts.github", side_effect=github_request),
+                  self.assertRaisesRegex(ValueError, "GitHub.*digest")):
+                receive(self.incoming, self.output / str(index))
 
     def test_standalone_zip_and_its_sidecar_are_rejected(self):
         standalone = "shroudforge-1.9.0-42.zip"
@@ -107,6 +113,7 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Standalone ZIP cannot be published"):
             verify_report(self.incoming, self.report, self.output)
         (self.incoming / standalone).unlink()
+        (self.incoming / (standalone + ".sha256")).write_text("obsolete")
         self.scan({"client-shroudforge-1.9.0-42.zip": 0}, allow_partial=False)
         with self.assertRaisesRegex(ValueError, "Standalone ZIP cannot be published"):
             verify_report(self.incoming, self.report, self.output)

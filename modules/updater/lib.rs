@@ -93,9 +93,6 @@ pub fn platform_release(
         package,
         &provider,
         version,
-        None,
-        None,
-        None,
         Some(build),
         None,
     )

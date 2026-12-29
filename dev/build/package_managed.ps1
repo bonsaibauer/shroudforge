@@ -52,9 +52,7 @@ try {
             } finally { $stream.Dispose() }
         }
     } finally { $zip.Dispose() }
-    $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
     [IO.File]::Move($archive, $destination, $true)
-    [IO.File]::WriteAllText("$destination.sha256", "$hash  $name`n", [Text.Encoding]::ASCII)
 } finally {
     if ([IO.File]::Exists($archive)) { [IO.File]::Delete($archive) }
 }

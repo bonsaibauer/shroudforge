@@ -15,7 +15,7 @@ Die bisherige Aktion prüft den Spielordner, schreibt ihn in `migration-handoff.
 ## Anzeige und Bereitschaft
 
 - Ein spezieller Eintrag für **1.8.6 → 1.9.0** erscheint direkt in der normalen Updates-Liste.
-- Wenn noch kein passender Release-Build samt Installer und SHA-256-Datei vorliegt, steht dort **„Update auf 1.9.0 noch nicht bereit“**. Die App nennt den konkreten Grund, etwa einen noch fehlenden Windows-Installer.
+- Wenn noch kein passender Release-Build samt Installer und gültigem GitHub-SHA-256-Digest vorliegt, steht dort **„Update auf 1.9.0 noch nicht bereit“**. Die App nennt den konkreten Grund, etwa einen noch fehlenden Windows-Installer.
 - **„Update auf 1.9.0 bereit“** erscheint erst, wenn ein veröffentlichter Build den passenden Installer und dessen gültige Prüfsumme enthält.
 - Der Eintrag gilt nur für die unterstützte 1.8.6-Legacy-Installation. Nach erfolgreicher Migration verschwindet er für diesen Installationsordner.
 - Release-Metadaten werden bei einer manuellen Prüfung einmal geladen. Vorabversionen folgen der bereits gespeicherten Einstellung.
@@ -26,7 +26,7 @@ Die bisherige Aktion prüft den Spielordner, schreibt ihn in `migration-handoff.
 2. Der Nutzer wählt den gewünschten Build. Der Installer wird nach Betriebssystem und Architektur der App ausgewählt.
 3. Die App bietet **Installer herunterladen** und **Herunterladen und starten** an.
 4. Vor dem Installerstart schreibt 1.8.6 den ausgewählten Spielordner atomar in die vorhandene Handoff-Datei.
-5. Der Installer wird in einem kontrollierten temporären Pfad gespeichert. 1.8.6 prüft die heruntergeladene Datei anhand der zugehörigen SHA-256-Datei.
+5. Der Installer wird in einem kontrollierten temporären Pfad gespeichert. 1.8.6 prüft die heruntergeladene Datei anhand des GitHub-Digests des ausgewählten Assets.
 6. Nur nach erfolgreicher Prüfung und ausdrücklicher Nutzeraktion wird der ausgewählte Installer gestartet. Build, Download-URL und Prüfsumme bleiben an genau diesen Vorgang gebunden.
 7. Wenn das Betriebssystem keinen unterstützten direkten Start bietet, lädt die App den geprüften Installer herunter und bietet **Datei öffnen** an.
 8. Die installierte 1.9.0-App importiert den Handoff und zeigt den ausgewählten Spielordner. Sie bestimmt Client oder Server aus der Installation oder lässt den Nutzer die erkannte Rolle bestätigen.
@@ -50,7 +50,7 @@ Blockierte, inkompatible, bereits eingereihte oder abgeschlossene Einträge zäh
 - `modules/updater/ui/show-updates.tsx`: Übergangseintrag in der normalen Updates-Seite darstellen und den einzelnen Migrationsknopf aus dem Seitenkopf entfernen.
 - `modules/updater/ui/show-update-queue.tsx`: konkrete Builds, Auswahlzustand, Downloadstatus und Fehler wie bei anderen Updateeinträgen anzeigen.
 - `modules/updater/ui/update-types.ts`: verfügbare Installer-Builds und den fest ausgewählten Build zwischen Host und Oberfläche transportieren.
-- `modules/updater/release-feed/lib.rs`: verfügbare Releases nach Version, Kanal, Plattformpaket und SHA-256-Datei filtern.
+- `modules/updater/release-feed/lib.rs`: verfügbare Releases nach Version, Kanal, Plattformpaket und GitHub-SHA-256-Digest filtern.
 - `modules/updater/prepare_desktop_migration.rs`: vorhandene Manifestprüfung und Handoff nutzen. Den allgemeinen Release-Seitenaufruf durch geprüften Download und bestätigten Installerstart ersetzen.
 - `modules/modloader/ui/app.tsx`: Updates-Menüzähler aus derselben gefilterten Update-Menge wie die Updates-Seite anzeigen.
 - `modules/ui-resources/locales/`: Status, Auswahl, Installeraktionen und Fehlerzustände in allen unterstützten Sprachen ergänzen.

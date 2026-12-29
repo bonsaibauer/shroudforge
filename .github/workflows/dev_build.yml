@@ -404,9 +404,7 @@ jobs:
           compression-level: 0
           path: |
             build/client-shroudforge-*.zip
-            build/client-shroudforge-*.zip.sha256
             build/server-shroudforge-*.zip
-            build/server-shroudforge-*.zip.sha256
           if-no-files-found: error
 
   virustotal:
@@ -491,8 +489,6 @@ jobs:
 
           mkdir -p scanned-release
           for package in build/{desktop,cli}-shroudforge-*; do
-            [[ "$package" == *.sha256 ]] && continue
-            (cd build && sha256sum --check "$(basename "$package").sha256")
             cp -- "$package" scanned-release/
           done
           for archive in "${archives[@]}"; do
@@ -643,8 +639,6 @@ jobs:
           fi
           mkdir -p scanned-release
           for package in build/{desktop,cli}-shroudforge-*; do
-            [[ "$package" == *.sha256 ]] && continue
-            (cd build && sha256sum --check "$(basename "$package").sha256")
             cp -- "$package" scanned-release/
           done
           for archive in "${archives[@]}"; do
@@ -696,6 +690,8 @@ jobs:
           retention-days: 1
 
   security-report:
+    outputs:
+      sha256: ${{ steps.bundle.outputs.sha256 }}
     name: Security, performance and status reports
     if: always()
     needs: [build, native-inputs, native, proxies, rust, diagnostics, platforms, security, release_scan, defender, clamav, virustotal]
@@ -778,6 +774,7 @@ jobs:
         run: python3 dev/build/write_release_security_report.py aggregate --reports-dir security-reports --output-dir security-reports/unified --performance-report security-reports/performance/build-performance.json
 
       - name: Package security reports for the release
+        id: bundle
         if: always()
         shell: bash
         env:
@@ -788,6 +785,8 @@ jobs:
             --reports-directory security-reports \
             --archive-path "release-assets/security-report-${RELEASE_VERSION}-${RUN_ID}.zip"
 
+          echo "sha256=$(sha256sum "release-assets/security-report-${RELEASE_VERSION}-${RUN_ID}.zip" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
       - name: Save release security report bundle
         if: always()
         uses: actions/upload-artifact@v7
@@ -796,7 +795,6 @@ jobs:
           compression-level: 0
           path: |
             release-assets/*.zip
-            release-assets/*.zip.sha256
           if-no-files-found: error
           retention-days: 90
 
@@ -843,10 +841,11 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.build.outputs.version }}
           RUN_ID: ${{ github.run_id }}
+          EXPECTED_SHA256: ${{ needs.security-report.outputs.sha256 }}
         run: |
           archive="release-security-report/security-report-${RELEASE_VERSION}-${RUN_ID}.zip"
-          sidecar="$(basename -- "$archive").sha256"
-          (cd release-security-report && sha256sum --check "$sidecar")
+          [[ "$EXPECTED_SHA256" =~ ^[a-f0-9]{64}$ ]]
+          printf '%s  %s\n' "$EXPECTED_SHA256" "$archive" | sha256sum --check --strict
           python3 -m zipfile -e "$archive" release-security-report/unpacked
           test -s release-security-report/unpacked/release-body.md
           python3 dev/build/receive_release_artifacts.py --directory build \
@@ -863,7 +862,6 @@ jobs:
           files: |
             publish-packages/*
             release-security-report/*.zip
-            release-security-report/*.zip.sha256
           body_path: changelog/${{ needs.build.outputs.version }}.md
           generate_release_notes: true
           prerelease: true

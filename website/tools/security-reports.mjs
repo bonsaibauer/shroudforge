@@ -5,7 +5,6 @@ import { isStandaloneZipRetired, platformDefinitions, releasePackages, releasePa
 const maximumReportBytes = 10 * 1024 * 1024;
 const maximumUnifiedReportBytes = 16 * 1024 * 1024;
 const maximumExpandedReportBytes = 64 * 1024 * 1024;
-const maximumChecksumBytes = 4096;
 const unifiedReportPath = "unified/release-security-report.json";
 const scanStatuses = new Set(["clean", "findings", "warning", "error", "skipped", "unknown"]);
 const jobStatuses = new Set(["success", "failure", "cancelled", "skipped", "unknown"]);
@@ -315,18 +314,6 @@ async function fetchBytes(url, maximumBytes) {
   return bytes;
 }
 
-function parseChecksum(bytes, expectedName) {
-  let text;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes).trimEnd();
-  } catch {
-    throw new EvidenceError("invalid", "A published checksum file is malformed.");
-  }
-  const match = text.match(/^([a-f\d]{64})[ \t]+\*?([^\r\n]+)$/i);
-  requireValid(match && match[2] === expectedName, "A published checksum file does not identify the expected archive.");
-  return match[1].toLowerCase();
-}
-
 function readUnifiedReport(bytes) {
   let selected = 0;
   let totalSize = 0;
@@ -353,9 +340,8 @@ async function readReleaseReport(release, repository) {
   const context = { archiveSha256: null, bundleSha256: null, packageSha256: {} };
   if (release.asset) {
     try {
-      requireValid(release.checksum?.name === `${release.asset.name}.sha256` && validDownloadUrl(release.checksum.url, repository, release, release.checksum.name),
-        "The release checksum URL is invalid.");
-      context.archiveSha256 = parseChecksum(await fetchBytes(release.checksum.url, maximumChecksumBytes), release.asset.name);
+      requireValid(sha256(release.checksum), "The release has no valid GitHub SHA-256 digest.");
+      context.archiveSha256 = sha256(release.checksum);
       context.packageSha256[release.asset.name] = context.archiveSha256;
     } catch (error) {
       if (!release.securityReport) return summary("missing", "No security report was published and the release checksum could not be verified.");
@@ -365,11 +351,11 @@ async function readReleaseReport(release, repository) {
   for (const file of release.downloads || []) {
     context.packageSha256[file.name] = null;
     try {
-      requireValid(file.checksum?.name === `${file.name}.sha256` && validDownloadUrl(file.checksum.url, repository, release, file.checksum.name));
-      context.packageSha256[file.name] = parseChecksum(await fetchBytes(file.checksum.url, maximumChecksumBytes), file.name);
+      requireValid(sha256(file.checksum));
+      context.packageSha256[file.name] = sha256(file.checksum);
     } catch {
       // Other packages retain their verified evidence. This package cannot
-      // expose a report or lookup until its own sidecar can be verified.
+      // expose a report or lookup until its own GitHub digest can be verified.
     }
   }
   if (!release.securityReport) return summary("missing", "No security report was published. VirusTotal links only look up the verified package checksums.", context);
@@ -377,7 +363,8 @@ async function readReleaseReport(release, repository) {
     const reportName = `security-report-${release.version}-${release.build}.zip`;
     requireValid(release.securityReport.name === reportName && validDownloadUrl(release.securityReport.url, repository, release, reportName),
       "The published security report URL is invalid.");
-    context.bundleSha256 = parseChecksum(await fetchBytes(`${release.securityReport.url}.sha256`, maximumChecksumBytes), reportName);
+    requireValid(sha256(release.securityReport.checksum), "The security report has no valid GitHub SHA-256 digest.");
+    context.bundleSha256 = sha256(release.securityReport.checksum);
     const bytes = await fetchBytes(release.securityReport.url, maximumReportBytes);
     requireValid(createHash("sha256").update(bytes).digest("hex") === context.bundleSha256, "The security report bundle checksum does not match its published checksum.");
     return normalizeSecurityReport(readUnifiedReport(bytes), release, repository, context);

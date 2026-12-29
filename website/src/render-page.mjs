@@ -49,7 +49,7 @@ function downloadPicker(release, buttonClass, anchorGroups = [], securityReport)
 		const rows = entries.map(({ label, name, url, size, checksum }) => `<li class="platform-file">
 			<a href="${escapeHtml(url)}" download title="${escapeHtml(name)}">${icon('download')} ${label}</a>
 			<span>${formatSize(size)}</span>
-			${checksum ? `<a class="platform-checksum" href="${escapeHtml(checksum.url)}" aria-label="SHA-256 for ${escapeHtml(name)}">SHA-256</a>` : ''}
+			${checksum ? `<details class="platform-checksum"><summary>SHA-256</summary><code>${escapeHtml(checksum)}</code></details>` : ''}
 			${renderVirusTotalLink(securityReport, { archive: name, compact: true })}
 		</li>`).join('')
 		return `<section class="platform-group platform-${key}"${anchor}>
@@ -92,7 +92,7 @@ function releaseRow(release, securityReport) {
 		<td class="release-date"><time datetime="${escapeHtml(release.publishedAt)}">${formatDate(release.publishedAt)}</time></td>
 		<td class="release-downloads"><div class="release-actions">${release.downloads.length ? '' : `<a class="button button-small" download href="${escapeHtml(release.asset.url)}" aria-label="Download ${escapeHtml(release.asset.name)}">${icon('download')} Download</a>`}<a class="notes-link" href="${escapeHtml(release.releaseUrl)}">Release notes ${icon('external')}</a></div>
 			${release.downloads.length ? downloadPicker(release, 'button-small', [], securityReport) : ''}
-			<details class="file-details"><summary>Files &amp; verification ${icon('chevron')}</summary><div class="file-details-content">${release.asset ? `<span class="asset-name">${escapeHtml(release.asset.name)}</span><span>${formatSize(release.asset.size)}${Number.isFinite(release.asset.downloadCount) ? ` · ${new Intl.NumberFormat('en').format(release.asset.downloadCount)} downloads` : ''}</span>` : ''}<div class="verification-links">${release.checksum ? `<a href="${escapeHtml(release.checksum.url)}">${icon('check')} SHA-256 checksums</a>` : ''}${release.securityReport ? `<a href="${escapeHtml(release.securityReport.url)}">${icon('shield')} Security report</a>` : ''}</div></div></details>
+			<details class="file-details"><summary>Files &amp; verification ${icon('chevron')}</summary><div class="file-details-content">${release.asset ? `<span class="asset-name">${escapeHtml(release.asset.name)}</span><span>${formatSize(release.asset.size)}${Number.isFinite(release.asset.downloadCount) ? ` · ${new Intl.NumberFormat('en').format(release.asset.downloadCount)} downloads` : ''}</span>` : ''}<div class="verification-links">${release.checksum ? `<span title="${escapeHtml(release.checksum)}">${icon('check')} SHA-256: <code>${escapeHtml(release.checksum)}</code></span>` : ''}${release.securityReport ? `<a href="${escapeHtml(release.securityReport.url)}">${icon('shield')} Security report</a>` : ''}</div></div></details>
 		</td>
 	</tr>${renderSecurityRow(release, securityReport, releaseId(release))}`
 }

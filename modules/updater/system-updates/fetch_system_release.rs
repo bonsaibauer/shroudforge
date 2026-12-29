@@ -282,80 +282,21 @@ fn legacy_manifest_detection_rejects_managed_and_unproven_installations() {
 }
 
 pub fn fetch_latest(provider: &ProviderConfig, current: &str) -> Result<Option<Release>, String> {
-    fetch_latest_with_cached_checksum(provider, current, None, None, None)
-}
-
-pub fn fetch_latest_with_cached_checksum(
-    provider: &ProviderConfig,
-    current: &str,
-    cached_version: Option<&str>,
-    cached_checksum: Option<&str>,
-    cached_download_url: Option<&str>,
-) -> Result<Option<Release>, String> {
-    if provider.kind != "github-releases" {
-        return Err(format!("unsupported update provider: {}", provider.kind));
-    }
-    fetch_latest_github_with_cached_checksum(
-        provider,
-        current,
-        cached_version,
-        cached_checksum,
-        cached_download_url,
-    )
+    fetch_latest_github(provider, current)
 }
 
 pub fn fetch_latest_github(
     provider: &ProviderConfig,
     current: &str,
 ) -> Result<Option<Release>, String> {
-    fetch_latest_github_with_cached_checksum(provider, current, None, None, None)
-}
-
-pub fn fetch_latest_github_with_cached_checksum(
-    provider: &ProviderConfig,
-    current: &str,
-    cached_version: Option<&str>,
-    cached_checksum: Option<&str>,
-    cached_download_url: Option<&str>,
-) -> Result<Option<Release>, String> {
-    fetch_for_package(
-        Package::Legacy,
-        provider,
-        current,
-        cached_version,
-        cached_checksum,
-        cached_download_url,
-    )
-}
-
-pub(crate) fn fetch_for_package(
-    package: Package,
-    provider: &ProviderConfig,
-    current: &str,
-    cached_version: Option<&str>,
-    cached_checksum: Option<&str>,
-    cached_download_url: Option<&str>,
-) -> Result<Option<Release>, String> {
-    fetch_for_installation(
-        package,
-        provider,
-        current,
-        cached_version,
-        cached_checksum,
-        cached_download_url,
-        None,
-        None,
-    )
-    .map(|selected| selected.map(|(release, _)| release))
+    fetch_for_installation(Package::Legacy, provider, current, None, None)
+        .map(|selected| selected.map(|(release, _)| release))
 }
 
 pub(crate) fn fetch_for_installation(
     package: Package,
     provider: &ProviderConfig,
     current: &str,
-    cached_version: Option<&str>,
-    cached_checksum: Option<&str>,
-    cached_download_url: Option<&str>,
     installed_build: Option<u64>,
     client_check: Option<shroudforge_release_feed::ClientCheck<'_>>,
 ) -> Result<Option<(Release, shroudforge_release_feed::UpdateTarget)>, String> {
@@ -369,9 +310,6 @@ pub(crate) fn fetch_for_installation(
         current,
         provider.include_prereleases,
         true,
-        cached_version,
-        cached_checksum,
-        cached_download_url,
         installed_build,
         client_check,
     )?

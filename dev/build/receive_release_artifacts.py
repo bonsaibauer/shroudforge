@@ -91,17 +91,6 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def verified_sha256(path):
-    sidecar = Path(str(path) + ".sha256").read_text(encoding="ascii").strip()
-    match = re.fullmatch(r"([0-9a-fA-F]{64}) [ *](.+)", sidecar)
-    if not match or match[2] != path.name:
-        raise ValueError(f"Invalid package checksum sidecar: {path.name}")
-    digest = sha256_file(path)
-    if digest != match[1].lower():
-        raise ValueError(f"Package checksum mismatch: {path.name}")
-    return digest
-
-
 def verify_report(directory, report_path, publish_directory=None, allow_partial=False):
     """Bind publication to the exact bytes that the early scanner received."""
     report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -122,15 +111,14 @@ def verify_report(directory, report_path, publish_directory=None, allow_partial=
         raise ValueError("VirusTotal report does not permit publication.")
     for entry in files:
         package = packages[entry["archive"]]
-        digest = verified_sha256(package)
+        digest = sha256_file(package)
         if digest != entry["sha256"]:
             raise ValueError(f"Package differs from completed scan: {entry['archive']}")
     if publish_directory is not None:
-        # Stage only verified, permitted pairs. Never upload from the incoming directory.
+        # Stage only verified, permitted packages. Never upload from the incoming directory.
         publish_directory.mkdir()
         for name in sorted(set(names) - set(policy["withheld_packages"])):
-            for member in (name, name + ".sha256"):
-                os.link(directory / member, publish_directory / member)
+            os.link(directory / name, publish_directory / name)
         if policy["blocked_platforms"]:
             print("::warning::Publishing a partial release. Withheld " + ", ".join(policy["blocked_platforms"]))
 
@@ -186,22 +174,25 @@ def receive(destination, state_directory):
         if origin.get("id") != int(run) or origin.get("head_sha") != commit:
             raise ValueError(f"Artifact does not belong to this build: {name}")
         names = expected[name]
-        members = {member for package in names for member in (package, package + ".sha256")}
+        members = set(names)
         with tempfile.TemporaryDirectory(dir=state_directory) as work:
             work = Path(work)
             archive = work / "artifact.zip"
             with archive.open("wb") as handle:
                 github(f"repos/{repository}/actions/artifacts/{artifact['id']}/zip", handle)
+            digest = artifact.get("digest")
+            if not isinstance(digest, str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+                raise ValueError(f"Artifact has no valid GitHub SHA-256 digest: {name}")
+            if sha256_file(archive) != digest.removeprefix("sha256:"):
+                raise ValueError(f"Artifact differs from its GitHub digest: {name}")
             with zipfile.ZipFile(archive) as bundle:
                 if len(bundle.infolist()) != len(members) or set(bundle.namelist()) != members:
                     raise ValueError(f"Incomplete or unexpected package inventory: {name}")
                 for member in bundle.infolist():
-                    limit = 1024 if member.filename.endswith(".sha256") else 650_000_000
+                    limit = 650_000_000
                     if member.file_size > limit:
                         raise ValueError(f"Package exceeds scan limits: {member.filename}")
                     bundle.extract(member, work)
-            for package in names:
-                verified_sha256(work / package)
             for member in members:
                 if (destination / member).exists():
                     raise ValueError(f"Duplicate release file: {member}")

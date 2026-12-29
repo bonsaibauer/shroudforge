@@ -71,8 +71,4 @@ try {
         Copy-Item -LiteralPath $items[0].FullName -Destination "$output/desktop-shroudforge-$Version-$BuildNumber-$Platform.$extension"
     }
     Copy-Item -LiteralPath "$release/$cli" -Destination "$output/cli-shroudforge-$Version-$BuildNumber-$Platform$([IO.Path]::GetExtension($cli))"
-    foreach ($file in Get-ChildItem -LiteralPath $output -File | Where-Object Extension -NE '.sha256') {
-        $digest = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-        [IO.File]::WriteAllText("$($file.FullName).sha256", "$digest  $($file.Name)" + [char]10, [Text.Encoding]::ASCII)
-    }
 } finally { Pop-Location }

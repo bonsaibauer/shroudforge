@@ -147,16 +147,13 @@ async function validate() {
     html_url: release.releaseUrl,
     assets: [
       ...(release.asset ? [
-        { name: release.asset.name, state: "uploaded", browser_download_url: release.asset.url, size: release.asset.size, download_count: release.asset.downloadCount },
-        { name: release.checksum.name, state: "uploaded", browser_download_url: release.checksum.url },
+        { name: release.asset.name, state: "uploaded", browser_download_url: release.asset.url, size: release.asset.size, download_count: release.asset.downloadCount, digest: `sha256:${release.checksum}` },
       ] : []),
       ...release.downloads.flatMap((file) => [
-        { name: file.name, state: "uploaded", browser_download_url: file.url, size: file.size },
-        ...(file.checksum ? [{ name: file.checksum.name, state: "uploaded", browser_download_url: file.checksum.url }] : []),
+        { name: file.name, state: "uploaded", browser_download_url: file.url, size: file.size, digest: `sha256:${file.checksum}` },
       ]),
       ...(release.securityReport ? [
-        { name: release.securityReport.name, state: "uploaded", browser_download_url: release.securityReport.url },
-        { name: release.securityReport.name + ".sha256", state: "uploaded", browser_download_url: release.securityReport.url + ".sha256" },
+        { name: release.securityReport.name, state: "uploaded", browser_download_url: release.securityReport.url, digest: `sha256:${release.securityReport.checksum}` },
       ] : []),
     ],
   }));
@@ -169,12 +166,12 @@ async function validate() {
     if (index) assert(compareReleases(feed.releases[index - 1], release) <= 0, "Website releases are not sorted by descending version and build.");
     if (release.asset) {
       assert(links.has(release.asset.url), `Release download is not rendered: ${release.tag}`);
-      assert(links.has(release.checksum.url), `Release checksum is not rendered: ${release.tag}`);
+      assert(html.includes(release.checksum), `Release checksum is not rendered: ${release.tag}`);
     }
     assert(links.has(release.releaseUrl), `Release notes are not rendered: ${release.tag}`);
     for (const file of release.downloads) {
       assert(links.has(file.url), `Platform download is not rendered: ${file.name}`);
-      if (file.checksum) assert(links.has(file.checksum.url), `Platform checksum is not rendered: ${file.name}`);
+      if (file.checksum) assert(html.includes(file.checksum), `Platform checksum is not rendered: ${file.name}`);
     }
   }
   const recommended = feed.releases.find(release => !release.prerelease);
