@@ -37,7 +37,11 @@ pub(crate) fn uninstall_program_files(
     crate::scheduled::wait_for_game_processes(root)?;
     crate::scheduled::check_update_cancelled(root)?;
 
-    let (paths, used_fallback) = program_paths(root, remove_mods)?;
+    let (mut paths, used_fallback) = program_paths(root, remove_mods)?;
+    if paths.iter().any(|path| path.eq_ignore_ascii_case("dinput8.dll"))
+        && shroudforge_loader_config::dinput8_chain::bootstrap_relative(root) == "shroudforge-loader.dll" {
+        paths.push("dinput8-chain.ini".into());
+    }
     log_uninstall(
         root,
         'D',
@@ -136,6 +140,10 @@ pub(crate) fn uninstall_program_files(
         for relative in &paths {
             crate::scheduled::check_update_cancelled(root)?;
             let path = installed_path(root, relative);
+            if relative == "dinput8-chain.ini" {
+                shroudforge_loader_config::dinput8_chain::set_bootstrap_entry(root, false)?;
+                continue;
+            }
             crate::remove_release_files::remove_entry(&path)?;
             remove_empty_program_directories(root, &path);
             if remove_mods && mod_relative_path(relative).is_some() {
@@ -354,6 +362,24 @@ fn program_paths(root: &Path, remove_mods: bool) -> Result<(Vec<String>, bool), 
             .iter()
             .map(|relative| (*relative).to_owned()),
     );
+    let mut owned_paths = Vec::with_capacity(paths.len());
+    for relative in paths {
+        if INJECTION_FILES.iter().any(|name| relative.eq_ignore_ascii_case(name)) {
+            let actual = installed_path(root, &relative);
+            if actual.exists() {
+                let expected = manifest.as_ref().and_then(|manifest|
+                    crate::read_managed_release_files::recorded_digest(manifest, &relative));
+                if !expected.map(|digest|
+                    crate::read_managed_release_files::file_matches_digest(&actual, digest))
+                    .transpose().map_err(|error| error.to_string())?.unwrap_or(false) {
+                    log_uninstall(root, 'W', &format!("Preserving DLL without matching release digest: {}", actual.display()));
+                    continue;
+                }
+            }
+        }
+        owned_paths.push(relative);
+    }
+    let mut paths = owned_paths;
     if remove_mods {
         collect_mod_paths(root, &mut paths)?;
     }
@@ -619,6 +645,26 @@ fn log_uninstall(root: &Path, level: char, message: &str) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn uninstall_keeps_a_foreign_root_proxy_and_removes_only_the_verified_alias() {
+        use sha2::{Digest, Sha256};
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir_all(root.path().join("shroudforge")).unwrap();
+        fs::write(root.path().join("dinput8.dll"), b"Kiln").unwrap();
+        fs::write(root.path().join("shroudforge-loader.dll"), b"SF").unwrap();
+        fs::write(root.path().join("dinput8-chain.ini"), "[Kiln]\nshroudforge-loader.dll\n").unwrap();
+        fs::write(root.path().join("shroudforge/version.json"), serde_json::to_vec(&serde_json::json!({
+            "managedPaths":["dinput8.dll","shroudforge/version.json"],
+            "files":{"dinput8.dll":format!("{:x}", Sha256::digest(b"SF"))}
+        })).unwrap()).unwrap();
+        assert!(program_paths(root.path(), false).unwrap().0.iter().any(|p| p == "dinput8.dll"));
+        fs::write(root.path().join("shroudforge-loader.dll"), b"foreign alias").unwrap();
+        assert!(!program_paths(root.path(), false).unwrap().0.iter().any(|p| p == "dinput8.dll"));
+        fs::write(root.path().join("dinput8-chain.ini"), "").unwrap();
+        assert!(!program_paths(root.path(), false).unwrap().0.iter().any(|p| p == "dinput8.dll"));
+        assert_eq!(fs::read(root.path().join("dinput8.dll")).unwrap(), b"Kiln");
+    }
+
     use super::{mod_relative_path, program_paths, reset_loader_settings};
     use std::fs;
 

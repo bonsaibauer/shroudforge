@@ -6,6 +6,17 @@ DWORD WINAPI Prepare(void*) {
     auto library = LoadLibraryW(L"version.dll");
     if (!library) { StartupGate::Complete(false); return 1; }
     FreeLibrary(library);
+    wchar_t chained[32768]{};
+    if (GetEnvironmentVariableW(L"SF_GATE_TEST_CHAIN", chained, 32768)) {
+        HMODULE self{};
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&Prepare), &self);
+        // The second gate does not chain back into itself.
+        if (GetModuleHandleW(chained) != self && !LoadLibraryW(chained)) {
+            StartupGate::Complete(false);
+            return 1;
+        }
+    }
     Sleep(100);
     wchar_t fail[2]{};
     StartupGate::Complete(GetEnvironmentVariableW(L"SF_GATE_TEST_FAIL", fail, 2) == 0);

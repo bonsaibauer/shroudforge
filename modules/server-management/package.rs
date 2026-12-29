@@ -44,6 +44,7 @@ pub struct Plan {
     previous: BTreeMap<String, String>,
     published: BTreeMap<String, Option<String>>,
     server_release: [Option<String>; 3],
+    bootstrap: String,
 }
 
 const MOD_CONFIGS: [&str; 2] = ["mod.json", "extended.mod.json"];
@@ -381,6 +382,21 @@ impl Package {
         };
         let mut listings = BTreeMap::new();
         listings.insert(String::new(), server.list("")?);
+        let mut bootstrap = DLL;
+        if server_release {
+            let root_files = &listings[""];
+            if root_files.iter().any(|name| name == "dinput8-chain.ini") {
+                let bytes = server.read("dinput8-chain.ini", 256 * 1024)?;
+                if shroudforge_loader_config::dinput8_chain::parse_bytes(&bytes, "Kiln")?
+                    .into_iter().any(|entry| entry.is_ok_and(|entry| entry.eq_ignore_ascii_case("shroudforge-loader.dll"))) {
+                    bootstrap = "shroudforge-loader.dll";
+                }
+            }
+            if bootstrap == DLL && root_files.iter().any(|name| name == DLL)
+                && shroudforge_loader_config::dinput8_chain::is_kiln_proxy(&server.read(DLL, MAX)?) {
+                return Err("Kiln owns dinput8.dll. Add shroudforge-loader.dll to dinput8-chain.ini [Chain] before remote deployment".into());
+            }
+        }
         let mut plan = Plan {
             version: self.manifest["version"]
                 .as_str()
@@ -397,8 +413,10 @@ impl Package {
             previous: BTreeMap::new(),
             published: BTreeMap::new(),
             server_release: [status.version, status.build, status.game_version],
+            bootstrap: bootstrap.into(),
         };
-        for (path, data) in &self.files {
+        for (artifact, data) in &self.files {
+            let path = if artifact == DLL { &plan.bootstrap } else { artifact };
             let mut dir = String::new();
             let mut exists = true;
             for part in path.split('/') {
@@ -435,7 +453,7 @@ impl Package {
                     .is_some_and(|target| target.previous.is_some());
                 if path != MANIFEST
                     && !replaces_selected_mod
-                    && old["files"][path] != digest
+                    && old["files"][artifact] != digest
                     && !(repairing_files && allowed(path))
                 {
                     return Err(format!("Unmanaged or locally modified file: {path}"));
@@ -510,7 +528,8 @@ impl Package {
             let plan = serde_json::to_vec(confirmed).map_err(message)?;
             server.upload(&format!("{staging}/plan.json"), &plan)?;
             for (i, path) in confirmed.changes.iter().enumerate() {
-                let Some(data) = self.files.get(path) else {
+                let artifact = if path == &confirmed.bootstrap { DLL } else { path.as_str() };
+                let Some(data) = self.files.get(artifact) else {
                     continue;
                 };
                 let tmp = format!("{staging}/{i}.new");
@@ -562,7 +581,8 @@ impl Package {
                 } else if exists {
                     return Err(format!("Destination appeared during transfer: {path}"));
                 }
-                let Some(expected) = self.files.get(path) else {
+                let artifact = if path == &confirmed.bootstrap { DLL } else { path.as_str() };
+                let Some(expected) = self.files.get(artifact) else {
                     continue;
                 };
                 let temp = format!("{staging}/{i}.new");

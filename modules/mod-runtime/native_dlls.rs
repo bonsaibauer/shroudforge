@@ -59,6 +59,7 @@ fn executor() -> Result<&'static Executor, String> {
                         let (handle, result) = load_library(&root, &entry);
                         // The optional bridge export runs right after the load, still in load order.
                         let result = result.and_then(|()| match handle {
+                            Some(_) if entry.source == "chain" => Ok(false),
                             Some(handle) => crate::native_bridge::initialize(
                                 handle,
                                 entry.mod_id.as_deref(),
@@ -348,34 +349,18 @@ fn path_key(path: &Path) -> String {
 }
 
 #[cfg(windows)]
-fn load_library(root: &Path, entry: &DllLoadEntry) -> (Option<isize>, Result<(), String>) {
+fn load_library(_root: &Path, entry: &DllLoadEntry) -> (Option<isize>, Result<(), String>) {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::{
         Foundation::HMODULE,
         System::LibraryLoader::{
-            GetModuleHandleW, GetProcAddress, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
+            GetProcAddress, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR, LoadLibraryExW,
         },
     };
     type SetDinputProvider = unsafe extern "system" fn(HMODULE) -> i32;
     let provider_setter: Option<SetDinputProvider> = if entry.mode == DllLoadMode::Dinput8 {
-        // dinput8.dll is the sole ShroudForge entry and owns the DirectInput IAT
-        // dispatcher. Resolve that installation's module explicitly.
-        let host_path = match root.join("dinput8.dll").canonicalize() {
-            Ok(path) => path,
-            Err(error) => {
-                return (
-                    None,
-                    Err(format!(
-                        "ShroudForge's DirectInput chain host could not be resolved in the game folder: {error}. Install the matching ShroudForge dinput8.dll and restart"
-                    )),
-                );
-            }
-        };
-        let host_name: Vec<u16> = host_path.as_os_str().encode_wide().chain(Some(0)).collect();
-        tracing::trace!(target: "shroudforge::dll_manager", host = %host_path.display(),
-            "Looking up the installation's DirectInput chain host");
-        let host = unsafe { GetModuleHandleW(host_name.as_ptr()) };
+        let host = shroudforge_loader_config::paths::runtime_module();
         let setter = if host.is_null() {
             None
         } else {
@@ -388,6 +373,10 @@ fn load_library(root: &Path, entry: &DllLoadEntry) -> (Option<isize>, Result<(),
     } else {
         None
     };
+    if entry.source == "chain" && shroudforge_loader_config::dinput8_chain::is_bootstrap(&entry.path) {
+        tracing::debug!(target: "shroudforge::dll_manager", dll = %entry.path.display(), "Skipped another copy of ShroudForge in the chain");
+        return (None, Ok(()));
+    }
     let wide_path: Vec<u16> = entry
         .path
         .as_os_str()

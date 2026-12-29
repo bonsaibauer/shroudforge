@@ -58,7 +58,7 @@ foreach(export_name IN LISTS runtime_api_exports)
     math(EXPR shroudforge_export_ordinal "${shroudforge_export_ordinal} + 1")
 endforeach()
 foreach(export_name IN ITEMS
-    ShroudforgeGameProfileDiscoveryLog ShroudforgeStop ShroudforgeSetDinput8Provider)
+    ShroudforgeGameProfileDiscoveryLog ShroudforgeStop ShroudforgeSetDinput8Provider ShroudforgeChainInfo)
     string(APPEND shroudforge_definition "${export_name} @${shroudforge_export_ordinal}\n")
     math(EXPR shroudforge_export_ordinal "${shroudforge_export_ordinal} + 1")
 endforeach()
