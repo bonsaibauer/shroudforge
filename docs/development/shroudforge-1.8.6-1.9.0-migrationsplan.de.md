@@ -2,11 +2,13 @@
 
 ## Ziel und Ablauf
 
-1.8.6 bleibt vollständig auf der bisherigen Spielordner-Architektur. Das Update verschiebt keine Dateien und ersetzt den vorhandenen Updater nicht. In der Updates-Seite gibt es eine Aktion für den Desktop-Installer. Sie prüft zuerst den gewählten Spielordner und dessen `version.json`-Manifest. Ist die Installation geeignet, schreibt 1.8.6 den absoluten Spielordner in eine kleine Handoff-Datei und öffnet anschließend die Release-Übersicht. Das funktioniert unter Windows, Linux und macOS. Der Nutzer lädt dort den 1.9.0-Desktop-Installer herunter und installiert ihn.
+1.8.6 bleibt vollständig auf der bisherigen Spielordner-Architektur. Der Übergang erscheint als normaler Eintrag „ShroudForge Desktop“ in der Updates-Liste. Der separate Migrationsknopf und der Befehl `prepare-desktop-migration` wurden mit Commit `8160975d` entfernt. Der Nutzer wählt den Updateeintrag und startet ihn über die vorhandene Installationswarteschlange.
 
-Der Handoff liegt im lokalen Anwendungsdatenordner der Desktop-App. Unter Windows ist das `%LOCALAPPDATA%/com.shroudforge.modloader/migration-handoff.json`, unter Linux `$XDG_DATA_HOME/com.shroudforge.modloader/migration-handoff.json` oder `~/.local/share/com.shroudforge.modloader/migration-handoff.json`, unter macOS `~/Library/Application Support/com.shroudforge.modloader/migration-handoff.json`. Die Datei enthält ein Schema und höchstens 32 Spielordner. Sie enthält keine Mods, Einstellungen oder Spielstände.
+Der Windows-Updater lädt den ausgewählten Plattform-Installer herunter und prüft dessen SHA-256. Beim direkten Start übergibt er den gewählten Spielordner in `%LOCALAPPDATA%/com.shroudforge.modloader/migration-handoff.json`. Die Datei enthält ein Schema und höchstens 32 absolute Spielordner. Sie enthält keine Mods, Einstellungen oder Spielstände. Installer anderer Plattformen können heruntergeladen werden, werden vom Windows-Updater jedoch nicht direkt gestartet.
 
-Der 1.9.0-Installer installiert die Desktop-App in ihrem eigenen Anwendungsordner. Beim ersten Start übernimmt die App gültige Handoff-Einträge in `installations.json`. Zusätzlich entdeckt sie Steam-Installationen. Ein nicht automatisch gefundener Spielordner lässt sich über die Ordnerauswahl hinzufügen. Nach der Auswahl startet der Nutzer die Legacy-Migration über die Updates-Seite.
+Der 1.9.0-Installer installiert die Desktop-App in ihrem eigenen Anwendungsordner. Der Windows-Installer ruft anschließend `--finish-installation` auf und setzt bestehende Client-Installationen über dieselbe Update-Transaktion fort. Diese automatische Client-Fortsetzung stammt aus Commit `64e55d60` im 1.9.0-Branch. Sie benötigt das zum Desktop-Build gehörende veröffentlichte Client-Paket. Die Desktop-App übernimmt gültige Handoff-Einträge in `installations.json` und entdeckt zusätzlich Steam-Installationen. Weitere Spielordner lassen sich über die Ordnerauswahl hinzufügen.
+
+Client und Server können ihren Übergang über die normale Updates-Liste des jeweils ausgewählten Spielordners ausführen. Dafür muss der 1.9.0-Update-Check bei einem gültigen Legacy-Manifest das verwaltete Client- beziehungsweise Serverpaket auswählen. Die Auswahl des weiterhin installierten Legacy-Pakets würde den Übergang blockieren, weil ab 1.9.0 keine Legacy-ZIP mehr veröffentlicht wird. Der Server wird unabhängig vom Client aktualisiert. Ein zusätzlicher Migrationsknopf ist für keinen dieser Abläufe vorgesehen.
 
 Die Migration lädt das passende Client- oder Serverpaket, prüft Release-Manifest und SHA-256 und installiert die Dateien über die vorhandene transaktionale Update-Pipeline. Die Migration endet mit dem 1.9.0-Manifest im Spielordner. Die Desktop-App bleibt separat installiert.
 
@@ -34,7 +36,15 @@ Bei älteren Installationen ohne ausreichendes Eigentumsmanifest darf 1.9.0 kein
 ## Release- und Review-Reihenfolge
 
 1. Den 1.8.6-Bridge-PR in den Branch `1.8.6` übernehmen und veröffentlichen. Bestehende automatische Legacy-Updates bringen ältere Installationen auf den Bridge-Stand.
-2. Den 1.9.0-Migrations-PR auf 1.9.0 prüfen. Der Release muss die Legacy-ZIP sowie die Managed-Client- und Managed-Serverpakete bereitstellen.
-3. Windows testen: 1.8.5-Spielordner wählen, Bridge-Aktion öffnen, 1.9.0-Desktop-Installer ausführen, Handoff importieren, Client und Server migrieren.
-4. Linux und macOS testen: 1.8.6-Handoff prüfen sowie Steam-Installationen erkennen oder benutzerdefinierte Spielordner hinzufügen. Danach dieselbe Managed-Migration ausführen.
+2. Den 1.9.0-Updatepfad prüfen und neue Pakete veröffentlichen. Der Release stellt Managed-Client- und Managed-Serverpakete sowie die Plattform-Installer bereit. Eine Legacy-ZIP wird für 1.9.0 nicht mehr veröffentlicht.
+3. Windows prüfen: Den normalen 1.8.6-Updateeintrag auswählen, den 1.9.0-Desktop-Installer ausführen und die automatische Client-Fortsetzung prüfen. Den Server anschließend separat über seine Updates-Liste aktualisieren.
+4. Linux und macOS prüfen: Steam-Installationen erkennen oder benutzerdefinierte Spielordner hinzufügen. Den Übergang für den ausgewählten Spielordner über die normale Updates-Liste ausführen.
 5. Für jede Plattform Abbruch während Download, Validierung und Dateiersetzung sowie einen erneuten Start nach Rollback prüfen.
+
+## Codeabgleich mit dem 1.9.0-Branch
+
+Der Vergleich mit `A:/Github/shroudforge` hat eine Lücke nach der Entfernung der separaten Migrationsaktion gezeigt. Der normale 1.9.0-Update-Check verwendete für eine vorhandene 1.8.6-Installation weiterhin `Package::Legacy`. Damit suchte er nach der ab 1.9.0 nicht mehr veröffentlichten Legacy-ZIP. Die Korrektur wählt das verwaltete Paket des ausgewählten Spielordners und übergibt die Migrationsfreigabe beim Einreihen und Fortsetzen der vorhandenen Warteschlange.
+
+Vollständig für diese Korrektur gelesen wurden in 1.9.0 `modules/updater/system-updates/fetch_system_release.rs`, `headless_check.rs`, `queue_installation.rs` und `requests.rs`. Gezielte Abgleiche betrafen die Desktop-Einstiege, Paketvalidierung, Release-Veröffentlichung und Git-Historie. In 1.8.6 wurden die Übergabe und die Updateoberfläche mit `show-updates.tsx`, `show-system-installation-actions.tsx` und `list-available-updates.ts` geprüft.
+
+Die 13 vorhandenen Legacy-Prüfungen des Windows-Updaters bestehen einschließlich der erweiterten Client- und Serverpaketauswahl. Ein direkter Aufruf der 1.8.6-Updateberechnung bestätigt den normalen Übergangseintrag und den Updatezähler. Die Suche in den UI-Aufrufern bestätigt, dass der separate Migrationsknopf bereits entfernt ist. `git diff --check` ist in beiden Arbeitsständen erfolgreich. Ein Installerdurchlauf mit neu veröffentlichten Paketen steht aus.
