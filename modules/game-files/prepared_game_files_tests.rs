@@ -625,6 +625,19 @@ fn read_stamp(root: &Path) -> Value {
     crate::config::read_document(root, crate::documents::APPLIED).unwrap()["preparedFiles"].clone()
 }
 
+#[test]
+fn an_incomplete_pass_never_reuses_embedded_file_evidence() {
+    let g = game();
+    record(&g.root, "enshrouded", &inputs("f1", None), &none()).unwrap();
+    let mut applied = crate::config::read_document(&g.root, crate::documents::APPLIED).unwrap();
+    for status in ["preparing", "failed"] {
+        applied["status"] = json!(status);
+        applied["error"] = json!("fixture interrupted");
+        crate::config::write_document(&g.root, crate::documents::APPLIED, &applied).unwrap();
+        assert!(current(&g.root, "enshrouded", &inputs("f1", None)).is_err());
+    }
+}
+
 fn record(
     root: &Path,
     file_name: &str,
@@ -636,7 +649,8 @@ fn record(
         root,
         crate::documents::APPLIED,
         &json!({
-            "schemaVersion": 1, "status": "preparing", "target": file_name, "preparedFiles": stamp
+        "schemaVersion": 1, "status": "applied", "target": file_name, "preparedFiles": stamp,
+        "phase": "prepare", "completedAt": 1, "mods": [], "fingerprint": "0".repeat(64)
         }),
     )
 }

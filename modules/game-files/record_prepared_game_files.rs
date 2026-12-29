@@ -176,6 +176,9 @@ pub fn record(
 /// as before.
 pub fn current(root: &Path, file_name: &str, inputs: &PassInputs) -> Result<(), String> {
     let applied = crate::config::read_document(root, crate::documents::APPLIED)?;
+    if applied["status"] != "applied" || applied["target"] != file_name {
+        return Err("the asset pass is not applied for this target".into());
+    }
     let recorded = &applied["preparedFiles"];
     if recorded["scheme"] != SCHEME {
         return Err("the record is of another scheme".into());
