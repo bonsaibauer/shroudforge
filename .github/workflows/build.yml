@@ -729,7 +729,7 @@ jobs:
           path: security-reports/trivy-filesystem
 
       - name: Download Defender report
-        if: always()
+        if: always() && needs.defender.result != 'skipped'
         continue-on-error: true
         uses: actions/download-artifact@v7
         with:
@@ -737,7 +737,7 @@ jobs:
           path: security-reports/defender
 
       - name: Download ClamAV report
-        if: always()
+        if: always() && needs.clamav.result != 'skipped'
         continue-on-error: true
         uses: actions/download-artifact@v7
         with:
