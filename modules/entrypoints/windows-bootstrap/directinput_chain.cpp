@@ -9,6 +9,9 @@
 #include <mutex>
 #include <vector>
 
+extern "C" HRESULT WINAPI DirectInput8Create(
+    HINSTANCE, DWORD, const GUID*, void**, void*);
+
 namespace {
 using DirectInput8CreateFunction = HRESULT (WINAPI*)(
     HINSTANCE, DWORD, const GUID*, void**, void*);
@@ -22,6 +25,29 @@ std::atomic<unsigned long> module_generation{};
 std::atomic<unsigned long> patched_generation{~0UL};
 std::mutex refresh_mutex;
 thread_local bool in_provider{};
+
+HMODULE system_directinput() {
+    static std::once_flag initialized;
+    static HMODULE module{};
+    std::call_once(initialized, [] {
+        wchar_t directory[32768]{};
+        const auto length = GetSystemDirectoryW(directory, static_cast<UINT>(std::size(directory)));
+        if (!length || length >= std::size(directory)) return;
+        const auto path = std::filesystem::path(directory) / L"dinput8.dll";
+        // Never resolve the game-root proxy as its own system implementation.
+        module = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if (module) {
+            original_create.store(reinterpret_cast<void*>(GetProcAddress(module, "DirectInput8Create")),
+                std::memory_order_release);
+        }
+    });
+    return module;
+}
+
+FARPROC system_directinput_export(const char* name) {
+    const auto module = system_directinput();
+    return module ? GetProcAddress(module, name) : nullptr;
+}
 
 struct IatPatch {
     void** slot{};
@@ -209,6 +235,8 @@ bool patch_module_imports(HMODULE module, std::size_t image_size,
 
             if (replace_create) {
                 if (current == reinterpret_cast<void*>(&DirectInput8CreateDispatch)) continue;
+                // Calls through our exported proxy already reach this dispatcher.
+                if (current == reinterpret_cast<void*>(&DirectInput8Create)) continue;
                 auto expected = static_cast<void*>(current);
                 if (!expected || expected == reinterpret_cast<void*>(&DirectInput8CreateDispatch)) continue;
                 void* unset{};
@@ -293,7 +321,8 @@ bool refresh_loaded_modules(std::string& error) {
 extern "C" BOOL WINAPI ShroudforgeSetDinput8Provider(HMODULE module) {
     if (!module || module == BootstrapImplementation::self_module) return FALSE;
     const auto create = GetProcAddress(module, "DirectInput8Create");
-    if (!create || create == reinterpret_cast<FARPROC>(&DirectInput8CreateDispatch) ||
+    if (!create || create == reinterpret_cast<FARPROC>(&DirectInput8Create) ||
+        create == reinterpret_cast<FARPROC>(&DirectInput8CreateDispatch) ||
         create == reinterpret_cast<FARPROC>(original_create.load(std::memory_order_acquire))) return FALSE;
     void* expected{};
     if (provider_create.compare_exchange_strong(expected, reinterpret_cast<void*>(create),
@@ -303,10 +332,7 @@ extern "C" BOOL WINAPI ShroudforgeSetDinput8Provider(HMODULE module) {
 
 namespace DirectInputChain {
 bool Install(std::string& error) {
-    if (!provider_create.load(std::memory_order_acquire)) return true;
-
-    auto* system_dinput = GetModuleHandleW(L"dinput8.dll");
-    if (!system_dinput) system_dinput = LoadLibraryW(L"dinput8.dll");
+    const auto system_dinput = system_directinput();
     if (!system_dinput) {
         error = "Windows could not load its DirectInput library: " + std::to_string(GetLastError());
         return false;
@@ -317,6 +343,8 @@ bool Install(std::string& error) {
         return false;
     }
     original_create.store(reinterpret_cast<void*>(create), std::memory_order_release);
+
+    if (!provider_create.load(std::memory_order_acquire)) return true;
 
     const auto kernel32 = GetModuleHandleW(L"kernel32.dll");
     const auto getproc = kernel32 ? GetProcAddress(kernel32, "GetProcAddress") : nullptr;
@@ -363,4 +391,43 @@ void Shutdown() {
         : nullptr;
     if (unregister_notification) unregister_notification(cookie);
 }
+}
+
+// Match the six Windows DirectInput exports and their ordinals. Lazy system
+// loading happens on an API call or the preparation worker, never in DllMain.
+extern "C" HRESULT WINAPI DirectInput8Create(
+        HINSTANCE instance, DWORD version, const GUID* interface_id,
+        void** output, void* outer) {
+    if (!system_directinput()) return E_FAIL;
+    return DirectInput8CreateDispatch(instance, version, interface_id, output, outer);
+}
+
+extern "C" HRESULT WINAPI DllCanUnloadNow() {
+    const auto function = reinterpret_cast<HRESULT (WINAPI*)()>(
+        system_directinput_export("DllCanUnloadNow"));
+    return function ? function() : E_FAIL;
+}
+
+extern "C" HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID iid, void** output) {
+    const auto function = reinterpret_cast<HRESULT (WINAPI*)(REFCLSID, REFIID, void**)>(
+        system_directinput_export("DllGetClassObject"));
+    return function ? function(clsid, iid, output) : E_FAIL;
+}
+
+extern "C" HRESULT WINAPI DllRegisterServer() {
+    const auto function = reinterpret_cast<HRESULT (WINAPI*)()>(
+        system_directinput_export("DllRegisterServer"));
+    return function ? function() : E_FAIL;
+}
+
+extern "C" HRESULT WINAPI DllUnregisterServer() {
+    const auto function = reinterpret_cast<HRESULT (WINAPI*)()>(
+        system_directinput_export("DllUnregisterServer"));
+    return function ? function() : E_FAIL;
+}
+
+extern "C" const void* WINAPI GetdfDIJoystick() {
+    const auto function = reinterpret_cast<const void* (WINAPI*)()>(
+        system_directinput_export("GetdfDIJoystick"));
+    return function ? function() : nullptr;
 }

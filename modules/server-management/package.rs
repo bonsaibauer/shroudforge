@@ -9,7 +9,7 @@ use std::{
 };
 
 const MANIFEST: &str = "shroudforge/version.json";
-const DLL: &str = "dbghelp.dll";
+const DLL: &str = "dinput8.dll";
 const MAX: u64 = 256 * 1024 * 1024;
 const UPLOAD: &str = "shroudforge/.upload";
 
@@ -452,7 +452,9 @@ impl Package {
             && let Some(paths) = old["managedPaths"].as_array()
         {
             for path in paths.iter().filter_map(Value::as_str) {
-                if !allowed(path) || self.files.contains_key(path) {
+                if (!allowed(path) && !matches!(path, "dbghelp.dll" | "winmm.dll"))
+                    || self.files.contains_key(path)
+                {
                     continue;
                 }
                 let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));

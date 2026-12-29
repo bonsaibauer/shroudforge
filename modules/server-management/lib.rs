@@ -76,7 +76,9 @@ impl Connection {
         mods.sort();
         let status = Status {
             installed: has_manifest
-                || (root.iter().any(|name| name == "dbghelp.dll")
+                || (root
+                    .iter()
+                    .any(|name| matches!(name.as_str(), "dinput8.dll" | "dbghelp.dll"))
                     && data
                         .iter()
                         .any(|name| matches!(name.as_str(), "config" | "runtime" | "licenses"))),

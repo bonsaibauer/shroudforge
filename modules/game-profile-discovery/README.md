@@ -1,7 +1,7 @@
 # Game Profile Discovery
 
 This module prepares experimental `beta_*` game profiles inside the existing
-external JSON catalog. It is statically linked into `dbghelp.dll`,
+external JSON catalog. It is statically linked into `dinput8.dll`,
 with no separate DLL, interpreter, scheduler, or configuration reader.
 
 The loader configuration owns `modules.gameProfileDiscovery.enabled`, which
@@ -141,7 +141,7 @@ operation gates remain responsible for actual calls. An update that changes a
 required private layout or original code contract may need fresh manual
 investigation. The report identifies the missing field and evidence.
 
-The production path runs inside the native runtime linked into `dbghelp.dll`,
+The production path runs inside the native runtime linked into `dinput8.dll`,
 including its Windows runtime under Proton. It starts no PowerShell, Python, external
 disassembler or desktop automation. Development capture reports can inform
 new proof rules, but their ranked candidates never authorize runtime calls.

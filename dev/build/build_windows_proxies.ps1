@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $output = Join-Path $root 'build/x64'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
-Remove-Item -LiteralPath (Join-Path $output 'winmm.dll'),(Join-Path $output 'dinput8.dll') -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath (Join-Path $output 'winmm.dll'),(Join-Path $output 'dbghelp.dll') -Force -ErrorAction SilentlyContinue
 $cargoTargetPath = if ([IO.Path]::IsPathRooted($CargoTargetDir)) { [IO.Path]::GetFullPath($CargoTargetDir) } else { [IO.Path]::GetFullPath((Join-Path $root $CargoTargetDir)) }
 $cachePath = $null
 $fileNames = @('dbghelp-proxy.lib')

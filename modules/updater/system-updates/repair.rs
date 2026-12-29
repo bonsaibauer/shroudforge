@@ -39,7 +39,7 @@ pub fn missing_required_files(root: &Path) -> Vec<String> {
         Some(_) => return vec![version_manifest.into()],
         None => false,
     };
-    if managed && !paths.contains(&"dbghelp.dll") {
+    if managed && !paths.contains(&"dinput8.dll") && !paths.contains(&"dbghelp.dll") {
         return vec![version_manifest.into()];
     }
     paths
