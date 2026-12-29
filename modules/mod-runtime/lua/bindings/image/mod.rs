@@ -103,10 +103,16 @@ fn lua_encode_texture(lua: &mlua::Lua, args: FunctionArgs) -> mlua::Result<Buffe
 
     // in a pregame pass, block-compressed formats on several threads, with the same bytes
     encode_in_strips::encode_with_threads(
-        format, width, height, image.inner(), &mut encoded,
-        lua.app_data_ref::<crate::session::AppState>().unwrap().texture_encode_threads(),
+        format,
+        width,
+        height,
+        image.inner(),
+        &mut encoded,
+        lua.app_data_ref::<crate::session::AppState>()
+            .unwrap()
+            .texture_encode_threads(),
     )
-        .map_err(|e| LuaError::generic(format!("failed to encode image: {e}",)))?;
+    .map_err(|e| LuaError::generic(format!("failed to encode image: {e}",)))?;
 
     Ok(Buffer::wrap(encoded))
 }
