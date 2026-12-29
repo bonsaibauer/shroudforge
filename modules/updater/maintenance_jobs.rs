@@ -64,6 +64,7 @@ enum Action {
     MigrateLegacySchematics,
     MigrateLegacyEventLevels,
     MigrateLegacyToggleKeys,
+    MigrateLegacyShroudforgeDlls,
     MigrateModuleTargetVisibility,
     NormalizeWikiRefreshInterval,
     UpdateLoaderSettings,
@@ -80,6 +81,7 @@ impl Action {
                 | Self::MigrateLegacySchematics
                 | Self::MigrateLegacyEventLevels
                 | Self::MigrateLegacyToggleKeys
+                | Self::MigrateLegacyShroudforgeDlls
                 | Self::MigrateModuleTargetVisibility
                 | Self::NormalizeWikiRefreshInterval
                 | Self::UpdateLoaderSettings
@@ -88,7 +90,7 @@ impl Action {
 }
 
 // Key required jobs by ID so multiple JSON jobs can share a generic action.
-const REQUIRED_MIGRATIONS: [(Trigger, &str, Action, u32); 12] = [
+const REQUIRED_MIGRATIONS: [(Trigger, &str, Action, u32); 13] = [
     (
         Trigger::BeforeUpdate,
         "migration.legacy-update-backups",
@@ -136,6 +138,12 @@ const REQUIRED_MIGRATIONS: [(Trigger, &str, Action, u32); 12] = [
         "migration.legacy-toggle-key-settings",
         Action::MigrateLegacyToggleKeys,
         1,
+    ),
+    (
+        Trigger::AfterInstall,
+        "migration.legacy-shroudforge-dlls",
+        Action::MigrateLegacyShroudforgeDlls,
+        2,
     ),
     (
         Trigger::AfterInstall,
@@ -220,6 +228,10 @@ const DEFAULT_JOBS: &[(&str, &str)] = &[
     (
         "migrate-legacy-toggle-key-settings.json",
         include_str!("migrate-legacy-toggle-key-settings.json"),
+    ),
+    (
+        "migrate-legacy-shroudforge-dlls.json",
+        include_str!("migrate-legacy-shroudforge-dlls.json"),
     ),
     (
         "migrate-module-target-visibility.json",
@@ -310,7 +322,6 @@ fn enqueue_for_trigger(root: &Path, trigger: Trigger) -> Result<(), String> {
     })
 }
 
-#[cfg(windows)]
 pub(crate) fn run_after_install(root: &Path) -> Result<(), String> {
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -340,6 +351,11 @@ pub(crate) fn run_after_install(root: &Path) -> Result<(), String> {
         crate::run_update_queue(root)?;
     }
     enqueue_for_trigger(root, Trigger::AfterInstall)?;
+    #[cfg(windows)]
+    let game_running = !crate::scheduled::running_game_processes(root)?.is_empty();
+    #[cfg(not(windows))]
+    let game_running = false;
+    let mut dll_cleanup_deferred = false;
     let mut ids = crate::update_queue_storage::read_update_queue_value(root)["items"]
         .as_array()
         .into_iter()
@@ -348,6 +364,11 @@ pub(crate) fn run_after_install(root: &Path) -> Result<(), String> {
             item["kind"] == "maintenance"
                 && Trigger::from_queue(&item["trigger"]) == Trigger::AfterInstall
                 && item["state"] == "queued"
+        })
+        .filter(|item| {
+            let defer = game_running && item["operation"] == "MigrateLegacyShroudforgeDlls";
+            dll_cleanup_deferred |= defer;
+            !defer
         })
         .filter_map(|item| item["id"].as_str().map(str::to_owned))
         .collect::<Vec<_>>();
@@ -416,13 +437,21 @@ pub(crate) fn run_after_install(root: &Path) -> Result<(), String> {
         }
     }
 
+    if dll_cleanup_deferred {
+        let _ = shroudforge_logging::append(
+            root,
+            'I',
+            "updater",
+            "DLL cleanup remains pending until the game exits. Settings migrations completed without waiting for the game.",
+        );
+        return Ok(());
+    }
     crate::update_queue_storage::update_update_queue(root, |queue| {
         queue["lastAfterInstall"] = receipt;
         Ok(())
     })
 }
 
-#[cfg(windows)]
 fn read_install_receipt(root: &Path) -> Result<Option<serde_json::Value>, String> {
     let Some(updates) = shroudforge_loader_config::config::read_state_section(root, "updates")?
     else {
@@ -493,6 +522,9 @@ pub(crate) fn execute(root: &Path, item: &serde_json::Value) -> Result<(), Strin
         }
         Action::MigrateLegacyEventLevels => migrate_legacy_event_levels(root)?,
         Action::MigrateLegacyToggleKeys => migrate_legacy_toggle_keys(root)?,
+        Action::MigrateLegacyShroudforgeDlls => {
+            crate::migrate_legacy_shroudforge_dlls(root)?;
+        }
         Action::MigrateModuleTargetVisibility => {
             shroudforge_loader_config::config::migrate_module_target_visibility(root)?;
         }
@@ -524,6 +556,7 @@ fn action_from_item(item: &serde_json::Value) -> Result<Action, String> {
         Some("MigrateLegacySchematics") => Ok(Action::MigrateLegacySchematics),
         Some("MigrateLegacyEventLevels") => Ok(Action::MigrateLegacyEventLevels),
         Some("MigrateLegacyToggleKeys") => Ok(Action::MigrateLegacyToggleKeys),
+        Some("MigrateLegacyShroudforgeDlls") => Ok(Action::MigrateLegacyShroudforgeDlls),
         Some("MigrateModuleTargetVisibility") => Ok(Action::MigrateModuleTargetVisibility),
         Some("NormalizeWikiRefreshInterval") => Ok(Action::NormalizeWikiRefreshInterval),
         Some("UpdateLoaderSettings") => Ok(Action::UpdateLoaderSettings),
@@ -962,6 +995,11 @@ fn discover(root: &Path) -> JobCatalog {
                         errors.push(error);
                     }
                 }
+                "migrate-legacy-shroudforge-dlls.json" => {
+                    if let Err(error) = upgrade_legacy_shroudforge_dlls_job_revision(&path) {
+                        errors.push(error);
+                    }
+                }
                 "migrate-legacy-update-files.json" => {
                     if let Err(error) = upgrade_legacy_update_files_job_revision(&path) {
                         errors.push(error);
@@ -1118,6 +1156,33 @@ fn upgrade_legacy_update_files_job_revision(path: &Path) -> Result<(), String> {
     job["name"] = serde_json::json!("Migrate legacy updater files");
     job["description"] = serde_json::json!(
         "Removes the previous scheduled task and its per-installation AppData cache, then finishes pending requests from older updater versions."
+    );
+    let contents = serde_json::to_vec_pretty(&job)
+        .map_err(|error| format!("cannot encode maintenance job {}: {error}", path.display()))?;
+    fs::write(path, contents)
+        .map_err(|error| format!("cannot update maintenance job {}: {error}", path.display()))
+}
+
+fn upgrade_legacy_shroudforge_dlls_job_revision(path: &Path) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|error| format!("cannot inspect maintenance job {}: {error}", path.display()))?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(format!(
+            "cannot upgrade non-regular maintenance job {}",
+            path.display()
+        ));
+    }
+    let mut job = read_json(path)?;
+    if job["id"] != "migration.legacy-shroudforge-dlls"
+        || job["action"] != "migrate-legacy-shroudforge-dlls"
+        || job["revision"] != 1
+        || job["trigger"] != "after-install"
+    {
+        return Ok(());
+    }
+    job["revision"] = serde_json::json!(2);
+    job["description"] = serde_json::json!(
+        "Removes obsolete ShroudForge DLLs only when their SHA-256 matches a verified prior release. Preserves every DLL managed by the installed release."
     );
     let contents = serde_json::to_vec_pretty(&job)
         .map_err(|error| format!("cannot encode maintenance job {}: {error}", path.display()))?;

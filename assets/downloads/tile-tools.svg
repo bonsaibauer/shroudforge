@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" role="img" aria-labelledby="title" width="200" height="148" viewBox="0 0 200 148">
+  <title id="title">CLI &amp; ZIP</title>
+  <desc>Server / Manual. ShroudForge terminal icon.</desc>
+  <defs>
+    <linearGradient id="surface" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop stop-color="#172e2c"/>
+      <stop offset="100%" stop-color="#161b20"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="198" height="146" rx="16" fill="url(#surface)" stroke="#91e4cd" stroke-opacity=".55" stroke-width="2"/>
+  <rect x="74" y="15" width="52" height="52" rx="12" fill="#f3f6f7"/>
+  <svg x="83" y="24" width="34" height="34" viewBox="0 0 40 40"><rect x="4" y="7" width="32" height="26" rx="5" fill="none" stroke="#154d42" stroke-width="2"/><path d="m11 15 5 5-5 5m10 0h8" fill="none" stroke="#154d42" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <g font-family="Inter, Segoe UI, sans-serif" text-anchor="middle">
+    <text x="100" y="97" fill="#f3f6f7" font-size="29" font-weight="700">CLI &amp; ZIP</text>
+    <text x="100" y="122" fill="#c6d2d7" font-size="17">Server / Manual</text>
+  </g>
+  <path d="M92 137h16" stroke="#91e4cd" stroke-width="2" stroke-linecap="round"/>
+</svg>

@@ -191,8 +191,7 @@ return {}
     .unwrap();
     run_startup(&game.0).unwrap();
     assert_eq!(game.record()["status"], "applied", "{}", game.record());
-    let path = shroudforge_game_assets::prepared_stamp::record_path(&game.0, "enshrouded");
-    let record: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let record = game.record()["preparedFiles"].clone();
     let touched: Vec<(String, String, bool)> = record["exports"]["touched"]
         .as_array()
         .unwrap()

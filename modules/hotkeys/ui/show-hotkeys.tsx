@@ -32,7 +32,7 @@ function hotkeyRows(data: Snapshot): HotkeyRow[] {
       conflictId: `modules.${module}.toggleKey`,
       owner: module,
       label: '',
-      binding: keybindText(preferences.toggleKey),
+      binding: keybindText('toggleKey' in preferences ? preferences.toggleKey : null),
       enabled: client && preferences.enabled !== false,
       assessmentTarget: { scope: 'module', module },
       save: (binding) => postRequest('save-setting', {

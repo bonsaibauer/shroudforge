@@ -10,6 +10,10 @@
     "completedAt": { "type": "integer", "minimum": 0 },
     "error": { "type": "string", "minLength": 1 },
     "fingerprint": {"type":"string","pattern":"^[0-9a-f]{64}$"},
+    "preparedFiles": {
+      "description": "Evidence captured by game-files after a successful pass, embedded by the existing APPLIED writer.",
+      "type": ["object", "null"]
+    },
     "mods": { "type": "array", "items": { "type": "object", "required": ["id", "version"] } }
   },
   "allOf": [

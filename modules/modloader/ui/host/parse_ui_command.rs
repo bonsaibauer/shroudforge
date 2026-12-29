@@ -135,7 +135,14 @@ pub(crate) enum Command {
     SaveModSettings(String, serde_json::Value, String, String),
     AssessHotkey(HotkeyAssessmentTarget, String),
     SaveSettings(UiSettings, String),
-    SaveSetting(String, Option<String>, String, serde_json::Value, Option<String>, String),
+    SaveSetting(
+        String,
+        Option<String>,
+        String,
+        serde_json::Value,
+        Option<String>,
+        String,
+    ),
     RemoteAdminLogin(String, String),
     BrowsePath(String, String),
     OpenPath(String, String),
@@ -248,7 +255,11 @@ pub(crate) fn parse_ui_command(value: UiCommand, desktop: bool, server: bool) ->
         },
         "save-setting" => match (value.scope, value.key) {
             (Some(scope), Some(key)) => {
-                if value.target.as_deref().is_some_and(|target| !matches!(target, "local" | "server")) {
+                if value
+                    .target
+                    .as_deref()
+                    .is_some_and(|target| !matches!(target, "local" | "server"))
+                {
                     return None;
                 }
                 Command::SaveSetting(

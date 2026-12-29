@@ -12,29 +12,43 @@ const MAX_LOCAL_REQUEST_BATCH: usize = 8;
 // The P2P layer expires requests after 30 seconds. Give it five seconds to
 // deliver that definitive result before the local bridge reports its own timeout.
 const LOCAL_RESPONSE_TIMEOUT: Duration = Duration::from_secs(35);
+const MAILBOX_RESPONSE_TIMEOUT: Duration = Duration::from_secs(40);
 
 pub(crate) struct Request {
     pub(crate) value: Value,
     pub(crate) response: Sender<Value>,
 }
 
-static REQUESTS: OnceLock<Mutex<Receiver<Request>>> = OnceLock::new();
+static REQUESTS: OnceLock<(SyncSender<Request>, Mutex<Receiver<Request>>)> = OnceLock::new();
+#[cfg(windows)]
+static MAILBOX_IN_FLIGHT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn mailbox_directory(root: &std::path::Path) -> std::path::PathBuf {
+    shroudforge_loader_config::paths::runtime_dir(root).join("remote-ui-mailbox")
+}
 
 pub(crate) fn start() {
     let _ = REQUESTS.get_or_init(|| {
         let (sender, receiver) = mpsc::sync_channel(MAX_LOCAL_REQUEST_QUEUE);
         #[cfg(windows)]
-        std::thread::spawn(move || serve(sender, std::process::id()));
-        #[cfg(not(windows))]
-        let _ = sender;
-        Mutex::new(receiver)
+        std::thread::spawn({
+            let sender = sender.clone();
+            move || serve(sender, std::process::id())
+        });
+        (sender, Mutex::new(receiver))
     });
 }
 
-pub(crate) fn drain() -> Vec<Request> {
-    let Some(receiver) = REQUESTS.get() else {
+pub(crate) fn drain(root: &std::path::Path) -> Vec<Request> {
+    let Some((sender, receiver)) = REQUESTS.get() else {
         return Vec::new();
     };
+    #[cfg(windows)]
+    if shroudforge_loader_config::paths::running_under_wine() {
+        drain_mailbox(root, sender);
+    }
+    #[cfg(not(windows))]
+    let _ = (root, sender);
     let Ok(receiver) = receiver.lock() else {
         return Vec::new();
     };
@@ -58,35 +72,199 @@ pub fn submit(root: &std::path::Path, value: &Value) -> Result<Value, String> {
         "Remote UI request accepted by the local bridge"
     );
     #[cfg(windows)]
-    {
-        let result = request(runtime_pid, &bytes);
-        match &result {
-            Ok(response) => tracing::debug!(
-                target: "shroudforge::network",
-                request_id = %request_id,
-                request_kind = %request_kind,
-                success = response["success"] == true,
-                authorized = response["authorized"]
-                    .as_bool()
-                    .unwrap_or(response["success"] == true),
-                elapsed_ms = started.elapsed().as_millis() as u64,
-                "Remote UI result returned to the local Modloader UI"
-            ),
-            Err(error) => tracing::warn!(
-                target: "shroudforge::network",
-                request_id = %request_id,
-                request_kind = %request_kind,
-                elapsed_ms = started.elapsed().as_millis() as u64,
-                %error,
-                "Local bridge request failed before returning a server result"
-            ),
-        }
-        result
-    }
+    let result = request(runtime_pid, &bytes);
     #[cfg(not(windows))]
+    let result = {
+        let _ = runtime_pid;
+        request_via_mailbox(root, &bytes)
+    };
+    match &result {
+        Ok(response) => tracing::debug!(
+            target: "shroudforge::network",
+            request_id = %request_id,
+            request_kind = %request_kind,
+            success = response["success"] == true,
+            authorized = response["authorized"]
+                .as_bool()
+                .unwrap_or(response["success"] == true),
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            "Remote UI result returned to the local Modloader UI"
+        ),
+        Err(error) => tracing::warn!(
+            target: "shroudforge::network",
+            request_id = %request_id,
+            request_kind = %request_kind,
+            elapsed_ms = started.elapsed().as_millis() as u64,
+            %error,
+            "Local bridge request failed before returning a server result"
+        ),
+    }
+    result
+}
+
+#[cfg(not(windows))]
+fn request_via_mailbox(root: &std::path::Path, bytes: &[u8]) -> Result<Value, String> {
+    use std::fs::{self, OpenOptions};
+    use std::io::Write;
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+    let directory = mailbox_directory(root);
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&directory)
+        .map_err(|error| error.to_string())?;
+    if fs::symlink_metadata(&directory)
+        .map_err(|error| error.to_string())?
+        .file_type()
+        .is_symlink()
     {
-        let _ = (runtime_pid, bytes, request_id, request_kind, started);
-        Err("local Modloader runtime requests are supported only on Windows".into())
+        return Err("The local runtime mailbox cannot be a symbolic link".into());
+    }
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))
+        .map_err(|error| error.to_string())?;
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let request = directory.join(format!("request-{id}.json"));
+    let temporary = directory.join(format!("request-{id}.tmp"));
+    let response = directory.join(format!("response-{id}.json"));
+    let result = (|| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&temporary)
+            .map_err(|error| error.to_string())?;
+        file.write_all(bytes).map_err(|error| error.to_string())?;
+        file.flush().map_err(|error| error.to_string())?;
+        drop(file);
+        fs::rename(&temporary, &request).map_err(|error| error.to_string())?;
+        let deadline = Instant::now() + MAILBOX_RESPONSE_TIMEOUT;
+        loop {
+            let response_bytes = match fs::metadata(&response) {
+                Ok(metadata) if metadata.len() > MAX_LOCAL_MESSAGE_BYTES as u64 => {
+                    return Err("Invalid local runtime mailbox response size".into());
+                }
+                Ok(_) => Some(fs::read(&response).map_err(|error| error.to_string())?),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(error) => return Err(error.to_string()),
+            };
+            match response_bytes {
+                Some(bytes) if !bytes.is_empty() && bytes.len() <= MAX_LOCAL_MESSAGE_BYTES => {
+                    return serde_json::from_slice(&bytes).map_err(|error| error.to_string());
+                }
+                Some(_) => return Err("Invalid local runtime mailbox response size".into()),
+                None => {}
+            }
+            if Instant::now() >= deadline {
+                return Err("The local runtime mailbox timed out".into());
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    })();
+    let _ = fs::remove_file(temporary);
+    let _ = fs::remove_file(request);
+    let _ = fs::remove_file(response);
+    result
+}
+
+#[cfg(windows)]
+fn drain_mailbox(root: &std::path::Path, sender: &SyncSender<Request>) {
+    use std::fs;
+    use std::sync::atomic::Ordering;
+    let directory = mailbox_directory(root);
+    let Ok(entries) = fs::read_dir(&directory) else {
+        return;
+    };
+    let mut processed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if (name.starts_with("processing-")
+            || name.starts_with("response-")
+            || name.ends_with(".tmp"))
+            && entry
+                .metadata()
+                .ok()
+                .and_then(|metadata| metadata.modified().ok())
+                .and_then(|modified| modified.elapsed().ok())
+                .is_some_and(|age| age > MAILBOX_RESPONSE_TIMEOUT)
+        {
+            let _ = fs::remove_file(entry.path());
+            continue;
+        }
+        let Some(id) = name
+            .strip_prefix("request-")
+            .and_then(|name| name.strip_suffix(".json"))
+        else {
+            continue;
+        };
+        if id.len() != 32 || !id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            continue;
+        }
+        if processed >= MAX_LOCAL_REQUEST_BATCH {
+            break;
+        }
+        let claimed = directory.join(format!("processing-{id}.json"));
+        if fs::rename(entry.path(), &claimed).is_err() {
+            continue;
+        }
+        processed += 1;
+        let response = directory.join(format!("response-{id}.json"));
+        let metadata = fs::metadata(&claimed);
+        if metadata.as_ref().is_ok_and(|metadata| {
+            metadata
+                .modified()
+                .ok()
+                .and_then(|modified| modified.elapsed().ok())
+                .is_some_and(|age| age > MAILBOX_RESPONSE_TIMEOUT)
+        }) {
+            let _ = fs::remove_file(&claimed);
+            continue;
+        }
+        let result = metadata
+            .map_err(|error| error.to_string())
+            .and_then(|metadata| {
+                if !metadata.is_file() || metadata.len() > MAX_LOCAL_MESSAGE_BYTES as u64 {
+                    Err("Local runtime request is too large".into())
+                } else {
+                    fs::read(&claimed).map_err(|error| error.to_string())
+                }
+            })
+            .and_then(|bytes| {
+                serde_json::from_slice::<Value>(&bytes).map_err(|error| error.to_string())
+            });
+        let _ = fs::remove_file(claimed);
+        if MAILBOX_IN_FLIGHT
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |current| {
+                (current < MAX_LOCAL_REQUEST_QUEUE).then_some(current + 1)
+            })
+            .is_err()
+        {
+            write_mailbox_response(
+                &response,
+                &serde_json::json!({"success":false,"message":"too many local Modloader requests are queued"}),
+            );
+            continue;
+        }
+        let sender = sender.clone();
+        std::thread::spawn(move || {
+            let value = match result {
+                Ok(value) => dispatch(sender, value),
+                Err(error) => serde_json::json!({"success":false,"message":error}),
+            };
+            write_mailbox_response(&response, &value);
+            MAILBOX_IN_FLIGHT.fetch_sub(1, Ordering::AcqRel);
+        });
+    }
+}
+
+#[cfg(windows)]
+fn write_mailbox_response(response: &std::path::Path, value: &Value) {
+    if let Ok(bytes) = serde_json::to_vec(value)
+        && bytes.len() <= MAX_LOCAL_MESSAGE_BYTES
+    {
+        let temporary = response.with_extension("tmp");
+        if std::fs::write(&temporary, bytes).is_ok() {
+            let _ = std::fs::rename(&temporary, response);
+        }
     }
 }
 

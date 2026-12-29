@@ -62,7 +62,7 @@ export function useSystemInstallationActions({
     (item) =>
       activeItem(item.state) &&
       (item.kind === 'installer' ||
-        (item.kind === 'system' &&
+        (item.kind === 'system' && !item.payload?.desktopOnly &&
           (!latestVersion || item.version === latestVersion))),
   )
   const uninstallPending = (queue.items || []).some(
@@ -97,6 +97,7 @@ export function useSystemInstallationActions({
         : 'updater.uninstall.confirmWithoutRestore'
     const confirmation = [
       t(confirmationKey as TranslationKey),
+      ...(purgeData ? [t('updater.uninstall.purgeData')] : []),
       ...(!purgeData && removeMods
         ? [t('updater.uninstall.removeMods')]
         : []),

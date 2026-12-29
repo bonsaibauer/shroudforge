@@ -27,6 +27,7 @@ pub(crate) fn save_setting_to(
             "compactMode"
                 | "reducedMotion"
                 | "showNativeModMenu"
+                | "discordRichPresence"
                 | "zoomPercent"
                 | "usernameMode"
                 | "messageNameFallback"
@@ -78,6 +79,14 @@ pub(crate) fn save_setting_to(
         });
     }
     if scope == "paths" {
+        if key == "mods"
+            && shroudforge_loader_config::client_profiles::identity(
+                &shroudforge_loader_config::config::read_loader(root)?,
+            )["id"]
+                != "default"
+        {
+            return Err("The mods folder is owned by the selected client profile".into());
+        }
         if !matches!(
             key,
             "mods" | "state" | "logs" | "cache" | "exports" | "updates" | "ui" | "runtime"
@@ -153,8 +162,13 @@ pub(crate) fn save_setting_to(
         "modloaderUi" => {
             matches!(
                 key,
-                "enabled" | "startPage" | "remoteTarget" | "toggleKey" | "refreshMilliseconds"
-                    | "vanillaClient" | "vanillaServer"
+                "enabled"
+                    | "startPage"
+                    | "remoteTarget"
+                    | "toggleKey"
+                    | "refreshMilliseconds"
+                    | "vanillaClient"
+                    | "vanillaServer"
             ) || key == "window.position"
         }
         "wiki" => matches!(
@@ -181,7 +195,12 @@ pub(crate) fn save_setting_to(
                 | "onlyChanges"
         ),
         "updates" => key == "enabled",
-        "updates.automatic" => matches!(key, "enabled" | "checkMinutes" | "queueUpdates"),
+        "updates.automatic" => {
+            matches!(key, "enabled" | "checkMinutes" | "queueUpdates")
+                || cfg!(target_os = "linux")
+                    && shroudforge_loader_config::paths::is_dedicated_server(root)
+                    && matches!(key, "serverService" | "serverWindow")
+        }
         "updates.system" => key == "includePrereleases",
         "updates.recycleBin" => matches!(key, "automaticCleanup" | "retentionDays"),
         _ => false,
@@ -190,7 +209,11 @@ pub(crate) fn save_setting_to(
         return Err("unsupported module setting".into());
     }
     if module == "sentry" && key == "settings" {
-        return shroudforge_loader_config::config::save_sentry_settings(root, setting, remote_config);
+        return shroudforge_loader_config::config::save_sentry_settings(
+            root,
+            setting,
+            remote_config,
+        );
     }
     if module == "schematics"
         && key == "conversionMode"

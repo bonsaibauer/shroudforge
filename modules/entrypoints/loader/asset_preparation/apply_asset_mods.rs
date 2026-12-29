@@ -36,9 +36,6 @@ pub(super) fn run_inner(
         shroudforge_api::API_VERSION,
     )
     .map_err(LoaderError::Pregame)?;
-    // The record of the last pass goes before the files it describes change.
-    shroudforge_game_assets::prepared_stamp::forget(game_directory, file_name)
-        .map_err(LoaderError::Pregame)?;
     shroudforge_loader_config::config::write_document(
         game_directory,
         shroudforge_game_assets::documents::APPLIED,
@@ -110,6 +107,8 @@ pub(super) fn run_inner(
                 shroudforge_api::RunArgs {
                     file_name: file_name.into(),
                     options: shroudforge_api::RunOptions {
+                        current_asset_mods: None,
+                        defer_current_commit: false,
                         skip_cache: true,
                         force_patch: true,
                         patch: true,
@@ -156,7 +155,7 @@ pub(super) fn run_inner(
     // API (it checks the switch, not the package's `export` capability), so what the pass used
     // there is recorded with or without a pregame exporter.
     let exports = shroudforge_loader_config::paths::export_dir(game_directory);
-    if let Err(error) = shroudforge_game_assets::prepared_stamp::record(
+    let prepared_files = match shroudforge_game_assets::prepared_stamp::record(
         game_directory,
         file_name,
         &shroudforge_game_assets::prepared_stamp::PassInputs {
@@ -166,14 +165,18 @@ pub(super) fn run_inner(
         },
         &export_touches,
     ) {
-        tracing::warn!(target: "shroudforge::startup", target = file_name, %error,
-            "Could not record the asset pass; the next start applies the asset mods again");
-    }
+        Ok(record) => record,
+        Err(error) => {
+            tracing::warn!(target: "shroudforge::startup", target = file_name, %error,
+                "Could not record the asset pass; the next start applies the asset mods again");
+            serde_json::Value::Null
+        }
+    };
     shroudforge_loader_config::config::write_document(game_directory, shroudforge_game_assets::documents::APPLIED, &serde_json::json!({
         "schemaVersion": 1, "status": "applied", "phase": phase, "target": file_name,
         "fingerprint": fingerprint,
         "completedAt": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs(),
-        "mods": mods
+        "mods": mods, "preparedFiles": prepared_files
     })).map_err(LoaderError::Pregame)?;
     Ok(())
 }

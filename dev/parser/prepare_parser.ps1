@@ -6,6 +6,9 @@ $repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $parserRoot = Join-Path $repositoryRoot 'kfc-parser'
 $patchPath = Join-Path $PSScriptRoot 'parser-integration.patch'
 $integratedRevisions = @(
+    '0d3ec42b48849807bd20ca14f7dab6fc1760ee92'
+    '68d823ced58e7040640f1b5ac4588cc160292196'
+    'd934122001bac61960c6fdefbe9917644f9ff330'
     '742b1cb796238ebdec143842545a5a8f5fc79459'
     '2cf45e36cd4575fa3867761864a36e1883c82add'
     'db1580a98dcd679cb9f309b8e26fac97f0734de4'
@@ -19,7 +22,8 @@ if ($LASTEXITCODE -eq 0 -and $revision -in $integratedRevisions) {
     exit 0
 }
 if ($LASTEXITCODE -ne 0 -or $revision -ne '34a156f6614f78c3340c07e4750afa400349abeb') {
-    throw 'Parser preparation requires the integrated db1580a9, 2cf45e36, or 742b1cb7 submodule revision, or the legacy 34a156f6 revision.'
+    $accepted = ($integratedRevisions | ForEach-Object { $_.Substring(0, 8) }) -join ', '
+    throw "Parser preparation requires an integrated submodule revision ($accepted) or the legacy 34a156f6 revision."
 }
 & git -C $parserRoot apply --reverse --check $patchPath 2>$null
 if ($LASTEXITCODE -eq 0) {

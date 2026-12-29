@@ -130,7 +130,7 @@ static STATE: OnceLock<Mutex<State>> = OnceLock::new();
 /// Called from the existing in-game runtime tick after Steam health service.
 pub fn tick(root: &Path, config: Option<&serde_json::Value>, is_server: bool) {
     let Some(config) = config else {
-        stop_client_subscription();
+        stop_client_subscription(root);
         if let Some(state) = STATE.get() {
             let mut state = state
                 .lock()
@@ -161,7 +161,7 @@ pub fn tick(root: &Path, config: Option<&serde_json::Value>, is_server: bool) {
         .and_then(serde_json::Value::as_bool)
         != Some(true)
     {
-        stop_client_subscription();
+        stop_client_subscription(root);
         if let Some(state) = STATE.get() {
             let mut state = state
                 .lock()
@@ -199,7 +199,7 @@ pub fn tick(root: &Path, config: Option<&serde_json::Value>, is_server: bool) {
     }
 }
 
-fn stop_client_subscription() {
+fn stop_client_subscription(root: &Path) {
     let Some(state) = STATE.get() else { return };
     let mut state = state
         .lock()
@@ -217,7 +217,7 @@ fn stop_client_subscription() {
             "mirrorUpdated": false
         }));
     }
-    process_local_requests(None, &mut state.client);
+    process_local_requests(root, None, &mut state.client);
 }
 
 fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState) {
@@ -238,7 +238,7 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
             client,
             "Server target was closed before the request completed",
         );
-        process_local_requests(None, client);
+        process_local_requests(root, None, client);
         return;
     }
     super::local_bridge::start();
@@ -252,7 +252,7 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
         .as_deref()
         .and_then(|value| value.parse::<u64>().ok())
         .filter(|value| *value != 0);
-    let Some(peer) = configured.or(discovered) else {
+    let Some(peer) = discovered.or(configured) else {
         if let Some(previous) = client.peer.take() {
             let _ = send_json(previous, &serde_json::json!({ "type": "unsubscribe" }));
         }
@@ -260,7 +260,7 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
         client.archive_transfers.clear();
         clear_admin_session(client);
         fail_pending(client, "No connected Enshrouded server was found");
-        process_local_requests(None, client);
+        process_local_requests(root, None, client);
         return;
     };
 
@@ -286,7 +286,7 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
         }
     }
 
-    process_local_requests(Some(peer), client);
+    process_local_requests(root, Some(peer), client);
 
     for _ in 0..RECEIVE_BUDGET {
         let message = match crate::receive_remote_ui() {
@@ -454,8 +454,8 @@ fn expire_pending(client: &mut ClientState) {
     });
 }
 
-fn process_local_requests(peer: Option<u64>, client: &mut ClientState) {
-    for request in super::local_bridge::drain() {
+fn process_local_requests(root: &Path, peer: Option<u64>, client: &mut ClientState) {
+    for request in super::local_bridge::drain(root) {
         let value = request.value;
         let request_id = value["requestId"].as_str().unwrap_or_default().to_owned();
         let request_type = value["type"].as_str().unwrap_or("unknown");

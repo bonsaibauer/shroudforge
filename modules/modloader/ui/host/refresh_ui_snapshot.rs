@@ -150,7 +150,11 @@ fn refresh(
         root,
         game_pid,
         desktop,
-        server,
+        if server {
+            super::read_ui_snapshot::SnapshotTarget::Server
+        } else {
+            super::read_ui_snapshot::SnapshotTarget::FollowGame
+        },
         vanilla_session,
         provider,
         release,

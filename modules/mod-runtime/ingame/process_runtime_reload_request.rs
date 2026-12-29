@@ -13,7 +13,24 @@ impl IngameRuntime {
         let Some(request_id) = request["requestId"].as_str().map(str::to_owned) else {
             return;
         };
-        if self.processed_reload_request.as_deref() == Some(&request_id) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        let image = std::env::current_exe()
+            .ok()
+            .map(|path| path.to_string_lossy().into_owned());
+        if request["expectedExecutable"]
+            .as_str()
+            .is_some_and(|expected| image.as_deref() != Some(expected))
+            || request["expectedPid"]
+                .as_u64()
+                .is_some_and(|pid| pid != u64::from(std::process::id()))
+            || request["expiresAt"]
+                .as_u64()
+                .is_some_and(|expires| now >= expires)
+            || self.processed_reload_request.as_deref() == Some(&request_id)
+        {
             return;
         }
         self.processed_reload_request = Some(request_id.clone());
@@ -30,7 +47,7 @@ impl IngameRuntime {
         };
         let status_path = shroudforge_loader_config::paths::runtime_dir(&self.root)
             .join("mod-reload-result.json");
-        let value = match result {
+        let mut value = match result {
             Ok(()) => {
                 let status = if request["operation"] == "unload" {
                     "unloaded"
@@ -43,6 +60,10 @@ impl IngameRuntime {
                 serde_json::json!({"requestId":request_id,"status":"error","message":error})
             }
         };
+        value["pid"] = std::process::id().into();
+        if let Some(image) = image {
+            value["executable"] = image.into();
+        }
         let _ = shroudforge_loader_config::config::write_json(&status_path, &value);
     }
 }

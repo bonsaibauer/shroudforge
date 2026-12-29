@@ -1,10 +1,10 @@
 mod create_editor_window;
 mod fallback;
 mod open_stop_event;
-mod parse_editor_message;
+use crate::parse_editor_message;
 mod position_editor_window;
 mod read_editor_arguments;
-mod render_editor_document;
+use crate::render_editor_document;
 mod run_blueprint_action;
 mod set_library_expanded;
 mod watch_editor_state;

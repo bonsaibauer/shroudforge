@@ -135,7 +135,7 @@ void Reset() { std::lock_guard lock(mutex); if (command.status == 1 || command.s
 
 // kind: 0 select, 1 primary, 2 secondary, 3 engine undo, 4 exact prop dismantle.
 // Status: 1 queued, 2 pressed, 3 dispatched, 4 timeout, 5 cancelled/error.
-extern "C" __declspec(dllexport) std::uint32_t __cdecl KfcRuntimeWorldBuildingInput(
+extern "C" KFC_RUNTIME_API std::uint32_t __cdecl KfcRuntimeWorldBuildingInput(
     std::uint32_t player, std::uint32_t kind, std::uint32_t item, std::uint32_t material, std::uint32_t slot,
     std::uint32_t target_entity_id, const double* position, const double* rotation, const double* scale) {
     if (!player || !available() || kind > 4 || slot > 255 || (kind == 0 && !item) ||
@@ -166,7 +166,7 @@ extern "C" __declspec(dllexport) std::uint32_t __cdecl KfcRuntimeWorldBuildingIn
     next.status = 1; next.queued_at = GetTickCount64(); command = next;
     return next.id;
 }
-extern "C" __declspec(dllexport) std::uint32_t __cdecl KfcRuntimeWorldBuildingInputStatus(std::uint32_t id) {
+extern "C" KFC_RUNTIME_API std::uint32_t __cdecl KfcRuntimeWorldBuildingInputStatus(std::uint32_t id) {
     std::lock_guard lock(mutex);
     if (!id || id != command.id) return 0;
     if (GetTickCount64() - command.queued_at > 5000) {
@@ -175,7 +175,7 @@ extern "C" __declspec(dllexport) std::uint32_t __cdecl KfcRuntimeWorldBuildingIn
     }
     return command.terminal_status ? command.terminal_status : command.status;
 }
-extern "C" __declspec(dllexport) bool __cdecl KfcRuntimeWorldBuildingInputCancel(std::uint32_t id) {
+extern "C" KFC_RUNTIME_API bool __cdecl KfcRuntimeWorldBuildingInputCancel(std::uint32_t id) {
     std::lock_guard lock(mutex);
     if (!id || id != command.id) return false;
     if (command.status == 1) command.status = 5;

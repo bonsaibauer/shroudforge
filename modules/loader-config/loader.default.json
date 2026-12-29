@@ -1,8 +1,14 @@
 {
   "schemaVersion": 1,
+  "clientProfiles": {
+    "active": "default",
+    "revision": 0,
+    "entries": [{ "id": "default", "name": "Default" }]
+  },
   "general": {
     "locale": "en-GB",
     "showNativeModMenu": true,
+    "discordRichPresence": true,
     "zoomPercent": 100,
     "usernameMode": "auto",
     "messageNameFallback": "Flameborn",

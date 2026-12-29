@@ -193,8 +193,9 @@ bool parse_peer_key(const std::string& line, const char* marker, std::string& ke
     const auto start = line.find(marker);
     if (start == std::string::npos) return false;
     const auto value = start + std::strlen(marker);
-    const auto end = line.find(' ', value);
-    if (end == std::string::npos || end == value) return false;
+    // Removed peer lines can end immediately after the machine and slot.
+    const auto end = line.find_first_of(" \t\r", value);
+    if (value == line.size() || end == value) return false;
     key.assign(line, value, end - value);
     return true;
 }

@@ -9,10 +9,13 @@ using RuntimeLog = void(__cdecl*)(std::uint8_t, const wchar_t*, const char*);
 
 RuntimeLog runtime_log() noexcept {
     static const auto sink = []() noexcept -> RuntimeLog {
-        const auto runtime = GetModuleHandleW(L"shroudforge-runtime.dll");
+        HMODULE runtime{};
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                reinterpret_cast<LPCWSTR>(&runtime_log), &runtime)) return nullptr;
         if (!runtime) return nullptr;
         return reinterpret_cast<RuntimeLog>(GetProcAddress(
-            runtime, "shroudforge_game_profile_discovery_log"));
+            runtime, "ShroudforgeGameProfileDiscoveryLog"));
     }();
     return sink;
 }

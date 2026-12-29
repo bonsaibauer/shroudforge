@@ -92,6 +92,11 @@ pub struct PackageLocation {
 }
 
 impl PackageLocation {
+    // Standalone DLL selections predate modpacks and use the bare directory name.
+    pub(crate) fn dll_directory(&self) -> String {
+        if self.pack_id.is_some() { self.key() } else { self.id.clone() }
+    }
+
     pub fn key(&self) -> String {
         match &self.pack_id {
             Some(pack) => format!("pack:{pack}:{}", self.id),

@@ -7,6 +7,8 @@ use std::path::Path;
 
 pub fn run(game_directory: impl AsRef<Path>) -> Result<(), LoaderError> {
     let game_directory = game_directory.as_ref();
+    let _profile = shroudforge_loader_config::client_profiles::acquire(game_directory, false)
+        .map_err(LoaderError::Pregame)?;
     let file_name = target_name(game_directory)?;
     shroudforge_loader_config::config::initialize_loader_config(game_directory)
         .map_err(LoaderError::Pregame)?;

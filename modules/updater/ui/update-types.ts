@@ -1,9 +1,15 @@
 export type Release = {
   currentVersion: string
   installationDetected?: boolean
+  fileServer?: boolean
   updaterAvailable?: boolean
   latestVersion?: string
+  downloadUrl?: string
+  desktopOnly?: boolean
+  desktopUpdate?: boolean
   updateAvailable: boolean
+  repairRequired?: boolean
+  legacyMigrationRequired?: boolean
   mandatory?: boolean
   prerelease?: boolean
   state: string
@@ -36,6 +42,15 @@ export type UpdateQueueItem = {
   runId?: string
   progress?: Pick<Release, 'downloadedBytes' | 'totalBytes' | 'bytesPerSecond' | 'completedFiles' | 'totalFiles' | 'currentFile' | 'currentFileBytes' | 'currentFileTotalBytes'>
   payload?: {
+    repairRequired?: boolean
+    migrateLegacy?: boolean
+    desktopOnly?: boolean
+    desktopUpdate?: boolean
+    downloadUrl?: string
+    installedVersion?: string
+    installedBuild?: number
+    baseVersion?: string
+    build?: number
     projectId?: string
     versionId?: string
     removeMods?: boolean
@@ -63,6 +78,7 @@ export type BackupManagement = {
 export type UpdateQueue = {
   items: UpdateQueueItem[]
   history?: UpdateQueueItem[]
+  serverApproval?: { id: string }[] | null
   error?: string
   run?: {
     state: string
@@ -99,6 +115,7 @@ export type CatalogItem = {
   gameVersions: string[]
   gallery: string[]
   installedModId?: string
+  installedVersionId?: string | null
 }
 
 export type Catalog = {
@@ -157,6 +174,7 @@ export type CatalogProject = {
   enshroudedServer?: CatalogEnshroudedServer | null
   serverAccessPasswords?: CatalogServerAccessPassword[]
   installedModId?: string
+  installedVersionId?: string | null
 }
 
 export type CatalogGalleryImage = {
