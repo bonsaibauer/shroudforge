@@ -11,7 +11,7 @@ import firstModBanner from './assets/first-mod-banner.svg'
 import multiplayerSupportBanner from './assets/multiplayer-support.svg'
 import creativeModeBanner from './assets/creative-mode-banner.png'
 import wikiCommunityBanner from './assets/wiki-community-banner.svg'
-import nexusModsBanner from '../../../assets/nexusmods-enshrouded-banner.jpg'
+import nexusModsBanner from '../../../assets/readme/nexusmods-enshrouded-banner.jpg'
 import translationsBanner from './assets/translations-fink.svg'
 
 export function noticeIcon(item: NewsItem) {
