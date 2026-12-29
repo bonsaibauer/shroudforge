@@ -6,6 +6,7 @@ $repositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $parserRoot = Join-Path $repositoryRoot 'kfc-parser'
 $patchPath = Join-Path $PSScriptRoot 'parser-integration.patch'
 $integratedRevisions = @(
+    '0d3ec42b48849807bd20ca14f7dab6fc1760ee92'
     '68d823ced58e7040640f1b5ac4588cc160292196'
     'd934122001bac61960c6fdefbe9917644f9ff330'
     '742b1cb796238ebdec143842545a5a8f5fc79459'
