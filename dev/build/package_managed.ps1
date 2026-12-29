@@ -15,11 +15,11 @@ $managed = [ordered]@{} + $Manifest
 $managed.package = $Target
 $managed.updaterIncluded = $false
 $managed.managedPaths = @($Manifest.managedPaths | Where-Object {
-    $_ -in @('dbghelp.dll', 'shroudforge/licenses/SDL3.txt') -or
+    $_ -in @('dinput8.dll', 'shroudforge/licenses/SDL3.txt') -or
     ($Target -eq 'client' -and $_ -eq 'shroudforge/shroudforge.exe') -or
     $_ -match "^shroudforge/runtime/profiles/(enshrouded/$Target|mod-profiles)/[\w./-]+\.(json|md)$"
 } | Sort-Object)
-if ($managed.managedPaths -notcontains 'dbghelp.dll' -or
+if ($managed.managedPaths -notcontains 'dinput8.dll' -or
     $managed.managedPaths -notcontains 'shroudforge/licenses/SDL3.txt' -or
     !($managed.managedPaths -like "*/enshrouded/$Target/*.json") -or
     !($managed.managedPaths -like '*/mod-profiles/*.json')) { throw 'Missing managed components.' }

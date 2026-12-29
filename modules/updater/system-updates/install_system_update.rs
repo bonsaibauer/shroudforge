@@ -168,6 +168,12 @@ pub(crate) fn install_staged_with_legacy_migration(
         migrate_legacy,
     )?;
     let paths = managed_paths(source)?;
+    if paths.iter().any(|path| path.eq_ignore_ascii_case("dinput8.dll")) {
+        let bootstrap = shroudforge_loader_config::paths::runtime_library(root);
+        if bootstrap.exists() && !shroudforge_loader_config::dinput8_chain::is_bootstrap(&bootstrap) {
+            return Err(format!("Refusing to replace another loader at {}. Install ShroudForge as shroudforge-loader.dll and add that name to dinput8-chain.ini [Chain] before updating", bootstrap.display()));
+        }
+    }
     let obsolete_paths = match obsolete_managed_paths(root, &paths) {
         Ok(paths) => paths,
         Err(error) => {
@@ -181,7 +187,10 @@ pub(crate) fn install_staged_with_legacy_migration(
             Vec::new()
         }
     };
+    let chained_bootstrap = paths.iter().any(|path| path.eq_ignore_ascii_case("dinput8.dll"))
+        && shroudforge_loader_config::dinput8_chain::bootstrap_relative(root) == "shroudforge-loader.dll";
     let mut transaction_paths = paths.clone();
+    if chained_bootstrap { transaction_paths.push("dinput8-chain.ini".into()); }
     transaction_paths.extend(obsolete_paths.iter().cloned());
     transaction_paths.sort();
     transaction_paths.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
@@ -257,39 +266,42 @@ pub(crate) fn install_staged_with_legacy_migration(
         };
     }
     super::scheduled::write_status(root, "installing", "Applying the verified update");
-    let result = apply_with_progress_and_cancel(
-        source,
-        root,
-        &paths,
-        Some(root),
-        |completed, total, relative, copied, file_total| {
-            crate::check_update_cancelled::check_update_cancelled(root)?;
-            crate::write_update_status::write_file_progress(
-                root,
-                "installing",
-                "Installing update",
-                completed,
-                total,
-                relative,
-                copied,
-                file_total,
-            );
-            Ok(())
-        },
-    )
-    .and_then(|()| {
-        for relative in &obsolete_paths {
-            crate::check_update_cancelled::check_update_cancelled(root)?;
-            let current = installed_path(root, relative);
-            remove_entry(&current)?;
-            if mod_relative_path(relative).is_some() {
-                remove_empty_mod_directories(root, &current)?;
+    let result = (|| {
+        if chained_bootstrap { shroudforge_loader_config::dinput8_chain::set_bootstrap_entry(root, true)?; }
+        apply_with_progress_and_cancel(
+            source,
+            root,
+            &paths,
+            Some(root),
+            |completed, total, relative, copied, file_total| {
+                crate::check_update_cancelled::check_update_cancelled(root)?;
+                crate::write_update_status::write_file_progress(
+                    root,
+                    "installing",
+                    "Installing update",
+                    completed,
+                    total,
+                    relative,
+                    copied,
+                    file_total,
+                );
+                Ok(())
+            },
+        )
+        .and_then(|()| {
+            for relative in &obsolete_paths {
+                crate::check_update_cancelled::check_update_cancelled(root)?;
+                let current = installed_path(root, relative);
+                remove_entry(&current)?;
+                if mod_relative_path(relative).is_some() {
+                    remove_empty_mod_directories(root, &current)?;
+                }
             }
-        }
-        verify_installed_release(root, &release)?;
-        crate::check_update_cancelled::check_update_cancelled(root)?;
-        Ok(())
-    });
+            verify_installed_release(root, &release)?;
+            crate::check_update_cancelled::check_update_cancelled(root)?;
+            Ok(())
+        })
+    })();
     match result {
         Ok(()) => {
             let state = serde_json::json!({

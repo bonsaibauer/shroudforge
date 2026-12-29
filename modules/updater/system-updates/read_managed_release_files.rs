@@ -50,24 +50,9 @@ pub(crate) fn obsolete_managed_paths(
         // The old standalone launcher is no longer needed by server installs.
         // Client releases still manage the same path as their input helper.
         let obsolete_legacy_launcher = relative.eq_ignore_ascii_case("shroudforge/shroudforge.exe");
-        // These were managed root proxy aliases in older ShroudForge releases.
-        // Remove them only when the installed manifest proves ShroudForge owned them.
-        let obsolete_bootstrap_alias = ["winmm.dll", "dinput8.dll"]
-            .iter()
-            .any(|path| relative.eq_ignore_ascii_case(path));
-        // These runtime libraries are now statically linked into dbghelp.dll.
-        // Remove them only when the installed manifest proves ShroudForge owned them.
-        let obsolete_runtime_component = [
-            "shroudforge/shroudforge-runtime.dll",
-            "shroudforge/kfc-runtime.dll",
-        ]
-        .iter()
-        .any(|path| relative.eq_ignore_ascii_case(path));
-        if (!obsolete_mod
-            && !obsolete_updater
-            && !obsolete_legacy_launcher
-            && !obsolete_bootstrap_alias
-            && !obsolete_runtime_component)
+        // Legacy DLL cleanup belongs to the existing after-install job, which
+        // verifies the previous release digest before touching a root DLL.
+        if (!obsolete_mod && !obsolete_updater && !obsolete_legacy_launcher)
             || current
                 .iter()
                 .any(|path| path.eq_ignore_ascii_case(relative))
@@ -92,6 +77,19 @@ pub(crate) fn obsolete_managed_paths(
     obsolete.sort();
     obsolete.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
     Ok(obsolete)
+}
+
+pub(crate) fn recorded_digest<'a>(
+    manifest: &'a serde_json::Value,
+    relative: &str,
+) -> Option<&'a str> {
+    let digest = manifest["files"]
+        .as_object()?
+        .iter()
+        .find(|(path, _)| path.eq_ignore_ascii_case(relative))?
+        .1
+        .as_str()?;
+    (digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(digest)
 }
 
 /// Recheck the target and file digests at commit, including resumed installations.
@@ -137,7 +135,7 @@ pub(crate) fn validate_package_for_legacy_migration(
         ensure_legacy_replacement_paths_are_owned(root, source, &manifest, &paths)?;
     }
     let profiles = format!("shroudforge/runtime/profiles/enshrouded/{role}/");
-    if !paths.iter().any(|p| p == "dbghelp.dll")
+    if !paths.iter().any(|p| p == "dinput8.dll")
         || !paths
             .iter()
             .any(|p| p.starts_with(&profiles) && p.ends_with(".json"))
@@ -148,7 +146,7 @@ pub(crate) fn validate_package_for_legacy_migration(
         if path == "shroudforge/version.json" {
             continue;
         }
-        if path != "dbghelp.dll"
+        if path != "dinput8.dll"
             && !(role == "client" && path == "shroudforge/shroudforge.exe")
             && path != "shroudforge/licenses/SDL3.txt"
             && !((path.starts_with(&profiles)
@@ -226,7 +224,7 @@ fn server_files_are_verified_before_the_existing_installation_transaction() {
     let root = tempfile::tempdir().unwrap();
     let stage = tempfile::tempdir().unwrap();
     let role = "shroudforge/runtime/profiles/enshrouded/server/profile.json";
-    let paths = ["shroudforge/version.json", "dbghelp.dll", role];
+    let paths = ["shroudforge/version.json", "dinput8.dll", role];
     fs::create_dir(root.path().join("shroudforge")).unwrap();
     fs::write(root.path().join("enshrouded_server.exe"), []).unwrap();
     fs::write(root.path().join(paths[0]), br#"{"package":"server"}"#).unwrap();
@@ -274,7 +272,7 @@ fn legacy_installation_requires_explicit_verified_client_migration() {
     .unwrap();
 
     let profile = "shroudforge/runtime/profiles/enshrouded/client/profile.json";
-    let paths = ["shroudforge/version.json", "dbghelp.dll", profile];
+    let paths = ["shroudforge/version.json", "dinput8.dll", profile];
     fs::create_dir_all(stage.path().join(profile).parent().unwrap()).unwrap();
     fs::write(stage.path().join(paths[1]), b"Managed DLL").unwrap();
     fs::write(stage.path().join(paths[2]), b"{}").unwrap();
@@ -306,6 +304,7 @@ fn legacy_installation_requires_explicit_verified_client_migration() {
         "shroudforge/version.json"
     ]);
     fs::write(legacy_manifest_path, legacy_manifest.to_string()).unwrap();
+    fs::write(root.path().join("dinput8.dll"), b"foreign input proxy").unwrap();
     assert!(
         validate_package_for_legacy_migration(root.path(), stage.path(), true)
             .unwrap_err()

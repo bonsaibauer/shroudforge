@@ -132,7 +132,7 @@ jobs:
           retention-days: 1
 
   native:
-    name: Link the single ShroudForge dbghelp DLL
+    name: Link the single ShroudForge dinput8 DLL
     if: needs.release-check.outputs.build_release == 'true'
     needs: [release-check, native-inputs, proxies, rust]
     runs-on: windows-latest
@@ -166,7 +166,7 @@ jobs:
           name: shroudforge-native-inputs-${{ github.run_id }}
           path: build/native-inputs
 
-      - name: Build merged dbghelp DLL
+      - name: Build merged dinput8 DLL
         shell: pwsh
         run: .\dev\build\build_windows_bootstrap.ps1 -NativeInputDirectory build/native-inputs
 
@@ -175,7 +175,7 @@ jobs:
         with:
           name: shroudforge-native-${{ github.run_id }}
           path: |
-            build/x64/dbghelp.dll
+            build/x64/dinput8.dll
           if-no-files-found: error
           retention-days: 1
 

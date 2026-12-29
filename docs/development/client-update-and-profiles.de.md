@@ -18,6 +18,8 @@ Linux und macOS setzen ausstehende Client-Installationen beim ersten Start des i
 
 Der separate Migrationsknopf und sein bisheriger Prozess wurden entfernt. Installation und Reparatur verwenden weiterhin denselben Updater. Das Schema erlaubt nun das bereits vom Update-Check geschriebene Feld `desktopUpdate`.
 
+Auch eine vorhandene 1.8.6-Installation erhält ihren Übergang in der normalen Updates-Liste. Der Desktop-Update-Check wählt bei einem gültigen Legacy-Eigentumsmanifest das Client- oder Serverpaket des ausgewählten Spielordners. Das installierte Paket bleibt bis zum erfolgreichen Abschluss als Legacy erkannt. Beim Einreihen und Fortsetzen eines bereits vorbereiteten Updates wird die erforderliche Migrationsfreigabe an dieselbe Dateitransaktion übergeben. Ein Standalone-Updater bleibt beim Legacy-Feed. Server werden über ihre eigene Updates-Liste aktualisiert, unabhängig von der automatischen Client-Fortsetzung des Desktop-Installers.
+
 ## Client-Profile im vorhandenen Dropdown
 
 Die Auswahl steht unter Client/Server an derselben Stelle wie die Serverauswahl. Sie enthält zunächst `Default`. Über „Profile verwalten“ lassen sich leere Profile anlegen, das aktive Profil kopieren sowie Profile umbenennen und inaktive Profile löschen. Der Default-Eintrag lässt sich umbenennen, seine interne ID bleibt `default`.

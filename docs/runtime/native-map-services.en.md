@@ -233,8 +233,16 @@ service masks and completion after the deadline stop startup.
 The bootstrap prepares and activates the exact admitted mask, then commits it
 on its one-shot restored-entry continuation before runtime creation. Ordinary
 DLLs use the existing ordered process executor before provider preparation.
-Their selected binaries are retained with the other startup inputs. Actual
-foreign code changes still fail the affected operation's byte guards. Package
+Their selected binaries are retained with the other startup inputs.
+
+The entry thread restores its gate before signaling preparation and then stays
+parked until preparation completes. A chained loader can install its own gate
+without losing it to a later restoration. The held-entry proof verifies this
+parked thread and its unsignaled completion event after the exact gate was
+entered and restored. Service activation and commit still run once on that
+thread before it enters any chained gate or game code.
+
+Actual foreign code changes still fail the affected operation's byte guards. Package
 inputs may live in the configured mod directory outside the installation.
 Missing optional map/renderer data before publication completes preparation
 without making that API available. Actual hook/import publication failure still
@@ -254,4 +262,5 @@ snapshots, callback owners, PE headers and GPU dispatch without game code.
 The C consumer checks SDK layouts. GPU terminal-swap and terminal-device cases
 run in separate processes. The bootstrap fixture exercises restored-entry
 continuation, callback refusal and deadline arbitration with inert callbacks.
+Each case also runs with both dynamic gate nesting orders.
 These checks do not establish game, driver, feature or multiplayer compatibility.

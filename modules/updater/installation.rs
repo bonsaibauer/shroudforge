@@ -105,14 +105,14 @@ pub fn wine_overrides(current: &str) -> String {
                 !name
                     .trim()
                     .trim_start_matches('*')
-                    .eq_ignore_ascii_case("dbghelp")
+                    .eq_ignore_ascii_case("dinput8")
             })
             .collect::<Vec<_>>();
         if !names.is_empty() {
             result.push(format!("{}={flags}", names.join(",")));
         }
     }
-    result.push("dbghelp=n,b".into());
+    result.push("dinput8=n,b".into());
     result.join(";")
 }
 
@@ -616,7 +616,7 @@ mod tests {
         );
         assert_eq!(
             wine_overrides("dxgi=n;*DBGHELP,d3d11=b;winmm=n"),
-            "dxgi=n;d3d11=b;winmm=n;dbghelp=n,b"
+            "dxgi=n;*DBGHELP,d3d11=b;winmm=n;dinput8=n,b"
         );
     }
 

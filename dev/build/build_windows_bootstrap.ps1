@@ -8,7 +8,7 @@ $proxyLibrary = Join-Path $output 'dbghelp-proxy.lib'
 $modloaderLibrary = Join-Path $output 'shroudforge-modloader.lib'
 foreach ($library in @($proxyLibrary, $modloaderLibrary)) {
     if (-not (Test-Path -LiteralPath $library -PathType Leaf)) {
-        throw "Merged dbghelp input library is missing: $library. Build Windows proxies and the modloader before linking the entrypoint."
+        throw "Merged dinput8 input library is missing: $library. Build Windows proxies and the modloader before linking the entrypoint."
     }
 }
 $cmake = Join-Path $visualStudio 'Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/cmake.exe'
@@ -60,13 +60,13 @@ function Get-PeSectionTable([string]$Path) {
     "-DSHROUDFORGE_MODLOADER_STATIC_LIB=$modloaderLibrary" `
     "-DSHROUDFORGE_OUTPUT_DIR=$output"
 if ($LASTEXITCODE -ne 0) { throw 'Merged ShroudForge native runtime configuration failed.' }
-& $cmake --build $nativeBuild --config Release --target shroudforge-dbghelp --parallel $parallelJobCount
-if ($LASTEXITCODE -ne 0) { throw 'Merged ShroudForge dbghelp entrypoint build failed.' }
-$entrypoint = Join-Path $output 'dbghelp.dll'
-if (-not (Test-Path -LiteralPath $entrypoint -PathType Leaf)) { throw 'ShroudForge dbghelp entrypoint output is missing.' }
+& $cmake --build $nativeBuild --config Release --target shroudforge-dinput8 --parallel $parallelJobCount
+if ($LASTEXITCODE -ne 0) { throw 'Merged ShroudForge dinput8 entrypoint build failed.' }
+$entrypoint = Join-Path $output 'dinput8.dll'
+if (-not (Test-Path -LiteralPath $entrypoint -PathType Leaf)) { throw 'ShroudForge dinput8 entrypoint output is missing.' }
 
 $sectionTable = Get-PeSectionTable -Path $entrypoint
 if ($sectionTable.Count -gt 96) {
-    throw "ShroudForge dbghelp entrypoint has $($sectionTable.Count) PE sections, above the 96-section Windows loader limit."
+    throw "ShroudForge dinput8 entrypoint has $($sectionTable.Count) PE sections, above the 96-section Windows loader limit."
 }
-Write-Host "[bootstrap-link] dbghelp.dll PE sections=$($sectionTable.Count)"
+Write-Host "[bootstrap-link] dinput8.dll PE sections=$($sectionTable.Count)"

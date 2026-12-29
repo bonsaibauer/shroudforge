@@ -1,3 +1,4 @@
+pub mod dinput8_chain;
 mod document;
 pub use document::{Document, Storage};
 mod calculate_revision;

@@ -143,7 +143,7 @@ const REQUIRED_MIGRATIONS: [(Trigger, &str, Action, u32); 13] = [
         Trigger::AfterInstall,
         "migration.legacy-shroudforge-dlls",
         Action::MigrateLegacyShroudforgeDlls,
-        1,
+        2,
     ),
     (
         Trigger::AfterInstall,
@@ -351,6 +351,11 @@ pub(crate) fn run_after_install(root: &Path) -> Result<(), String> {
         crate::run_update_queue(root)?;
     }
     enqueue_for_trigger(root, Trigger::AfterInstall)?;
+    #[cfg(windows)]
+    let game_running = !crate::scheduled::running_game_processes(root)?.is_empty();
+    #[cfg(not(windows))]
+    let game_running = false;
+    let mut dll_cleanup_deferred = false;
     let mut ids = crate::update_queue_storage::read_update_queue_value(root)["items"]
         .as_array()
         .into_iter()
@@ -359,6 +364,11 @@ pub(crate) fn run_after_install(root: &Path) -> Result<(), String> {
             item["kind"] == "maintenance"
                 && Trigger::from_queue(&item["trigger"]) == Trigger::AfterInstall
                 && item["state"] == "queued"
+        })
+        .filter(|item| {
+            let defer = game_running && item["operation"] == "MigrateLegacyShroudforgeDlls";
+            dll_cleanup_deferred |= defer;
+            !defer
         })
         .filter_map(|item| item["id"].as_str().map(str::to_owned))
         .collect::<Vec<_>>();
@@ -427,6 +437,15 @@ pub(crate) fn run_after_install(root: &Path) -> Result<(), String> {
         }
     }
 
+    if dll_cleanup_deferred {
+        let _ = shroudforge_logging::append(
+            root,
+            'I',
+            "updater",
+            "DLL cleanup remains pending until the game exits. Settings migrations completed without waiting for the game.",
+        );
+        return Ok(());
+    }
     crate::update_queue_storage::update_update_queue(root, |queue| {
         queue["lastAfterInstall"] = receipt;
         Ok(())
@@ -976,6 +995,11 @@ fn discover(root: &Path) -> JobCatalog {
                         errors.push(error);
                     }
                 }
+                "migrate-legacy-shroudforge-dlls.json" => {
+                    if let Err(error) = upgrade_legacy_shroudforge_dlls_job_revision(&path) {
+                        errors.push(error);
+                    }
+                }
                 "migrate-legacy-update-files.json" => {
                     if let Err(error) = upgrade_legacy_update_files_job_revision(&path) {
                         errors.push(error);
@@ -1132,6 +1156,33 @@ fn upgrade_legacy_update_files_job_revision(path: &Path) -> Result<(), String> {
     job["name"] = serde_json::json!("Migrate legacy updater files");
     job["description"] = serde_json::json!(
         "Removes the previous scheduled task and its per-installation AppData cache, then finishes pending requests from older updater versions."
+    );
+    let contents = serde_json::to_vec_pretty(&job)
+        .map_err(|error| format!("cannot encode maintenance job {}: {error}", path.display()))?;
+    fs::write(path, contents)
+        .map_err(|error| format!("cannot update maintenance job {}: {error}", path.display()))
+}
+
+fn upgrade_legacy_shroudforge_dlls_job_revision(path: &Path) -> Result<(), String> {
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|error| format!("cannot inspect maintenance job {}: {error}", path.display()))?;
+    if metadata.file_type().is_symlink() || !metadata.is_file() {
+        return Err(format!(
+            "cannot upgrade non-regular maintenance job {}",
+            path.display()
+        ));
+    }
+    let mut job = read_json(path)?;
+    if job["id"] != "migration.legacy-shroudforge-dlls"
+        || job["action"] != "migrate-legacy-shroudforge-dlls"
+        || job["revision"] != 1
+        || job["trigger"] != "after-install"
+    {
+        return Ok(());
+    }
+    job["revision"] = serde_json::json!(2);
+    job["description"] = serde_json::json!(
+        "Removes obsolete ShroudForge DLLs only when their SHA-256 matches a verified prior release. Preserves every DLL managed by the installed release."
     );
     let contents = serde_json::to_vec_pretty(&job)
         .map_err(|error| format!("cannot encode maintenance job {}: {error}", path.display()))?;

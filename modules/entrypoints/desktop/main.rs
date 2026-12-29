@@ -554,7 +554,7 @@ fn desktop_snapshot(session: &DesktopSession) -> Result<Value, String> {
             (cfg!(target_os = "linux") && is_dedicated_server(root)).into();
         #[cfg(target_os = "linux")]
         if root.join("enshrouded.exe").is_file() {
-            snapshot["steamLaunchOptions"] = "WINEDLLOVERRIDES=\"dbghelp=n,b\" %command%".into();
+            snapshot["steamLaunchOptions"] = "WINEDLLOVERRIDES=\"dinput8=n,b\" %command%".into();
         }
     }
     snapshot["deckMode"] = installation::deck_mode().into();

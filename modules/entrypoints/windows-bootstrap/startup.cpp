@@ -66,6 +66,7 @@ bool is_supported_game_process() {
 namespace {
 bool shroudforge_backend{};
 bool proxy_initialized{};
+HANDLE instance_guard{};
 }
 
 extern "C" int WINAPI ShroudforgeProxyProcessAttach(HMODULE module);
@@ -76,6 +77,9 @@ extern "C" void __cdecl ShroudforgeGameProfileDiscoveryLog(
     shroudforge_game_profile_discovery_log(level, game_root, message);
 }
 
+// ABI 1: standalone initialization, nested entrypoint gates, system DirectInput forwarding.
+extern "C" unsigned __cdecl ShroudforgeChainInfo() { return 1; }
+
 extern "C" BOOL __cdecl ShroudforgeStop(DWORD timeout_milliseconds) {
     if (stop_event) SetEvent(stop_event);
     if (!runtime_thread) return TRUE;
@@ -84,7 +88,7 @@ extern "C" BOOL __cdecl ShroudforgeStop(DWORD timeout_milliseconds) {
 
 extern "C" BOOL WINAPI ShroudforgeBootstrapAttach(HMODULE module) {
     self_module = module;
-    // dbghelp.dll contains the Rust proxy, modloader, and their TLS. Keep
+    // dinput8.dll contains the Rust proxy, modloader, and their TLS. Keep
     // thread notifications enabled for the merged module.
     if (!is_supported_game_process()) return TRUE;
     stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -113,6 +117,16 @@ extern "C" void WINAPI ShroudforgeBootstrapDetach(BOOL process_terminating) {
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
+        if (is_supported_game_process()) {
+            const auto name = L"Local\\ShroudForge.Bootstrap." + std::to_wstring(GetCurrentProcessId());
+            instance_guard = CreateMutexW(nullptr, FALSE, name.c_str());
+            if (!instance_guard) return FALSE;
+            if (GetLastError() == ERROR_ALREADY_EXISTS) {
+                CloseHandle(instance_guard);
+                instance_guard = nullptr;
+                return FALSE;
+            }
+        }
         self_module = module;
         const auto route = ShroudforgeProxyProcessAttach(module);
         if (route < 0) return FALSE;
@@ -125,6 +139,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
         const auto process_terminating = reserved != nullptr;
         if (shroudforge_backend) ShroudforgeBootstrapDetach(process_terminating);
         if (proxy_initialized) ShroudforgeProxyProcessDetach(process_terminating ? TRUE : FALSE);
+        if (instance_guard) { CloseHandle(instance_guard); instance_guard = nullptr; }
     }
     return TRUE;
 }

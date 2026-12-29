@@ -12,6 +12,24 @@ pub(crate) fn installation_package(root: &Path) -> Result<Package, String> {
     package_for(root, desktop)
 }
 
+/// A verified legacy installation uses the managed package for its next update.
+/// Keep its installed identity unchanged until the transaction commits.
+pub(crate) fn update_package(root: &Path) -> Result<Package, String> {
+    update_package_for(root, crate::legacy_migration_required(root))
+}
+
+fn update_package_for(root: &Path, migrate_legacy: bool) -> Result<Package, String> {
+    if migrate_legacy {
+        Ok(if shroudforge_loader_config::paths::is_dedicated_server(root) {
+            Package::Server
+        } else {
+            Package::Client
+        })
+    } else {
+        installation_package(root)
+    }
+}
+
 fn package_for(root: &Path, desktop: bool) -> Result<Package, String> {
     let file = shroudforge_loader_config::paths::version_file(root);
     let server = shroudforge_loader_config::paths::is_dedicated_server(root);
@@ -217,6 +235,25 @@ fn legacy_manifest_detection_accepts_185_and_the_186_bridge() {
         let temp = tempfile::tempdir().unwrap();
         write_legacy_installation(temp.path(), version);
         assert!(has_migratable_legacy_manifest(temp.path()), "{version}");
+        assert_eq!(package_for(temp.path(), true).unwrap(), Package::Legacy);
+        assert_eq!(
+            update_package_for(temp.path(), false).unwrap(),
+            Package::Legacy
+        );
+        assert_eq!(
+            update_package_for(temp.path(), true).unwrap(),
+            Package::Client
+        );
+        std::fs::rename(
+            temp.path().join("enshrouded.exe"),
+            temp.path().join("enshrouded_server.exe"),
+        )
+        .unwrap();
+        assert_eq!(package_for(temp.path(), true).unwrap(), Package::Legacy);
+        assert_eq!(
+            update_package_for(temp.path(), true).unwrap(),
+            Package::Server
+        );
     }
 }
 

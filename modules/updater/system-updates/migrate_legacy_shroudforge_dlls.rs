@@ -1,8 +1,9 @@
 use serde_json::Value;
 use std::{collections::HashSet, fs, path::Path};
 
-const LEGACY_SHROUDFORGE_DLLS: [&str; 4] = [
+const LEGACY_SHROUDFORGE_DLLS: [&str; 5] = [
     "winmm.dll",
+    "dbghelp.dll",
     "dinput8.dll",
     "shroudforge/shroudforge-runtime.dll",
     "shroudforge/kfc-runtime.dll",
@@ -10,12 +11,24 @@ const LEGACY_SHROUDFORGE_DLLS: [&str; 4] = [
 
 pub(crate) fn migrate_legacy_shroudforge_dlls(root: &Path) -> Result<(), String> {
     #[cfg(windows)]
-    crate::scheduled::wait_for_game_processes(root)?;
+    if !crate::scheduled::running_game_processes(root)?.is_empty() {
+        return Err("DLL cleanup is deferred until the game exits".into());
+    }
 
     let owned_paths = find_legacy_owned_dlls(root)?;
+    if owned_paths.is_empty() {
+        return Ok(());
+    }
+    // The installed release is authoritative. Historical ownership never makes
+    // a file still managed by the current release disposable.
+    let current_paths = crate::read_managed_release_files::managed_paths(root)?;
     let mut existing = Vec::new();
     for relative in LEGACY_SHROUDFORGE_DLLS {
-        if !owned_paths.contains(relative) {
+        if !owned_paths.contains(relative)
+            || current_paths
+                .iter()
+                .any(|path| path.eq_ignore_ascii_case(relative))
+        {
             continue;
         }
         crate::validate_update_paths::validate_file_path(root, relative)?;
@@ -139,7 +152,18 @@ fn find_legacy_owned_dlls(root: &Path) -> Result<HashSet<&'static str>, String> 
                 .copied()
                 .find(|owned_path| path.eq_ignore_ascii_case(owned_path))
             {
-                owned.insert(path);
+                if matches_previous_release(root, path, &manifest)? {
+                    owned.insert(path);
+                } else {
+                    let _ = shroudforge_logging::append(
+                        root,
+                        'I',
+                        "updater",
+                        &format!(
+                            "Preserving {path}: its current contents do not match a verified ShroudForge release, or no reference is available"
+                        ),
+                    );
+                }
             }
         }
     }
@@ -152,4 +176,19 @@ fn find_legacy_owned_dlls(root: &Path) -> Result<HashSet<&'static str>, String> 
         );
     }
     Ok(owned)
+}
+
+fn matches_previous_release(root: &Path, relative: &str, manifest: &Value) -> Result<bool, String> {
+    crate::validate_update_paths::validate_file_path(root, relative)?;
+    let Some(expected) = crate::read_managed_release_files::recorded_digest(manifest, relative)
+    else {
+        // A path or a copy of an installed file cannot establish which loader
+        // supplied its current bytes. Older releases without hashes stay intact.
+        return Ok(false);
+    };
+    if !root.join(relative).is_file() {
+        return Ok(false);
+    }
+    crate::read_managed_release_files::file_matches_digest(&root.join(relative), expected)
+        .map_err(|error| format!("could not verify legacy DLL {relative}: {error}"))
 }

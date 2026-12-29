@@ -152,7 +152,7 @@ pub(crate) fn stage_system_update(root: &Path, request: &serde_json::Value) -> R
         request["migrateLegacy"] == true,
     )?;
     let binary = if manifest.get("package").is_some() {
-        "dbghelp.dll"
+        "dinput8.dll"
     } else {
         "shroudforge/shroudforge.exe"
     };

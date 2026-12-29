@@ -3,6 +3,7 @@
 namespace StartupGate { void ReportFailure(const char* detail,DWORD) noexcept {OutputDebugStringA(detail);} }
 namespace {
 int continuation_context;
+unsigned char continuation_entry[14]{};
 std::atomic<bool> continued{};
 unsigned activation_attempts{}, commit_attempts{};
 HANDLE callback_entered{}, callback_release{};
@@ -20,13 +21,13 @@ bool DeadlineDuringActivationRefusesCommit() {
     return !accepted&&activated==1&&committed==0;
 }
 }
-bool __cdecl Continue(void* value,unsigned char* entry,const unsigned char* original) noexcept {
+bool __cdecl Continue(void* value,unsigned char* entry,const unsigned char*) noexcept {
     if(callback_entered) {
         SetEvent(callback_entered);
         if(WaitForSingleObject(callback_release,5000)!=WAIT_OBJECT_0) ExitProcess(42);
     }
     const bool valid=value==&continuation_context && GetCurrentThreadId()==StartupGate::parked_thread_id.load() &&
-        !StartupGate::IsHeld(GetCurrentThreadId()) && !std::memcmp(entry,original,14);
+        !StartupGate::IsHeld(GetCurrentThreadId()) && !std::memcmp(entry,continuation_entry,14);
     if(!valid || RejectCompletion()) {continued=false;return false;}
     const bool accepted=StartupGate::ActivateSelectedAndCommitIfPostRestoreActive(
         [] { ++activation_attempts; return true; },
@@ -45,6 +46,18 @@ DWORD WINAPI Prepare(void*) {
     auto library = LoadLibraryW(L"version.dll");
     if (!library) { StartupGate::Complete(false); return 1; }
     FreeLibrary(library);
+    wchar_t chained[32768]{};
+    if (GetEnvironmentVariableW(L"SF_GATE_TEST_CHAIN", chained, 32768)) {
+        HMODULE self{};
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&Prepare), &self);
+        // The second gate does not chain back into itself.
+        if (GetModuleHandleW(chained) != self && !LoadLibraryW(chained)) {
+            StartupGate::Complete(false);
+            return 1;
+        }
+    }
+    std::memcpy(continuation_entry,StartupGate::entrypoint,sizeof(continuation_entry));
     const auto proof=StartupGate::CaptureHeldEntryProof();
     if(!proof.is_held || !proof.is_held(proof.parked_thread_id) ||
         !StartupGate::ArmPostRestore(proof.parked_thread_id,Continue,&continuation_context) ||

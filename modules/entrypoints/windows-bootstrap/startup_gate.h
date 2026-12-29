@@ -36,11 +36,12 @@ inline HANDLE post_restore_completed{};
 // 0 absent, 5 reserving, 1 armed, 2 executing, 3 success, 4 failed.
 inline std::atomic<unsigned> post_restore_state{};
 inline std::atomic<bool> run_started{};
+inline std::atomic<bool> entry_restored{};
 template <typename Activate, typename Commit>
 inline bool ActivateSelectedAndCommitIfPostRestoreActive(Activate&& activate, Commit&& commit) {
     // These checks prevent starting activation or commit after the worker has
     // poisoned the deadline state. They cannot cancel work already running;
-    // RestoreAndContinue's final compare-exchange remains the release authority.
+    // ContinueAfterPreparation's final compare-exchange remains the release authority.
     if (post_restore_state.load(std::memory_order_acquire) != 2) return false;
     if (!activate()) return false;
     if (post_restore_state.load(std::memory_order_acquire) != 2) return false;
@@ -53,10 +54,9 @@ inline bool ExactJump() noexcept {
     std::memcpy(jump+6,&destination,sizeof(destination));
     return std::memcmp(entrypoint,jump,sizeof(jump))==0;
 }
-// The entrypoint thread alone restores and performs the one-shot continuation.
-// No callback runs under the held-entry assertion: it is intentionally false
-// once completed is signaled and the original bytes have been restored.
-inline bool RestoreAndContinue() noexcept {
+// Restore once before preparation, so another loader can install its own gate.
+// The entry thread remains parked in Run and never overwrites that nested gate.
+inline bool RestoreEntry() noexcept {
     if (!ExactJump()) return Fail("entry-gate-bytes-differ");
     DWORD protection{};
     if (!VirtualProtect(entrypoint,sizeof(original),PAGE_EXECUTE_READWRITE,&protection)) return Fail("entry-restore-write-protection-failed",GetLastError());
@@ -64,6 +64,11 @@ inline bool RestoreAndContinue() noexcept {
     DWORD ignored{};
     if (!VirtualProtect(entrypoint,sizeof(original),protection,&ignored))return Fail("entry-restore-protection-failed",GetLastError());
     if (!FlushInstructionCache(GetCurrentProcess(),entrypoint,sizeof(original)))return Fail("entry-restore-cache-flush-failed",GetLastError());
+    entry_restored.store(true,std::memory_order_release);
+    return true;
+}
+// Completion invalidates the held-entry proof before the one-shot continuation.
+inline bool ContinueAfterPreparation() noexcept {
     unsigned expected=1;
     if (post_restore_state.compare_exchange_strong(expected,2,std::memory_order_acq_rel)) {
         const bool ok=post_restore && post_restore(post_restore_context,entrypoint,original);
@@ -79,28 +84,28 @@ inline bool RestoreAndContinue() noexcept {
 inline int __cdecl Run() {
     if (run_started.exchange(true,std::memory_order_acq_rel)) {Fail("entry-gate-repeated");ExitProcess(ERROR_DLL_INIT_FAILED);}
     parked_thread_id.store(GetCurrentThreadId(),std::memory_order_release);
+    if (!RestoreEntry())ExitProcess(ERROR_DLL_INIT_FAILED);
     SetEvent(entered);
     if (WaitForSingleObject(completed,INFINITE)!=WAIT_OBJECT_0) {Fail("entry-preparation-wait-failed",GetLastError());ExitProcess(ERROR_DLL_INIT_FAILED);}
     if (InterlockedCompareExchange(&succeeded,0,0)!=1) {Fail("entry-preparation-denied");ExitProcess(ERROR_DLL_INIT_FAILED);}
-    if (!RestoreAndContinue())ExitProcess(ERROR_DLL_INIT_FAILED);
+    if (!ContinueAfterPreparation())ExitProcess(ERROR_DLL_INIT_FAILED);
     return reinterpret_cast<int (__cdecl*)()>(entrypoint)();
 }
 
 // Only the preparation worker can capture this private assertion. The observed
-// thread is parked in Run, the completion event is unsignaled, and the actual
-// PE entrypoint still contains this gate's exact jump. This does not authenticate
-// arbitrary privileged native plugins or exclude external process injection.
+// thread entered our exact gate, restored it once, and remains parked in Run
+// with completion unsignaled. The PE entrypoint can now hold a chained gate.
+// This does not authenticate arbitrary privileged native plugins or exclude
+// external process injection.
 inline bool __cdecl IsHeld(std::uint32_t thread) noexcept {
     if (!thread || thread == GetCurrentThreadId() ||
-        parked_thread_id.load(std::memory_order_acquire) != thread || !entered || !completed || !entrypoint ||
+        parked_thread_id.load(std::memory_order_acquire) != thread ||
+        !entry_restored.load(std::memory_order_acquire) || !entered || !completed || !entrypoint ||
         WaitForSingleObject(entered, 0) != WAIT_OBJECT_0 ||
         WaitForSingleObject(completed, 0) != WAIT_TIMEOUT) return false;
-    unsigned char jump[14]{0xff, 0x25, 0, 0, 0, 0};
-    auto destination = &Run;
-    std::memcpy(jump + 6, &destination, sizeof(destination));
-    return std::memcmp(entrypoint, jump, sizeof(jump)) == 0;
+    return true;
 }
-// Trusted worker arms retained data before releasing this sole gate.
+// Trusted worker arms retained data before releasing this module's gate.
 inline bool ArmPostRestore(std::uint32_t thread,PostRestore callback,void* context) noexcept {
     if (!callback || !context || !IsHeld(thread)) return false;
     HANDLE event=CreateEventW(nullptr,TRUE,FALSE,nullptr);
