@@ -6,6 +6,24 @@ using namespace BootstrapImplementation;
 
 
 namespace BootstrapImplementation {
+namespace {
+struct SelectedContinuation {
+    std::filesystem::path root;
+    SelectedStartup::PlanV2 plan;
+};
+// Retained process-lifetime context: a deadline must never free executing work.
+SelectedContinuation selected_continuation;
+bool __cdecl complete_selected(void* value, unsigned char*, const unsigned char*) noexcept {
+    try {
+        const auto& context = *static_cast<SelectedContinuation*>(value);
+        return StartupGate::ActivateSelectedAndCommitIfPostRestoreActive(
+            [&] { return KfcRuntimeBridge::ActivateSelected(context.plan); },
+            [&] { return shroudforge_commit_startup_services_v2(context.root.c_str(), context.plan.services); });
+    } catch (...) {
+        return false;
+    }
+}
+}
 long long seconds_now() {
     return std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch()).count();
@@ -150,20 +168,54 @@ DWORD WINAPI run(void*) {
         startup_failed(root, "startup-preparation", "Startup preparation failed. See the preceding asset or DLL Manager error. Game startup was stopped before releasing the entrypoint");
         return 1;
     }
-    startup_stage(root, "directinput-chain-init");
-    std::string directinput_error;
-    if (!DirectInputChain::Install(directinput_error)) {
-        startup_failed(root, "directinput-chain-init", directinput_error);
-        return 1;
-    }
     // Install native hooks while the executable entrypoint is still parked.
     // Releasing it first races hook writes against short-lived startup threads.
     startup_stage(root, "native-provider-init");
-    if (!KfcRuntimeBridge::Initialize()) {
+    SelectedStartup::PlanV2 plan;
+    const auto selected_mode = shroudforge_take_startup_services_v2(root.c_str(), &plan);
+    if (selected_mode > 1) {
+        startup_failed(root, "selected-startup-admission", "Startup service selection was refused");
+        return 1;
+    }
+    EngineHooks::HeldEntryProof proof{};
+    if (selected_mode == 1) {
+        proof = StartupGate::CaptureHeldEntryProof();
+        if (!KfcRuntimeBridge::PrepareSelected(plan, proof)) {
+            KfcRuntimeBridge::Shutdown();
+            startup_failed(root, "selected-native-preparation", KfcRuntimeBridge::Status());
+            return 1;
+        }
+        if ((plan.services & SelectedStartup::MapCapture) &&
+            !shroudforge_load_deferred_libraries_v2(root.c_str())) {
+            KfcRuntimeBridge::Shutdown();
+            startup_failed(root, "selected-package-loading", "Admitted package loading failed");
+            return 1;
+        }
+    }
+    // A deferred package can register the DirectInput provider.
+    startup_stage(root, "directinput-chain-init");
+    std::string directinput_error;
+    if (!DirectInputChain::Install(directinput_error)) {
+        if (selected_mode == 1) KfcRuntimeBridge::Shutdown();
+        startup_failed(root, "directinput-chain-init", directinput_error);
+        return 1;
+    }
+    if (selected_mode == 1) {
+        selected_continuation = {root, plan};
+        if (!StartupGate::ArmPostRestore(proof.parked_thread_id, complete_selected, &selected_continuation)) {
+            KfcRuntimeBridge::Shutdown();
+            startup_failed(root, "selected-entry-continuation", "Could not arm the original entry thread");
+            return 1;
+        }
+    } else if (!KfcRuntimeBridge::Initialize()) {
         log('W', "KFC Runtime initialization failed: " + KfcRuntimeBridge::Status());
     }
-    log("Startup assets and native-provider setup complete. Releasing the game entrypoint");
     startup.release();
+    if(selected_mode==1 && !StartupGate::AwaitPostRestore()) {
+        // The entry thread may still be inside an original callback. Keep its
+        // context/provider/runtime resident; never start a second loader path.
+        startup_failed(root,"selected-entry-completion","Selected entry continuation did not complete");return 1;
+    }
     startup_stage(root, "runtime-create");
     std::mutex create_watchdog_mutex;
     std::condition_variable create_watchdog_condition;

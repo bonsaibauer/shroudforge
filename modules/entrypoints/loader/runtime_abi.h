@@ -5,7 +5,11 @@
 #include <stdint.h>
 
 #ifdef __cplusplus
+namespace SelectedStartup { struct PlanV2; }
 extern "C" {
+uint32_t shroudforge_take_startup_services_v2(const wchar_t* game, SelectedStartup::PlanV2* plan);
+bool shroudforge_load_deferred_libraries_v2(const wchar_t* game);
+bool shroudforge_commit_startup_services_v2(const wchar_t* game, uint32_t completed);
 #endif
 
 bool shroudforge_begin_client_session(const wchar_t* game);

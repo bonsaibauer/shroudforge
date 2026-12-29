@@ -355,7 +355,7 @@ fn inspect_packages(root: &Path) -> (Vec<DllCandidate>, PackagePlan) {
     for entry in directories {
         let pack_ready = entry.pack_ready;
         let packed = entry.pack_id.is_some();
-        let directory = if entry.pack_id.is_some() { entry.key() } else { entry.id.clone() };
+        let directory = entry.dll_directory();
         let package = entry.path;
         let raw = fs::read(package.join("mod.json"))
             .ok()
@@ -590,6 +590,10 @@ pub fn read_plugin_ini(package: &Path) -> (&'static str, Option<String>) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return ("missing", None),
         Err(_) => return ("invalid", None),
     };
+    parse_plugin_ini(&text)
+}
+
+fn parse_plugin_ini(text: &str) -> (&'static str, Option<String>) {
     let (mut section, mut found, mut enabled, mut dll, mut invalid) =
         (false, false, None, None, false);
     for line in text
@@ -750,16 +754,23 @@ pub fn validate_profiles(root: &Path, value: &Value) -> Result<Value, String> {
     }
     serde_json::to_value(profiles).map_err(|error| error.to_string())
 }
+
+pub fn resolve_package_directory(root: &Path, directory: &str) -> Result<PathBuf, String> {
+    if single_folder(directory) && !directory.starts_with('.') {
+        return Ok(crate::paths::mods_dir(root).join(directory));
+    }
+    crate::modpack::package_by_key(root, directory)
+        .filter(|location| location.pack_ready)
+        .map(|location| location.path)
+        .ok_or_else(|| "DLL package is missing or incomplete".into())
+}
+
 pub fn resolve_package_dll_path(
     root: &Path,
     directory: &str,
     file: &DllProfileFile,
 ) -> Result<PathBuf, String> {
-    if !(single_folder(directory) || crate::modpack::package_by_key(root, directory).is_some())
-        || directory.starts_with('.')
-        || !relative_file(&file.path)
-        || !file.path.to_ascii_lowercase().ends_with(".dll")
-    {
+    if !relative_file(&file.path) || !file.path.to_ascii_lowercase().ends_with(".dll") {
         return Err("DLL path must stay inside one installed mod folder".into());
     }
     if is_excluded_dll_name(root, &file.path) {
@@ -768,9 +779,7 @@ pub fn resolve_package_dll_path(
     let mods = crate::paths::mods_dir(root)
         .canonicalize()
         .map_err(|error| error.to_string())?;
-    let package = crate::modpack::package_by_key(root, directory)
-        .map(|location| location.path)
-        .unwrap_or_else(|| mods.join(directory))
+    let package = resolve_package_directory(root, directory)?
         .canonicalize()
         .map_err(|error| error.to_string())?;
     let path = package
@@ -788,4 +797,38 @@ pub fn resolve_package_dll_path(
         return Err("DLL is outside its installed mod folder".into());
     }
     Ok(path)
+}
+
+#[cfg(test)]
+mod plugin_ini_tests {
+    use super::parse_plugin_ini;
+
+    #[test]
+    fn only_enabled_and_dll_control_plugin_selection() {
+        let ordinary = parse_plugin_ini("[Plugin]\nDll=bin\\sample.dll\n");
+        assert_eq!(ordinary, ("enabled", Some("bin/sample.dll".into())));
+        assert_eq!(
+            parse_plugin_ini("[Plugin]\nEnabled=false\n"),
+            ("disabled", None)
+        );
+        for value in ["shroudforge-v1", "shroudforge-v2", "other-v9"] {
+            let draft = parse_plugin_ini(&format!(
+                "[Plugin]\nDll=bin/sample.dll\nLifecycle={value}\nServices=shroudforge.overlay\n"
+            ));
+            assert_eq!(draft, ordinary);
+        }
+    }
+
+    #[test]
+    fn malformed_and_duplicate_plugin_declarations_are_invalid() {
+        for text in [
+            "[Other]\nDll=sample.dll",
+            "[Plugin]\nEnabled=maybe\nDll=sample.dll",
+            "[Plugin]\nDll=one.dll\nDll=two.dll",
+            "[Plugin]\nEnabled=true\nEnabled=false\nDll=sample.dll",
+            "[Plugin]\nmalformed",
+        ] {
+            assert_eq!(parse_plugin_ini(text).0, "invalid", "{text}");
+        }
+    }
 }
