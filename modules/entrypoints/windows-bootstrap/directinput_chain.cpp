@@ -398,8 +398,9 @@ void Shutdown() {
 extern "C" HRESULT WINAPI DirectInput8Create(
         HINSTANCE instance, DWORD version, const GUID* interface_id,
         void** output, void* outer) {
-    if (!system_directinput()) return E_FAIL;
-    return DirectInput8CreateDispatch(instance, version, interface_id, output, outer);
+    const auto function = reinterpret_cast<DirectInput8CreateFunction>(
+        system_directinput_export("DirectInput8Create"));
+    return function ? function(instance, version, interface_id, output, outer) : E_FAIL;
 }
 
 extern "C" HRESULT WINAPI DllCanUnloadNow() {

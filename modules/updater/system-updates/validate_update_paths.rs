@@ -89,6 +89,9 @@ pub(crate) fn mod_relative_path(relative: &str) -> Option<&str> {
 }
 
 pub(crate) fn installed_path(root: &Path, relative: &str) -> PathBuf {
+    if relative.eq_ignore_ascii_case("dinput8.dll") {
+        return shroudforge_loader_config::paths::runtime_library(root);
+    }
     if let Some(mod_relative) = mod_relative_path(relative) {
         shroudforge_loader_config::paths::mods_dir(root).join(mod_relative)
     } else {
@@ -102,7 +105,9 @@ pub(crate) fn validate_file_path(root: &Path, relative: &str) -> Result<(), Stri
         .map(|_| shroudforge_loader_config::paths::mods_dir(root))
         .unwrap_or_else(|| root.to_path_buf());
     // Never follow a junction/symlink into another installation or user directory.
-    let relative_path = mod_relative.unwrap_or(relative);
+    let relative_path = if relative.eq_ignore_ascii_case("dinput8.dll") {
+        shroudforge_loader_config::dinput8_chain::bootstrap_relative(root)
+    } else { mod_relative.unwrap_or(relative) };
     for component in Path::new(relative_path).components() {
         path.push(component);
         match fs::symlink_metadata(&path) {

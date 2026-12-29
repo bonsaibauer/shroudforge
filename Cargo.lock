@@ -4355,6 +4355,7 @@ version = "1.0.0"
 dependencies = [
  "kfc",
  "serde_json",
+ "shroudforge-loader-config",
  "shroudforge-runtime-diagnostics",
  "windows-sys 0.61.2",
 ]

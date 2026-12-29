@@ -7,7 +7,6 @@ use std::{
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    fn GetModuleHandleW(name: *const u16) -> *mut c_void;
     fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *const c_void;
 }
 
@@ -20,8 +19,7 @@ pub(in crate::windows) fn provider() -> Option<&'static Provider> {
     }
     let loaded = unsafe {
         (|| -> Result<Provider, String> {
-            let module_name: Vec<u16> = "dinput8.dll\0".encode_utf16().collect();
-            let module = GetModuleHandleW(module_name.as_ptr());
+            let module = shroudforge_loader_config::paths::runtime_module();
             if module.is_null() {
                 Err("provider-module-not-loaded".to_string())
             } else {
@@ -248,8 +246,7 @@ pub(in crate::windows) fn provider() -> Option<&'static Provider> {
 
 pub(in crate::windows) fn observed_abi() -> Option<u32> {
     unsafe {
-        let module_name: Vec<u16> = "dinput8.dll\0".encode_utf16().collect();
-        let module = GetModuleHandleW(module_name.as_ptr());
+        let module = shroudforge_loader_config::paths::runtime_module();
         if module.is_null() {
             return None;
         }

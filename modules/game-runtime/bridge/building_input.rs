@@ -12,14 +12,9 @@ pub fn cancel(id: u32) -> bool {
 
 #[cfg(windows)]
 fn symbol(name: &[u8]) -> Option<*const ()> {
-    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    use windows_sys::Win32::System::LibraryLoader::GetProcAddress;
     unsafe {
-        let module = GetModuleHandleW(
-            "dinput8.dll\0"
-                .encode_utf16()
-                .collect::<Vec<_>>()
-                .as_ptr(),
-        );
+        let module = shroudforge_loader_config::paths::runtime_module();
         if module.is_null() {
             return None;
         }

@@ -94,10 +94,10 @@ pub fn shroudforge_program_files_present(root: &Path) -> bool {
     .any(|relative| root.join(relative).is_file())
 }
 pub fn runtime_library(root: &Path) -> PathBuf {
-    root.join("dinput8.dll")
+    root.join(crate::dinput8_chain::bootstrap_relative(root))
 }
 pub fn native_runtime_library(root: &Path) -> PathBuf {
-    root.join("dinput8.dll")
+    root.join(crate::dinput8_chain::bootstrap_relative(root))
 }
 pub fn runtime_profiles_dir(root: &Path) -> PathBuf {
     runtime_dir(root).join("profiles")
@@ -210,4 +210,22 @@ mod tests {
         assert_eq!(mods_dir(root), root.join("mods"));
         assert_eq!(data_dir(root), root.join("shroudforge"));
     }
+}
+
+/// The merged bootstrap owns these exports, even when another proxy owns dinput8.dll.
+#[cfg(windows)]
+pub fn runtime_module() -> windows_sys::Win32::Foundation::HMODULE {
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleExW, GetProcAddress,
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT};
+    let mut module = std::ptr::null_mut();
+    unsafe {
+        if GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            runtime_module as *const () as *const u16, &mut module) == 0
+            || GetProcAddress(module, c"ShroudforgeStop".as_ptr().cast()).is_none()
+            || GetProcAddress(module, c"KfcRuntimeAbi".as_ptr().cast()).is_none() {
+            return std::ptr::null_mut();
+        }
+    }
+    module
 }

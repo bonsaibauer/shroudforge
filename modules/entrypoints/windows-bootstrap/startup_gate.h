@@ -18,11 +18,6 @@ inline void Complete(bool success) {
 }
 
 inline int __cdecl Run() {
-    SetEvent(entered);
-    if (WaitForSingleObject(completed, INFINITE) != WAIT_OBJECT_0 ||
-        InterlockedCompareExchange(&succeeded, 0, 0) != 1) {
-        ExitProcess(ERROR_DLL_INIT_FAILED);
-    }
     DWORD protection{};
     if (!VirtualProtect(entrypoint, sizeof(original), PAGE_EXECUTE_READWRITE, &protection))
         ExitProcess(ERROR_DLL_INIT_FAILED);
@@ -31,6 +26,13 @@ inline int __cdecl Run() {
     if (!VirtualProtect(entrypoint, sizeof(original), protection, &ignored) ||
         !FlushInstructionCache(GetCurrentProcess(), entrypoint, sizeof(original)))
         ExitProcess(ERROR_DLL_INIT_FAILED);
+    // A chained loader can now install its own gate over the restored entrypoint.
+    // Do not restore again after preparation, or its gate would be discarded.
+    SetEvent(entered);
+    if (WaitForSingleObject(completed, INFINITE) != WAIT_OBJECT_0 ||
+        InterlockedCompareExchange(&succeeded, 0, 0) != 1) {
+        ExitProcess(ERROR_DLL_INIT_FAILED);
+    }
     return reinterpret_cast<int (__cdecl*)()>(entrypoint)();
 }
 
