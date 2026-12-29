@@ -916,7 +916,7 @@ Build the native entrypoint with the Rust proxy, Modloader, and KFC runtime:
 .\dev\build\build_windows_bootstrap.ps1
 ```
 
-The installed game runtime is `dbghelp.dll`. Its KFC API remains available at
+The installed game runtime is `dinput8.dll`. Its KFC API remains available at
 ABI version 12. Already running games retain their loaded code, so restart the
 game after replacing the entrypoint.
 

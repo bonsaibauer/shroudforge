@@ -186,7 +186,7 @@ switch ($Component) {
         $repositoryIndex = Get-TextHash $stageListing
         $recipeFiles += Join-Path $PSScriptRoot 'build_windows_proxies.ps1'
         $recipeFiles += Join-Path $PSScriptRoot 'build_windows_bootstrap.ps1'
-        $recipe = 'Rust proxy static library linked with the ShroudForge modloader and native KFC runtime into one dbghelp.dll'
+        $recipe = 'Rust proxy static library linked with the ShroudForge modloader and native KFC runtime into one dinput8.dll'
     }
     'sdl' {
         $inputs += @(Get-WorkingFiles (Join-Path $root 'modules/hotkeys/SDL'))

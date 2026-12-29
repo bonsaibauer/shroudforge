@@ -39,7 +39,7 @@ Assert-BuildPath $package
 Assert-BuildPath $archive
 Remove-Item -LiteralPath $package -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $package | Out-Null
-Copy-Item -LiteralPath (Join-Path $output 'dbghelp.dll') -Destination $package
+Copy-Item -LiteralPath (Join-Path $output 'dinput8.dll') -Destination $package
 $dataPackage = Join-Path $package 'shroudforge'
 New-Item -ItemType Directory -Force -Path $dataPackage | Out-Null
 $licenses = Join-Path $dataPackage 'licenses'
@@ -71,6 +71,12 @@ $versionManifest = [ordered]@{
         ForEach-Object { [IO.Path]::GetRelativePath($package, $_.FullName).Replace('\', '/') } |
         Where-Object { $_ -notin @('shroudforge/config/modloader-config.json', 'shroudforge/state.json', 'shroudforge/config/.shroudforge-write.lock') }) + @('shroudforge/version.json')
 }
+$versionManifest.files = [ordered]@{}
+foreach ($managedPath in $versionManifest.managedPaths) {
+    if ($managedPath -eq 'shroudforge/version.json') { continue }
+    $versionManifest.files[$managedPath] = (Get-FileHash -LiteralPath (Join-Path $package $managedPath) -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
 $versionManifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $dataPackage 'version.json') -Encoding utf8
 Remove-Item -LiteralPath $archive -Force -ErrorAction SilentlyContinue
 [System.IO.Compression.ZipFile]::CreateFromDirectory($package, $archive, [System.IO.Compression.CompressionLevel]::Optimal, $false)
@@ -79,7 +85,7 @@ try {
     $entryNames = @($releaseZip.Entries | ForEach-Object { $_.FullName })
     $modsEntries = @($entryNames | Where-Object { $_.StartsWith('mods/', [StringComparison]::OrdinalIgnoreCase) })
     $updaterEntryPresent = $entryNames -contains 'shroudforge/shroudforge-updater.exe'
-    if ($modsEntries.Count -ne 1 -or $modsEntries[0] -ne 'mods/README.md' -or $entryNames -notcontains 'dbghelp.dll' -or $entryNames -contains 'winmm.dll' -or $entryNames -contains 'dinput8.dll' -or $entryNames -contains 'shroudforge/shroudforge-runtime.dll' -or $entryNames -contains 'shroudforge/kfc-runtime.dll' -or $entryNames -notcontains 'shroudforge/shroudforge.exe' -or (-not $WithoutUpdater -and -not $updaterEntryPresent) -or ($WithoutUpdater -and $updaterEntryPresent) -or $entryNames -notcontains 'shroudforge/config/modloader-config.json' -or
+    if ($modsEntries.Count -ne 1 -or $modsEntries[0] -ne 'mods/README.md' -or $entryNames -notcontains 'dinput8.dll' -or $entryNames -contains 'winmm.dll' -or $entryNames -contains 'dbghelp.dll' -or $entryNames -contains 'shroudforge/shroudforge-runtime.dll' -or $entryNames -contains 'shroudforge/kfc-runtime.dll' -or $entryNames -notcontains 'shroudforge/shroudforge.exe' -or (-not $WithoutUpdater -and -not $updaterEntryPresent) -or ($WithoutUpdater -and $updaterEntryPresent) -or $entryNames -notcontains 'shroudforge/config/modloader-config.json' -or
         $entryNames -notcontains 'shroudforge/version.json' -or $entryNames -notcontains 'shroudforge/runtime/profiles/enshrouded/client/1076226.json' -or $entryNames -notcontains 'shroudforge/runtime/profiles/mod-profiles/README.md' -or $entryNames -notcontains 'shroudforge/runtime/profiles/mod-profiles/creative.json') {
         throw 'Release archive is missing the mod install guide, launcher, loader configuration, version file, or mod compatibility profiles.'
     }

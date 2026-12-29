@@ -250,7 +250,7 @@ The release ZIP contains these main program files:
 
 | Installed file | What it is for |
 | --- | --- |
-| **dbghelp.dll** | Single Windows proxy and ShroudForge bootstrap entry. It forwards system DbgHelp exports and hosts the DirectInput chain dispatcher. |
+| **dinput8.dll** | Single Windows proxy and ShroudForge bootstrap entry. It forwards system DirectInput exports, retains the embedded DbgHelp ABI and hosts the DirectInput chain dispatcher. |
 | **shroudforge/shroudforge.exe** | Main program: launcher, command-line tools, and linked ShroudForge modules. |
 | **shroudforge/shroudforge-updater.exe** | Owns update checks and actions, queued work, versioned migration jobs, and recycle-bin operations. The Modloader UI sends actions to its request mode. |
 | **shroudforge/version.json** | Release version and list of files managed by system updates. |
@@ -281,7 +281,7 @@ Run commands from the repository root. Each PowerShell file performs the action 
 
 Initialize the Git submodules before building. The pinned parser revision includes the recorded integration, checked with `./dev/parser/prepare_parser.ps1`. The script can also prepare the legacy revision from its recorded patch. Local development and release entrypoints share the full build, tests, and packaging sequence. A version-branch push publishes a prerelease. Manually running the release workflow publishes a regular release and marks it latest. Both entrypoints prepare the parser themselves.
 
-Both GitHub workflows use separate Windows runners for the proxy static library, the Rust workspace, the merged native entrypoint and diagnostics. The native job links the proxy, Rust Modloader and KFC runtime into `dbghelp.dll`, then runs the bootstrap gate checks. The main Rust job calls the selected entrypoint with `-RustOnly -SkipProxies -SkipDiagnostics`, building both frontends and Rust programs and running the main test group. Diagnostics run through `run_workspace_tests.ps1 -RustOnly -TestGroup Diagnostics`. Packaging waits for the required jobs and combines their verified outputs through `package_release.ps1`. The Rust artifact also carries the pinned SDL license required by packaging. Trivy, VirusTotal and publication consume that package. Publication still requires all platform builds to succeed.
+Both GitHub workflows use separate Windows runners for the proxy static library, the Rust workspace, the merged native entrypoint and diagnostics. The native job links the proxy, Rust Modloader and KFC runtime into `dinput8.dll`, then runs the bootstrap gate checks. The main Rust job calls the selected entrypoint with `-RustOnly -SkipProxies -SkipDiagnostics`, building both frontends and Rust programs and running the main test group. Diagnostics run through `run_workspace_tests.ps1 -RustOnly -TestGroup Diagnostics`. Packaging waits for the required jobs and combines their verified outputs through `package_release.ps1`. The Rust artifact also carries the pinned SDL license required by packaging. Trivy, VirusTotal and publication consume that package. Publication still requires all platform builds to succeed.
 
 The shared composite action at `.github/actions/restore-build-caches/action.yml` caches npm downloads and external Rust dependencies. Main and diagnostics jobs have separate immutable dependency-cache scopes, shared across dev and release workflows. Only the main job sets up Node/npm. Rust dependency keys cover the compiler, runner image, SDK/toolset, Cargo configuration and workspace manifests; rust-cache adds lockfile hashes. Node/npm versions and packaging scripts do not invalidate the external Rust dependency cache. Own Rust workspace crates, generated frontends, native runtime outputs and release ZIPs are not cached. Cargo compilation still runs with `--locked` after dependency restore.
 
@@ -293,9 +293,9 @@ The main Rust test invocation excludes `shroudforge-runtime-diagnostics`, whose 
 | --- | --- | --- |
 | Build the Modloader and its UI | `./dev/build/build_modloader.ps1` | Builds the Rust workspace and copies the Modloader binaries and static runtime library. |
 | Build only the Modloader UI | `./dev/build/build_modloader_frontend.ps1` | Builds the Modloader frontend. |
-| Build the native runtime | `./dev/build/build_kfc_runtime.ps1` | Compiles the KFC native objects that are linked into `dbghelp.dll`. |
-| Build the Windows bootstrap | `./dev/build/build_windows_bootstrap.ps1` | Links the Rust proxy, Rust Modloader, native KFC runtime and bootstrap into `dbghelp.dll`. |
-| Build Windows proxies | `./dev/build/build_windows_proxies.ps1` | Builds the Rust proxy static library used by the final `dbghelp.dll` link. |
+| Build the native runtime | `./dev/build/build_kfc_runtime.ps1` | Compiles the KFC native objects that are linked into `dinput8.dll`. |
+| Build the Windows bootstrap | `./dev/build/build_windows_bootstrap.ps1` | Links the Rust proxy, Rust Modloader, native KFC runtime and bootstrap into `dinput8.dll`. |
+| Build Windows proxies | `./dev/build/build_windows_proxies.ps1` | Builds the Rust proxy static library used by the final `dinput8.dll` link. |
 | Fingerprint component build inputs | `./dev/build/get_component_cache_context.ps1` | Computes source/toolchain keys for proxy, SDL and external Rust dependency caches. |
 | Scan release ZIP files with the VirusTotal API | `./dev/build/scan_release_with_virustotal.sh` | Uploads each run's release ZIP, waits for the API analysis, and writes the full final Analysis response together with its machine-readable summary in one JSON report. |
 | Write per-scanner and unified release security reports | `./dev/build/write_release_security_report.py` | Normalizes scanner output and writes scanner findings, job outcomes, and unified Markdown and JSON reports. |
@@ -310,7 +310,7 @@ The main Rust test invocation excludes `shroudforge-runtime-diagnostics`, whose 
 
 `dev/build/find_visual_studio.ps1` is a shared helper called by the native object and merged Windows entrypoint build actions. It locates the installed C++ toolchain and is not a separate product build.
 
-Both build entry points call the same concrete build actions. The default local full build compiles the frontend and proxy static library in parallel, builds the Rust workspace, then compiles the native objects while linking the single `dbghelp.dll`. Tests are an explicit action, `dev/tests/run_workspace_tests.ps1`, whose `-RustOnly` switch leaves bootstrap checks to the native CI job. Nothing in these instructions creates a second game installation.
+Both build entry points call the same concrete build actions. The default local full build compiles the frontend and proxy static library in parallel, builds the Rust workspace, then compiles the native objects while linking the single `dinput8.dll`. Tests are an explicit action, `dev/tests/run_workspace_tests.ps1`, whose `-RustOnly` switch leaves bootstrap checks to the native CI job. Nothing in these instructions creates a second game installation.
 
 For executable inspection, captures and profile preparation, start with [dev/profiles/README.md](../../dev/profiles/README.md). Sources, capture inputs and generated outputs have separate owners. Approved runtime profiles remain in **modules/game-runtime/profiles/**. Local captures remain in **dev/profiles/captures/**. Generated release and website files belong in **build/**.
 

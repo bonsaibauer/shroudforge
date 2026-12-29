@@ -128,7 +128,7 @@ pub(crate) fn stage_system_update(root: &Path, request: &serde_json::Value) -> R
     {
         return Err("release manifest excludes the updater but lists it as a managed file".into());
     }
-    for required in ["shroudforge/version.json", "shroudforge/shroudforge.exe"] {
+    for required in ["shroudforge/version.json", "dinput8.dll", "shroudforge/shroudforge.exe"] {
         if !extraction.join(required).is_file() {
             return Err(format!("update package is missing {required}"));
         }

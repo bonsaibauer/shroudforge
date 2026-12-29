@@ -79,7 +79,7 @@ extern "C" BOOL __cdecl ShroudforgeStop(DWORD timeout_milliseconds) {
 
 extern "C" BOOL WINAPI ShroudforgeBootstrapAttach(HMODULE module) {
     self_module = module;
-    // dbghelp.dll contains the Rust proxy, modloader, and their TLS. Keep
+    // dinput8.dll contains the Rust proxy, modloader, and their TLS. Keep
     // thread notifications enabled for the merged module.
     if (!is_supported_game_process()) return TRUE;
     stop_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);

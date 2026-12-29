@@ -47,24 +47,12 @@ pub(crate) fn obsolete_managed_paths(
         let mod_relative = mod_relative_path(relative);
         let obsolete_mod = mod_relative.is_some();
         let obsolete_updater = relative.eq_ignore_ascii_case("shroudforge/shroudforge-updater.exe");
-        // These were managed root proxy aliases in older ShroudForge releases.
-        // Remove them only when the installed manifest proves ShroudForge owned them.
-        let obsolete_bootstrap_alias = ["winmm.dll", "dinput8.dll"]
-            .iter()
-            .any(|path| relative.eq_ignore_ascii_case(path));
-        // These runtime libraries are now statically linked into dbghelp.dll.
-        // Remove them only when the installed manifest proves ShroudForge owned them.
-        let obsolete_runtime_component = [
-            "shroudforge/shroudforge-runtime.dll",
-            "shroudforge/kfc-runtime.dll",
-        ]
-        .iter()
-        .any(|path| relative.eq_ignore_ascii_case(path));
-        if (!obsolete_mod
-            && !obsolete_updater
-            && !obsolete_bootstrap_alias
-            && !obsolete_runtime_component)
-            || current.iter().any(|path| path.eq_ignore_ascii_case(relative))
+        // Legacy DLL cleanup belongs to the existing after-install job, which
+        // verifies the previous release digest before touching a root DLL.
+        if (!obsolete_mod && !obsolete_updater)
+            || current
+                .iter()
+                .any(|path| path.eq_ignore_ascii_case(relative))
         {
             continue;
         }
@@ -86,4 +74,25 @@ pub(crate) fn obsolete_managed_paths(
     obsolete.sort();
     obsolete.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
     Ok(obsolete)
+}
+
+pub(crate) fn recorded_digest<'a>(
+    manifest: &'a serde_json::Value,
+    relative: &str,
+) -> Option<&'a str> {
+    let digest = manifest["files"]
+        .as_object()?
+        .iter()
+        .find(|(path, _)| path.eq_ignore_ascii_case(relative))?
+        .1
+        .as_str()?;
+    (digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(digest)
+}
+
+pub(crate) fn file_matches_digest(path: &Path, expected: &str) -> std::io::Result<bool> {
+    use sha2::{Digest, Sha256};
+    let mut file = fs::File::open(path)?;
+    let mut digest = Sha256::new();
+    std::io::copy(&mut file, &mut digest)?;
+    Ok(expected.eq_ignore_ascii_case(&format!("{:x}", digest.finalize())))
 }

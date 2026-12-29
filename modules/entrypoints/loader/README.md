@@ -25,15 +25,25 @@ runtime only.
 
 ## Windows proxy and native DLL flow
 
-`dbghelp.dll` is the single game-root ShroudForge proxy and bootstrap, alongside
-the game executable. It forwards the Windows `dbghelp.dll` exports, selects the
-configured EML or ShroudForge backend, and runs the ShroudForge startup gate
-when ShroudForge is selected. The Rust Modloader and native KFC runtime are
-statically linked into this same DLL. The DirectInput chain host also redirects
-the game's loaded `DirectInput8Create` imports when a chain provider is
-selected. Ordinary DLLs in `mods/` continue to load through the Windows loader.
-ShroudForge no longer installs root `dinput8.dll` or `winmm.dll`. The system
-DirectInput and WinMM libraries provide their normal exports. Mod packages do
+`dinput8.dll` is the single game-root ShroudForge proxy and bootstrap, alongside
+the game executable. It forwards the six Windows DirectInput exports to the
+absolute System32 library and retains the embedded DbgHelp proxy exports. It
+selects the configured EML or ShroudForge backend and runs the startup gate when
+ShroudForge is selected. The Rust Modloader and native KFC runtime are statically
+linked into this same DLL. The DirectInput chain host dispatches calls to the
+selected provider with a recursion guard and system fallback. Ordinary DLLs in
+`mods/` continue to load through the Windows loader.
+ShroudForge no longer installs root `dbghelp.dll` or `winmm.dll`. Updating removes
+only obsolete files whose contents match a recorded SHA-256 digest from an
+integrity-checked prior release manifest, with a recoverable copy. Missing or
+mismatching references leave the DLL untouched. DLL cleanup remains queued while
+the game runs, without blocking the startup settings migrations.
+The maintenance job never removes a file managed by the current release.
+A 1.8.5 installation may lack a trusted reference for an old DLL. The corrected
+updater then preserves that file and logs the reason. Already distributed 1.8.5
+updaters cannot acquire these safeguards retroactively.
+For manual ZIP updates, remove old ShroudForge copies of those two root DLLs and
+the separate runtime DLLs. Preserve DLLs supplied by other mods. Mod packages do
 not contain or replace the root bootstrap.
 
 EML mods register package DLLs with `loader.runtime.register_dll(path)`. The API
