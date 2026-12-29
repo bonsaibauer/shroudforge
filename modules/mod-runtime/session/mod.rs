@@ -84,13 +84,13 @@ pub struct AppState {
 }
 
 pub struct AppConfig {
+    // What the pregame pass uses in the export folder (RunOptions::export_touches).
+    export_touches: Option<shroudforge_game_assets::prepared_stamp::ExportTouches>,
     is_server: bool,
     phase: RuntimePhase,
 
     feature_flags: AppFeatures,
     export_dir: PathBuf,
-    // what the pregame pass uses in the export folder (RunOptions::export_touches)
-    export_touches: Option<shroudforge_game_assets::prepared_stamp::ExportTouches>,
 }
 
 bitflags! {
@@ -263,8 +263,8 @@ pub(crate) use native_plugin_abi::{NativeLifecycleFactory, NativePluginMode};
 pub(crate) use native_plugin_abi::{NativeLifecycleProbe, NativeLifecycleTestState};
 mod native_plugin_lifecycle;
 mod native_plugins;
-mod validate_generated_assets;
 mod record_runtime_state;
+mod validate_generated_assets;
 pub(crate) use asset_resources::ContentReadPermit;
 pub use asset_resources::ResourceInfo;
 use asset_resources::ResourceSource;

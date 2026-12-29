@@ -105,8 +105,7 @@ fn rewrite_keeping_time(path: &Path, bytes: &[u8]) {
 }
 
 fn later(path: &Path) {
-    let time =
-        fs::metadata(path).unwrap().modified().unwrap() + std::time::Duration::from_secs(5);
+    let time = fs::metadata(path).unwrap().modified().unwrap() + std::time::Duration::from_secs(5);
     fs::File::options()
         .write(true)
         .open(path)
@@ -339,7 +338,8 @@ fn any_change_means_apply() {
             fs::write(manifest, text).unwrap()
         }),
         ("record of another scheme", |g| {
-            let mut value = crate::config::read_document(&g.root, crate::documents::APPLIED).unwrap();
+            let mut value =
+                crate::config::read_document(&g.root, crate::documents::APPLIED).unwrap();
             value["preparedFiles"]["scheme"] = json!("shroudforge-prepared 0");
             crate::config::write_document(&g.root, crate::documents::APPLIED, &value).unwrap()
         }),
@@ -625,15 +625,28 @@ fn read_stamp(root: &Path) -> Value {
     crate::config::read_document(root, crate::documents::APPLIED).unwrap()["preparedFiles"].clone()
 }
 
-fn record(root: &Path, file_name: &str, inputs: &PassInputs, touches: &ExportTouches) -> Result<(), String> {
+fn record(
+    root: &Path,
+    file_name: &str,
+    inputs: &PassInputs,
+    touches: &ExportTouches,
+) -> Result<(), String> {
     let stamp = super::record(root, file_name, inputs, touches)?;
-    crate::config::write_document(root, crate::documents::APPLIED, &json!({
-        "schemaVersion": 1, "status": "preparing", "target": file_name, "preparedFiles": stamp
-    }))
+    crate::config::write_document(
+        root,
+        crate::documents::APPLIED,
+        &json!({
+            "schemaVersion": 1, "status": "preparing", "target": file_name, "preparedFiles": stamp
+        }),
+    )
 }
 
 fn forget(root: &Path, file_name: &str) -> Result<(), String> {
-    crate::config::write_document(root, crate::documents::APPLIED, &json!({
-        "schemaVersion": 1, "status": "preparing", "target": file_name
-    }))
+    crate::config::write_document(
+        root,
+        crate::documents::APPLIED,
+        &json!({
+            "schemaVersion": 1, "status": "preparing", "target": file_name
+        }),
+    )
 }

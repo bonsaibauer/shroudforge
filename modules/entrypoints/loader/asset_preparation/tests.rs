@@ -87,12 +87,17 @@ fn runtime_exports_do_not_restore_prepared_assets_during_startup() {
         )
         .unwrap();
         let mut applied = shroudforge_loader_config::config::read_document(
-            &root, shroudforge_game_assets::documents::APPLIED,
-        ).unwrap();
+            &root,
+            shroudforge_game_assets::documents::APPLIED,
+        )
+        .unwrap();
         applied["preparedFiles"] = stamp;
         shroudforge_loader_config::config::write_document(
-            &root, shroudforge_game_assets::documents::APPLIED, &applied,
-        ).unwrap();
+            &root,
+            shroudforge_game_assets::documents::APPLIED,
+            &applied,
+        )
+        .unwrap();
     };
     record();
     assert!(already_applied(&root, "enshrouded", false).unwrap());

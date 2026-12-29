@@ -135,10 +135,10 @@ impl Fixture {
             env,
             api,
             config: AppConfig {
-                export_touches: None,
                 is_server: false,
                 phase: RuntimePhase::Pregame,
                 feature_flags: AppFeatures::PATCH,
+                export_touches: None,
                 export_dir: PathBuf::from_path_buf(root.clone()).unwrap(),
             },
             type_registry: registry,
