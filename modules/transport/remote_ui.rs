@@ -429,24 +429,24 @@ fn send_compatibility_report(root: &Path, client: &mut ClientState) {
 }
 
 fn compatibility_mod_inventory(root: &Path) -> Result<Vec<mod_loader::ClientModVersion>, String> {
-    let entries = match fs::read_dir(shroudforge_loader_config::paths::mods_dir(root)) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("Could not read installed mods: {error}")),
-    };
-    let mut mods = Vec::new();
-    for entry in entries.flatten() {
-        let Ok(manifest) = mod_loader::read_manifest_path(root, &entry.path()) else {
-            continue;
-        };
-        mods.push(mod_loader::ClientModVersion {
-            id: manifest.id,
-            version: manifest.version.to_string(),
-            enabled: manifest.enabled,
-            target: manifest.target,
-            environment: manifest.environment,
-        });
-    }
+    let game = root.to_str().ok_or("installation path is not UTF-8")?;
+    let environment = mod_loader::ModEnvironment::load(game).map_err(|error| error.to_string())?;
+    // The registry already resolves modpacks, profiles, activation and duplicate identities.
+    let mut mods = environment
+        .mod_registry()
+        .values()
+        .map(|item| {
+            let manifest = item.info();
+            mod_loader::ClientModVersion {
+                id: manifest.id.clone(),
+                version: manifest.version.to_string(),
+                enabled: manifest.enabled,
+                target: manifest.target,
+                environment: manifest.environment,
+            }
+        })
+        .collect::<Vec<_>>();
+    mods.sort_by(|left, right| left.id.cmp(&right.id));
     Ok(mods)
 }
 
@@ -1119,6 +1119,9 @@ fn receive_compatibility_report(peer: u64, value: &serde_json::Value, server: &m
             report: None,
         });
     record.report = Some(report);
+    // A reconnect or a network toggle can lose the client's previous result even when
+    // its reported versions are unchanged. A new accepted report requests a fresh reply.
+    server.compatibility_results_sent.remove(&peer);
 }
 
 /// Each player who reported their versions gets their own result when it
@@ -1145,8 +1148,8 @@ fn send_compatibility_results(
             "check": {
                 "id": check.id,
                 "group": check.group,
-                "state": client.state,
-                "detail": "",
+                "state": if server.compatibility_inventory_available { client.state.as_str() } else { "neutral" },
+                "detail": if server.compatibility_inventory_available { "" } else { check.detail.as_str() },
                 "clients": [client],
             },
         });
@@ -3467,6 +3470,51 @@ mod tests {
             std::env::temp_dir().join(format!("shroudforge-{label}-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn compatibility_inventory_uses_the_canonical_modpack_registry() {
+        let root = temporary_directory("compatibility-modpack");
+        shroudforge_loader_config::config::initialize_loader_config(&root).unwrap();
+        let pack = shroudforge_loader_config::paths::mods_dir(&root).join("sample-pack");
+        let package = pack.join("mods/packed-mod");
+        fs::create_dir_all(package.join("src")).unwrap();
+        fs::write(pack.join("modpack.json"), r#"{"id":"sample-pack","name":"Sample","version":"1.0.0","gameVersions":["1.0"],"mods":[{"path":"mods/packed-mod"}]}"#).unwrap();
+        fs::write(
+            package.join("mod.json"),
+            r#"{"id":"packed-mod","name":"Packed","version":"1.2.3","capabilities":["patch"]}"#,
+        )
+        .unwrap();
+        fs::write(
+            package.join("extended.mod.json"),
+            r#"{"schemaVersion":1,"enabled":true,"targets":["client","server"]}"#,
+        )
+        .unwrap();
+        fs::write(package.join("src/mod.lua"), "return {}").unwrap();
+        let mods = super::compatibility_mod_inventory(&root).unwrap();
+        assert_eq!(mods.len(), 1);
+        assert_eq!(mods[0].id, "packed-mod");
+        assert_eq!(mods[0].version, "1.2.3");
+        assert!(mods[0].enabled);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_new_report_requests_the_result_again_after_a_reconnect() {
+        let mut server = ServerState::default();
+        server
+            .compatibility_results_sent
+            .insert(7, serde_json::json!({"old": true}));
+        super::receive_compatibility_report(
+            7,
+            &serde_json::json!({"report": {
+                "schemaVersion": 1, "loaderVersion": "1.9.0", "playerName": null,
+                "mods": [], "problems": []
+            }}),
+            &mut server,
+        );
+        assert!(server.compatibility_peers[&7].report.is_some());
+        assert!(!server.compatibility_results_sent.contains_key(&7));
     }
 
     #[test]

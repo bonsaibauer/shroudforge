@@ -35,7 +35,10 @@ pub(crate) fn record_server_versions(
         return;
     }
     let issues = describe_issues(check);
-    if issues.is_empty() {
+    if check["state"] == "neutral" {
+        tracing::info!(target: "shroudforge::network", peer, detail = %check["detail"],
+            "The server's multiplayer version check is unavailable");
+    } else if issues.is_empty() {
         tracing::info!(target: "shroudforge::network", peer, "Multiplayer versions match the server's");
     } else {
         tracing::warn!(target: "shroudforge::network", peer, %issues, "Multiplayer versions differ from the server's");

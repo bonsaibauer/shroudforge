@@ -376,20 +376,15 @@ mod tests {
 /// The merged bootstrap owns these exports, even when another proxy owns dinput8.dll.
 #[cfg(windows)]
 pub fn runtime_module() -> windows_sys::Win32::Foundation::HMODULE {
-    use windows_sys::Win32::System::LibraryLoader::{
-        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-        GetModuleHandleExW, GetProcAddress,
-    };
+    use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleExW, GetProcAddress,
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT};
     let mut module = std::ptr::null_mut();
     unsafe {
-        if GetModuleHandleExW(
-            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-            runtime_module as *const () as *const u16,
-            &mut module,
-        ) == 0
+        if GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            runtime_module as *const () as *const u16, &mut module) == 0
             || GetProcAddress(module, c"ShroudforgeStop".as_ptr().cast()).is_none()
-            || GetProcAddress(module, c"KfcRuntimeAbi".as_ptr().cast()).is_none()
-        {
+            || GetProcAddress(module, c"KfcRuntimeAbi".as_ptr().cast()).is_none() {
             return std::ptr::null_mut();
         }
     }
