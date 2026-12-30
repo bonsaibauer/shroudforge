@@ -5,11 +5,14 @@ import { Segmented } from '../../../ui-resources/choose-segment'
 import type { ThemeId, ThemeTarget } from './theme-types'
 import './styles.css'
 
-const clientThemes: ThemeId[] = ['standard', 'flameborn']
-const serverThemes: ThemeId[] = ['standard', 'frostwing']
+const clientThemes: ThemeId[] = ['standard', 'flameborn', 'embervale']
+const serverThemes: ThemeId[] = ['standard', 'frostwing', 'embervale']
 
 function ThemePreview({ theme }: { theme: ThemeId }) {
   if (theme === 'standard') return <span className="theme-preview theme-preview-standard" aria-hidden="true" />
+  if (theme === 'embervale') return <span className="theme-preview theme-preview-embervale" aria-hidden="true">
+    <span className="theme-preview-embervale-rail"><i /><i /><i /><i /></span>
+  </span>
   const particles = Array.from({ length: 18 }, (_, index) => index)
   return (
     <span className={`theme-preview theme-preview-${theme}`} aria-hidden="true">
@@ -69,8 +72,8 @@ export function ThemesSettings({
       </div>
       <div className="themes-grid">
         {availableThemes.map((theme) => {
-          const labelKey = theme === 'standard' ? 'themes.standard' : theme === 'flameborn' ? 'themes.flameborn' : 'themes.frostwing'
-          const descriptionKey = theme === 'standard' ? 'themes.standardDescription' : theme === 'flameborn' ? 'themes.flamebornDescription' : 'themes.frostwingDescription'
+          const labelKey = `themes.${theme}` as const
+          const descriptionKey = `themes.${theme}Description` as const
           const active = selected === theme
           return (
             <button

@@ -6,6 +6,14 @@
   --sf-glass-strong: rgba(19, 35, 39, 0.9);
   --sf-glass-soft: rgba(25, 43, 47, 0.58);
   --sf-glass-hover: rgba(46, 68, 72, 0.72);
+  --sf-panel-background: linear-gradient(145deg, rgba(22, 36, 41, .9), rgba(12, 22, 26, .9));
+  --sf-popover-background: #111d21;
+  --sf-input-background: #0b1519;
+  --sf-inset-background: rgba(7, 14, 17, .54);
+  --sf-modal-background: linear-gradient(145deg, #152429, #0b1418);
+  --sf-overlay-background: rgba(2, 8, 10, .78);
+  --sf-on-accent: #0b1316;
+  --sf-control-off: #27363b;
   --sf-line: rgba(151, 181, 181, 0.14);
   --sf-line-strong: rgba(201, 173, 110, 0.28);
   --sf-gold: #c9ad6e;

@@ -1,7 +1,5 @@
 import type { Settings } from '../../loader-config/ui/loader-settings'
 import type { ReactNode } from 'react'
-import { useI18n } from '../../ui-resources/i18n'
-import { PageHeader } from '../../ui-resources/show-page-header'
 import { PageId, Snapshot } from './ui-snapshot'
 import type {
   NewsItem,
@@ -24,6 +22,8 @@ import { ServerManagement } from './show-server-management'
 import { ThemesSettings } from './themes/show-themes'
 import type { ThemeId, ThemeTarget } from './themes/theme-types'
 import { SaveTools } from '../../save-editor/ui/show-save-tools'
+import { PlayPage } from './show-play'
+import type { ModInfo } from './mod-types'
 
 export function Page({
   id,
@@ -48,6 +48,11 @@ export function Page({
   selectMod,
   onUpdaterCommand,
   openUpdates,
+  openInstalled,
+  openDiscover,
+  visibleMods,
+  playOptions,
+  updatesVisible,
   compatibilityTab,
   setCompatibilityTab,
   installedTab,
@@ -82,6 +87,11 @@ export function Page({
   selectMod(id: string): void
   onUpdaterCommand: UpdaterCommand
   openUpdates(): void
+  openInstalled?: () => void
+  openDiscover?: (projectId?: string) => void
+  visibleMods: ModInfo[]
+  playOptions: ReactNode
+  updatesVisible: boolean
   compatibilityTab: CompatibilityTab
   setCompatibilityTab(tab: CompatibilityTab): void
   installedTab: 'mods' | 'schematics' | 'modpacks'
@@ -94,15 +104,14 @@ export function Page({
   onThemeChange(theme: ThemeId): void
   onThemeTargetChange(target: ThemeTarget): void
 }) {
-  const { t } = useI18n()
   const wikiPreferences = settings.modulePreferences?.wiki ?? data.settings.modulePreferences?.wiki
   const wikiModuleSettings = data.uiVanilla ? { ...wikiPreferences, enabled: false } : wikiPreferences
   if (id === 'editor' || id === 'saves') return <SaveTools page={id} snapshot={data} />
   if (id === 'play')
-    return <>
-      <PageHeader eyebrow="ShroudForge" title={t('nav.play')} subtitle="" />
-      {launchControls}
-    </>
+    return <PlayPage mods={visibleMods} catalog={data.catalog} playOptions={playOptions} launchControls={launchControls} selectMod={selectMod}
+      catalogEnabled={data.release.updaterAvailable === true && data.settings.modulePreferences?.updates?.enabled === true}
+      onUpdaterCommand={onUpdaterCommand}
+      openInstalled={openInstalled} openDiscover={openDiscover} openUpdates={updatesVisible ? openUpdates : undefined} />
   if (id === 'activity')
     return <ActivityPage activity={data.activity} mods={data.mods} />
   if (id === 'news')

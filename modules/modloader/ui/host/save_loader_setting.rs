@@ -222,14 +222,14 @@ pub(crate) fn save_setting_to(
         return Err("schematic conversion mode must be manual or automatic".into());
     }
     if matches!((module, key), ("themes", "clientTheme"))
-        && !matches!(setting.as_str(), Some("standard" | "flameborn"))
+        && !matches!(setting.as_str(), Some("standard" | "flameborn" | "embervale"))
     {
-        return Err("client theme must be standard or flameborn".into());
+        return Err("client theme must be standard, flameborn or embervale".into());
     }
     if matches!((module, key), ("themes", "serverTheme"))
-        && !matches!(setting.as_str(), Some("standard" | "frostwing"))
+        && !matches!(setting.as_str(), Some("standard" | "frostwing" | "embervale"))
     {
-        return Err("server theme must be standard or frostwing".into());
+        return Err("server theme must be standard, frostwing or embervale".into());
     }
     if matches!((module, key), ("themes", "christmas")) && !setting.is_boolean() {
         return Err("christmas theme setting must be boolean".into());

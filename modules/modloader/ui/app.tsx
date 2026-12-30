@@ -47,6 +47,8 @@ import { isAnimatedTheme, themeForTarget } from './themes/theme-types'
 import type { AnimatedThemeId, ThemeId } from './themes/theme-types'
 import type { ModUpdate, UpdaterCommand } from '../../updater/ui/update-types'
 import './styles.css'
+import './launcher-design.css'
+import './themes/embervale.css'
 
 const SHOW_SHROUDEDIT_COMING_SOON = true
 const SHROUDEDIT_SUPPORT_EMAIL = 'support@shroudedit.com'
@@ -695,6 +697,18 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     setInstalledTab(tab)
     if (tab !== 'mods') setSelectedMod(null)
   }
+  const openDiscoverProject = (projectId?: string) => {
+    if (!projectId) return navigate('discover')
+    if (!pageVisible('discover')) return
+    const url = new URL(window.location.href)
+    url.searchParams.set('project', projectId)
+    url.searchParams.set('tab', 'description')
+    window.history.replaceState(null, '', url)
+    setDiscoverHomeRequest(0)
+    setSelectedMod(null)
+    setSelectedWikiArticle(null)
+    setPage('discover')
+  }
   useEffect(() => {
     if (
       !(settings.modulePreferences?.schematics?.enabled ?? data.schematicsEnabled) &&
@@ -754,6 +768,16 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
       postRequest('queue-system-update')
   }
 
+  const gameModeControls = <div className="remote-target game-mode-target" role="group"
+    aria-label={`${t('vanilla.enable')} / ${t('vanilla.button')}`}>
+    <button type="button" className={!vanillaRequested ? 'active' : ''}
+      aria-pressed={!vanillaRequested} disabled={gameModeDisabled}
+      onClick={() => selectGameMode(false)}>{t('vanilla.enable')}</button>
+    <button type="button" className={vanillaRequested ? 'active' : ''}
+      aria-pressed={vanillaRequested} disabled={gameModeDisabled}
+      onClick={() => selectGameMode(true)}>{t('vanilla.button')}</button>
+  </div>
+
   return (
     <main className={`shell launcher-shell${data.deckMode ? ' deck-mode' : ''} ${remoteTarget === 'server' ? 'server-target-active' : ''}${selectedTheme !== 'standard' ? ` theme-active-${selectedTheme}` : ''}`}>
       <ThemeEffects theme={selectedTheme} burst={themeBurst} reducedMotion={settings.reducedMotion} />
@@ -806,14 +830,14 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
               className="nav-group-modloader"
             >
               <Nav
-                icon="discover"
+                icon="launcher-compass"
                 label={t('nav.discover')}
                 disabled={!pageVisible('discover')}
                 active={!activeMod && page === 'discover'}
                 onClick={() => navigate('discover')}
               />
               <Nav
-                icon="installed"
+                icon="launcher-layers"
                 label={t('nav.installed')}
                 disabled={!pageVisible('installed')}
                 badge={displayedMods.length || undefined}
@@ -821,7 +845,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                 onClick={() => navigate('installed')}
               />
               <Nav
-                icon="compatibility"
+                icon="launcher-shield"
                 label={t('nav.compatibility')}
                 disabled={!pageVisible('compatibility')}
                 status={compatibilityStatus}
@@ -832,7 +856,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                 onClick={() => openCompatibility('mod-detection')}
               />
               <Nav
-                icon="updates"
+                icon="launcher-updates"
                 label={t('nav.updates')}
                 disabled={!pageVisible('updates')}
                 badge={countAvailableUpdates({
@@ -857,13 +881,13 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                     }}
                   >
                     <ModIcon mod={mod} variant="nav" />
-                    <span>{mod.name}{mod.packId ? ` · ${mod.packId}` : ''}</span>
+                    <span className="mod-nav-copy"><span>{mod.name}{mod.packId ? ` · ${mod.packId}` : ''}</span><small>{mod.version}</small></span>
                   </button>
                 ))}
               </div>
             </NavGroup>}
           </aside>
-          <section className="content">
+          <section className="content" data-page={activeMod ? undefined : page}>
             {!activeMod && (page === 'activity' || page === 'recycle-bin') && <Segmented
               value={page}
               onChange={value => navigate(value as PageId)}
@@ -1035,19 +1059,12 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                 id={page}
                 launchControls={
                   <div className="launch-controls">
-                    <div className="remote-target game-mode-target" role="group"
-                      aria-label={`${t('vanilla.enable')} / ${t('vanilla.button')}`}>
-                      <button type="button" className={!vanillaRequested ? 'active' : ''}
-                        aria-pressed={!vanillaRequested} disabled={gameModeDisabled}
-                        onClick={() => selectGameMode(false)}>{t('vanilla.enable')}</button>
-                      <button type="button" className={vanillaRequested ? 'active' : ''}
-                        aria-pressed={vanillaRequested} disabled={gameModeDisabled}
-                        onClick={() => selectGameMode(true)}>{t('vanilla.button')}</button>
-                    </div>
+                    {page !== 'play' && gameModeControls}
                     {isDesktop && remoteTarget === 'client' && activeData.installationTarget === 'client' && activeData.installationId &&
                       <button type="button" className="button" disabled={activeData.gameRunning}
                         onClick={() => launchGame(activeData.installationId!)}>
-                        <Icon name="play" />{t('desktop.start')}
+                        <span className="launch-icon-tile" aria-hidden="true"><Icon name="launcher-play" /></span><span>{t('play.start')}</span>
+                        <small className="launch-mode-label">{t(vanillaRequested ? 'vanilla.button' : 'vanilla.enable')}</small>
                       </button>}
                   </div>
                 }
@@ -1071,6 +1088,11 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                 selectMod={setSelectedMod}
                 onUpdaterCommand={onUpdaterCommand}
                 openUpdates={() => navigate('updates')}
+                openInstalled={pageVisible('installed') ? () => navigate('installed') : undefined}
+                openDiscover={pageVisible('discover') ? openDiscoverProject : undefined}
+                visibleMods={displayedMods}
+                playOptions={gameModeControls}
+                updatesVisible={pageVisible('updates')}
                 themeTarget={remoteTarget}
                 selectedTheme={selectedTheme}
                 christmasEnabled={christmasEnabled}

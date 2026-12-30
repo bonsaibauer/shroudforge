@@ -1,0 +1,90 @@
+/* A preset for the shared launcher design tokens. No functional selectors. */
+.launcher-shell.theme-active-embervale,
+.theme-preview-embervale { --sf-scene-image: url('../../../../assets/themes/embervale-ruins.jpg'); }
+.launcher-shell.theme-active-embervale {
+  --sf-material-layer: url('../../../../assets/themes/embervale-menu-patina.png') center / 252px 328px repeat;
+  --sf-material-blend: normal;
+  --sf-bg: #081816;
+  --sf-bg-deep: #050e0d;
+  --sf-glass: rgba(16, 37, 33, .72);
+  --sf-glass-strong: rgba(10, 25, 22, .94);
+  --sf-glass-soft: rgba(24, 43, 36, .65);
+  --sf-glass-hover: rgba(202, 170, 103, .1);
+  --sf-gold: #caaa67;
+  --sf-gold-bright: #eddaa3;
+  --sf-gold-soft: rgba(202, 170, 103, .12);
+  --sf-text: #e2dccb;
+  --sf-text-strong: #f0e5cc;
+  --sf-muted: #a4ada0;
+  --sf-faint: #76897e;
+  --sf-line: rgba(173, 188, 162, .17);
+  --sf-line-strong: rgba(202, 170, 103, .4);
+  --sf-font-display: Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+  --sf-nav-font: var(--sf-font-display);
+  --sf-nav-font-size: clamp(14px, 1.15vw, 23px);
+  --sf-sidebar-label-size: clamp(15px, 1.15vw, 23px);
+  --sf-sidebar-label-font: var(--sf-font);
+  --sf-desktop-dot: #83a65e;
+  --sf-hero-title-size: clamp(36px, 4.2vw, 86px);
+  --sf-brand-weight: 400;
+  --sf-brand-rule-opacity: 1;
+  --sf-sidebar-width: clamp(244px, 18.9vw, 384px);
+  --sf-content-gutter: clamp(24px, 1.65vw, 34px);
+  --sf-header-height: clamp(76px, 5.6vw, 114px);
+  --sf-content-top: clamp(24px, 1.8vw, 36px);
+  --sf-brand-icon-size: clamp(44px, 3.5vw, 71px);
+  --sf-nav-height: clamp(40px, 2.85vw, 58px);
+  --sf-nav-icon-size: clamp(19px, 1.35vw, 27px);
+  --sf-sidebar-icon-size: clamp(22px, 1.6vw, 32px);
+  --sf-sidebar-row-height: clamp(42px, 2.65vw, 54px);
+  --sf-sidebar-mod-size: clamp(42px, 3vw, 61px);
+  --sf-card-height: clamp(86px, 6.7vw, 136px);
+  --sf-card-padding: clamp(18px, 1.6vw, 32px);
+  --sf-card-gap: clamp(14px, 1.4vw, 28px);
+  --sf-shell-background: var(--sf-bg);
+  --sf-header-background: linear-gradient(100deg, transparent, rgba(0, 7, 6, .18)), var(--sf-material-layer) #0e1f1c;
+  --sf-sidebar-background: linear-gradient(180deg, transparent, rgba(0, 7, 6, .25)), var(--sf-material-layer) #0a1e1c;
+  --sf-content-background: linear-gradient(rgba(6, 21, 19, .45), rgba(4, 17, 15, .55)), var(--sf-material-layer) #081816;
+  --sf-panel-background: linear-gradient(145deg, rgba(30, 65, 58, .34), rgba(7, 23, 21, .22) 50%, rgba(27, 50, 44, .20)), var(--sf-material-layer) #0b1e1b;
+  --sf-input-background: #0a1c17;
+  --sf-popover-background: #0a1915;
+  --sf-modal-background: linear-gradient(125deg, transparent, rgba(0, 7, 6, .1)), var(--sf-material-layer) #0b1e1b;
+  --sf-inset-background: rgba(5, 17, 12, .72);
+  --sf-overlay-background: rgba(2, 10, 6, .82);
+  --sf-nav-frame: rgba(202, 170, 103, .48);
+  --sf-nav-surface: linear-gradient(180deg, transparent, rgba(0, 7, 6, .1)), var(--sf-material-layer) #081815;
+  --sf-nav-radius: 3px;
+  --sf-nav-marker-opacity: 1;
+  --sf-frame-width: 8px;
+  --sf-frame-slice: 10;
+  --sf-frame-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M8 .75H32Q32 6 39.25 8V32Q34 32 32 39.25H8Q8 34 .75 32V8Q6 8 8 .75Z' fill='none' stroke='%237b9080' stroke-width='1.25'/%3E%3C/svg%3E");
+  --sf-frame-accent-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M8 .75H32Q32 6 39.25 8V32Q34 32 32 39.25H8Q8 34 .75 32V8Q6 8 8 .75Z' fill='none' stroke='%23caaa67' stroke-width='1.25'/%3E%3C/svg%3E");
+  --sf-surface-radius: var(--sf-radius-sm);
+  --sf-card-shape: polygon(6px 0, calc(100% - 6px) 0, calc(100% - 5px) 3px, calc(100% - 3px) 5px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 5px), calc(100% - 5px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 5px calc(100% - 3px), 3px calc(100% - 5px), 0 calc(100% - 6px), 0 6px, 3px 5px, 5px 3px);
+  --sf-nav-shape: var(--sf-card-shape);
+  --sf-play-icon-background: linear-gradient(135deg, #ac914b, #69582e);
+  --sf-brand-size: clamp(18px, 1.55vw, 31px);
+  --sf-play-intro-height: clamp(190px, 17.3vw, 352px);
+  --sf-play-background: linear-gradient(180deg, transparent 65%, #081816 100%), var(--sf-scene-image);
+  --sf-play-background-size: 100% clamp(520px, 36vw, 732px);
+  --sf-play-background-position: center top;
+  --sf-launch-background: linear-gradient(100deg, rgba(7, 24, 19, .48), rgba(7, 24, 19, .24)), var(--sf-scene-image);
+}
+.theme-preview-embervale {
+  position: relative;
+  border-color: rgba(202, 170, 103, .45);
+  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(5, 18, 14, .08), rgba(5, 18, 14, .35)), var(--sf-scene-image) center 40% / cover;
+}
+.theme-preview-embervale-rail { position: absolute; inset: 14px 14px auto; display: flex; gap: 16px; height: 24px; align-items: center; padding-inline: 12px; border: 1px solid rgba(202, 170, 103, .5); border-radius: 2px; background: rgba(7, 20, 15, .88); }
+.theme-preview-embervale-rail i { width: 20%; height: 2px; background: rgba(226, 220, 203, .65); }
+.theme-preview-embervale-rail i:first-child { background: #eddaa3; box-shadow: 0 4px 8px rgba(202, 170, 103, .5); }
+@media (max-width: 1200px) {
+  .launcher-shell.theme-active-embervale { --sf-sidebar-width: 208px; --sf-content-gutter: 22px; --sf-brand-size: 13px; }
+}
+@media (max-width: 960px) {
+  .launcher-shell.theme-active-embervale { --sf-sidebar-width: 180px; --sf-content-gutter: 16px; --sf-brand-size: 12px; --sf-header-height: 68px; --sf-play-intro-height: 220px; }
+}
+@media (max-width: 760px) {
+  .launcher-shell.theme-active-embervale { --sf-sidebar-width: 64px; --sf-content-gutter: 14px; }
+}

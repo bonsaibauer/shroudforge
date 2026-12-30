@@ -1,5 +1,5 @@
-export type ThemeId = 'standard' | 'flameborn' | 'frostwing'
-export type AnimatedThemeId = Exclude<ThemeId, 'standard'>
+export type ThemeId = 'standard' | 'flameborn' | 'frostwing' | 'embervale'
+export type AnimatedThemeId = Extract<ThemeId, 'flameborn' | 'frostwing'>
 export type ThemeTarget = 'client' | 'server'
 
 export function themeForTarget(
@@ -7,6 +7,7 @@ export function themeForTarget(
   target: ThemeTarget,
 ): ThemeId {
   const value = preferences?.[target === 'client' ? 'clientTheme' : 'serverTheme']
+  if (value === 'embervale') return value
   if (target === 'client')
     return value === 'standard' || value === 'flameborn' ? value : 'flameborn'
   return value === 'standard' || value === 'frostwing' ? value : 'frostwing'

@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { AnimatedThemeId } from './theme-types'
+import { isAnimatedTheme, type AnimatedThemeId, type ThemeId } from './theme-types'
 import './styles.css'
 import './effects-layer.css'
 
@@ -41,14 +41,15 @@ export function ThemeEffects({
   burst,
   reducedMotion,
 }: {
-  theme: 'standard' | AnimatedThemeId
+  theme: ThemeId
   burst: ThemeBurst
   reducedMotion: boolean
 }) {
-  if ((theme === 'standard' && !burst) || reducedMotion) return null
+  const animated = isAnimatedTheme(theme)
+  if ((!animated && !burst) || reducedMotion) return null
   return (
     <div className="theme-effects" aria-hidden="true">
-      {theme !== 'standard' && <div className={`theme-ambient theme-ambient-${theme}`}>
+      {animated && <div className={`theme-ambient theme-ambient-${theme}`}>
         <div className={`theme-ambient-glow theme-ambient-glow-${theme}`} />
         <ParticleField theme={theme} />
       </div>}
