@@ -11,14 +11,20 @@
     "locale:check": "node scripts/check-locales.mjs"
   },
   "dependencies": {
+    "@tanstack/react-query": "5.105.3",
     "@vitejs/plugin-react": "latest",
+    "buffer": "6.0.3",
     "dompurify": "^3.5.0",
     "flag-icons": "^7.5.0",
+    "hash-wasm": "4.12.0",
+    "lucide-react": "1.68.0",
     "markdown-it": "^14.3.3",
     "react": "latest",
     "react-dom": "latest",
+    "three": "0.187.0",
     "typescript": "latest",
-    "vite": "^8.3.7"
+    "vite": "^8.3.7",
+    "zustand": "5.0.16"
   },
   "devDependencies": {
     "@types/markdown-it": "^14.2.0",

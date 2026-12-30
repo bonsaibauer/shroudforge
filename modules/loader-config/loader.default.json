@@ -3,7 +3,7 @@
   "clientProfiles": {
     "active": "default",
     "revision": 0,
-    "entries": [{ "id": "default", "name": "Default" }]
+    "entries": [{ "id": "default", "name": "Profil 1" }]
   },
   "general": {
     "locale": "system",

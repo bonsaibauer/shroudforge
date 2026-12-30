@@ -5547,6 +5547,7 @@ dependencies = [
  "shroudforge-loader-config",
  "shroudforge-logging",
  "shroudforge-modloader-ui",
+ "shroudforge-save-editor",
  "shroudforge-server-management",
  "shroudforge-updater",
  "shroudforge-world-editor-ui",
@@ -5590,12 +5591,14 @@ dependencies = [
  "jsonschema",
  "keyvalues-parser",
  "libc",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "shroudforge-hotkeys",
  "sys-locale",
  "tempfile",
  "windows-sys 0.61.2",
+ "winreg",
 ]
 
 [[package]]
@@ -5659,6 +5662,7 @@ dependencies = [
  "shroudforge-player-name",
  "shroudforge-release-feed",
  "shroudforge-runtime-diagnostics",
+ "shroudforge-save-editor",
  "shroudforge-schematics",
  "shroudforge-steam-networking",
  "shroudforge-ui-resources",
@@ -5747,6 +5751,26 @@ dependencies = [
  "tempfile",
  "tracing",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "shroudforge-save-editor"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "image",
+ "image-webp",
+ "kfc",
+ "libc",
+ "serde",
+ "serde_json",
+ "shroudforge-game-assets",
+ "shroudforge-loader-config",
+ "tempfile",
+ "windows-sys 0.61.2",
+ "zip",
+ "zstd 0.14.3",
 ]
 
 [[package]]

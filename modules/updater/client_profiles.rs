@@ -1,12 +1,19 @@
 //! Profile lifecycle joins the existing config, catalog and recycle-bin owners.
 use std::path::Path;
 
+pub fn recover_client_profile_saves(root: &Path) -> Result<(), String> {
+    if !shroudforge_loader_config::client_profile_saves::journal(root).exists() { return Ok(()); }
+    if crate::installation::game_running(root)? { return Err("Close Enshrouded before recovering the interrupted profile switch".into()); }
+    shroudforge_loader_config::client_profile_saves::recover(root)
+}
+
 pub fn change_client_profile(
     root: &Path,
     action: &str,
     id: &str,
     name: &str,
 ) -> Result<(), String> {
+    recover_client_profile_saves(root)?;
     if !shroudforge_loader_config::desktop::managed_client(root) {
         return Err("Update the client runtime before managing client profiles".into());
     }

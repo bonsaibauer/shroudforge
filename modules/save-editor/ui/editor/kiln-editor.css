@@ -1,0 +1,2 @@
+/* Native page scrolling owns the editor height. */
+.kiln-editor { position: relative; display: flex; flex-direction: column; gap: 18px; min-width: 0; }

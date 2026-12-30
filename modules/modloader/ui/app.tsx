@@ -506,7 +506,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   )
   const pageVisible = (id: PageId, target: 'client' | 'server' = remoteTarget) =>
     id === 'play' ? target === 'client' :
-    id === 'saves' ? true :
+    id === 'saves' || id === 'editor' ? true :
     (targets?.runtimeP2p
       ? ['server-management', 'installed', 'settings', 'activity', 'compatibility', 'wiki', 'news'].includes(id)
       : remoteFiles
@@ -789,9 +789,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
         page={activeMod ? null : page}
         pageVisible={pageVisible}
         wikiAvailable={pageVisible('wiki', wikiTarget())}
-        editorAvailable={!remoteFiles && !activeData.uiVanilla &&
-          settings.modulePreferences?.worldEditor?.enabled === true &&
-          isTargetUiVisible('modules', 'worldEditor', remoteTarget, targetUi)}
+        editorAvailable={!remoteFiles && activeData.installationTarget !== 'server'}
         onNavigate={navigate}
         christmasEnabled={christmasEnabled}
         isWikiPage={page === 'wiki'}

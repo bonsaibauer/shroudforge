@@ -52,6 +52,22 @@ const locales = Object.entries(catalogs)
   }))
   .sort((left, right) => left.name.localeCompare(right.name))
 const I18nContext = createContext<I18nValue | null>(null)
+let activeLocale: Locale = defaultLocale
+
+export const currentUiLocale = () => activeLocale
+
+export function translateUi(key: TranslationKey, parameters: Parameters = {}, locale = activeLocale): string {
+  const lookup = (catalog: Record<string, string> | undefined): string | undefined => {
+    if (!catalog) return undefined
+    if (catalog[key] !== undefined) return catalog[key]
+    const count = parameters.count
+    if (typeof count !== 'number' || !Number.isFinite(count)) return undefined
+    const form = new Intl.PluralRules(locale).select(count)
+    return catalog[`${key}.${form}`] ?? catalog[`${key}.other`]
+  }
+  const template = lookup(catalogs[locale]) ?? lookup(catalogs['en-GB']) ?? String(key)
+  return template.replace(/\{([A-Za-z0-9_]+)\}/g, (match, name: string) => String(parameters[name] ?? match))
+}
 
 function canonicalCatalogLocale(locale: string | null | undefined): Locale | undefined {
   if (!locale) return undefined
@@ -103,6 +119,7 @@ function saveLocale(selection: LocaleSelection) {
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [localeSelection, updateLocaleSelection] = useState<LocaleSelection>(storedLocaleSelection)
   const [locale, updateLocale] = useState<Locale>(() => resolveLocale(storedLocaleSelection()))
+  activeLocale = locale
   const value = useMemo<I18nValue>(
     () => ({
       locale,
@@ -116,13 +133,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
         saveLocale(selected)
       },
       t(key, parameters = {}, targetLocale = locale) {
-        const template =
-          catalogs[targetLocale]?.[key] ??
-          catalogs['en-GB']?.[key] ??
-          String(key)
-        return template.replace(/\{([A-Za-z0-9_]+)\}/g, (match, name: string) =>
-          String(parameters[name] ?? match),
-        )
+        return translateUi(key, parameters, targetLocale)
       },
     }),
     [locale, localeSelection],

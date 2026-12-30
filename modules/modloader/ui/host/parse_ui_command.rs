@@ -150,6 +150,7 @@ pub(crate) enum Command {
     SaveLanguage(String, String),
     RunModAction(String, String, String),
     ManageSchematic(String, String, serde_json::Value, String),
+    ManageSaves(String, serde_json::Value, String),
     UpdaterRequest(String, String, String, serde_json::Value),
     SetNewsRead(Vec<String>, bool, bool, String),
     Diagnostics(String, Option<String>, String),
@@ -163,6 +164,13 @@ pub(crate) fn parse_ui_command(value: UiCommand, desktop: bool, server: bool) ->
         return Some(command);
     }
     Some(match value.command.as_str() {
+        "manage-saves" => {
+            let action = value.action?;
+            if !matches!(action.as_str(), "pick-file" | "save-dialog" | "open-folder" | "editor_open_backups")
+                && !action.starts_with("editor_") && !action.starts_with("saves_") { return None; }
+            if value.value.to_string().len() > 96 * 1024 * 1024 { return None; }
+            Command::ManageSaves(action, value.value, value.request_id.unwrap_or_default())
+        },
         "diagnostics" => Command::Diagnostics(
             value.action.unwrap_or_default(),
             value.job_id,

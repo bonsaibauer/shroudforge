@@ -1,0 +1,29 @@
+[package]
+name = "shroudforge-save-editor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+path = "lib.rs"
+
+[dependencies]
+shroudforge-loader-config.workspace = true
+shroudforge-game-files = { package = "shroudforge-game-assets", path = "../game-files" }
+serde.workspace = true
+serde_json.workspace = true
+base64 = "0.22"
+zstd = "0.14"
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+tempfile = "3"
+kfc = { path = "../../kfc-parser/crates/kfc", features = ["resource", "content"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+image-webp = "0.2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }

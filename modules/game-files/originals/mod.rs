@@ -95,3 +95,24 @@ pub use crate::read_game_file_status::management_status;
 pub use capture_original_game_files::{capture_verified_originals, ensure_originals};
 pub use read_original_backups::originals_status;
 pub use restore_original_game_files::{restore_originals, restore_originals_for_startup};
+
+/// A read-only consumer may use the current build's verified immutable originals.
+/// Selection and verification stay with the owner of the original game files.
+pub fn verified_originals_directory(root: &Path, target: &str) -> Result<Option<PathBuf>, String> {
+    let stem = stem(target)?;
+    let status = originals_status(root, target);
+    match status["status"].as_str() {
+        Some("missing") => return Ok(None),
+        Some("ready") => {}
+        _ => return Err("Game originals need verification before artwork can be extracted".into()),
+    }
+    let manifest = manifest(root, stem)?;
+    let directory = originals_dir(root, stem);
+    for entry in manifest["files"].as_array().ok_or("Invalid original file list")? {
+        let name = entry["name"].as_str().ok_or("Invalid original file name")?;
+        if !pair(stem).iter().any(|expected| expected == name) || sha256(&directory.join(name))? != entry["sha256"].as_str().unwrap_or_default() {
+            return Err("Original game files failed verification".into());
+        }
+    }
+    Ok(Some(directory))
+}

@@ -11,6 +11,7 @@ path = "lib.rs"
 [dependencies]
 shroudforge-hotkeys.workspace = true
 serde_json.workspace = true
+serde.workspace = true
 sys-locale = "0.3.2"
 jsonschema = { version = "0.33", default-features = false }
 fs2 = "0.4"
@@ -23,4 +24,5 @@ libc = "0.2"
 
 
 [target.'cfg(windows)'.dependencies]
+winreg = "0.56"
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_Globalization"] }

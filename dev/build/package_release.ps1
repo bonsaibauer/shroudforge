@@ -43,6 +43,9 @@ New-Item -ItemType Directory -Force -Path $dataPackage | Out-Null
 $licenses = Join-Path $dataPackage 'licenses'
 New-Item -ItemType Directory -Force -Path $licenses | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'modules/hotkeys/SDL/LICENSE.txt') -Destination (Join-Path $licenses 'SDL3.txt')
+Copy-Item -LiteralPath (Join-Path $root 'assets/licenses/Kiln-LICENSE.txt') -Destination $licenses
+Copy-Item -LiteralPath (Join-Path $root 'assets/licenses/Enshrouded-Save-Editor-LICENSE.txt') -Destination $licenses
+Copy-Item -LiteralPath (Join-Path $root 'CREDITS.md') -Destination $licenses
 Copy-Item -LiteralPath (Join-Path $output 'shroudforge.exe') -Destination $dataPackage
 if (-not ($ManagedOnly -or $WithoutUpdater)) {
     Copy-Item -LiteralPath (Join-Path $output 'shroudforge-updater.exe') -Destination $dataPackage

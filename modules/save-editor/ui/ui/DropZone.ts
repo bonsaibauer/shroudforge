@@ -1,0 +1,1 @@
+export { pickPaths } from './index'

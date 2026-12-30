@@ -1,4 +1,7 @@
 //! Canonical paths for game data and mutable ShroudForge state.
+#[path = "read_steam_roots.rs"]
+mod read_steam_roots;
+pub use read_steam_roots::steam_roots;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};

@@ -39,6 +39,7 @@ modules/                       # Product modules and application entrypoints
     tests/                    # Rust and Python checks with private Lua fixtures
   debug-console/              # Separate log window
   world-editor/               # Separate editor window
+  save-editor/                # Offline save editor, inventories, save archives and transfers
   commands/                   # Existing command mode
   transport/                  # Steam messages and network health
   ui-resources/               # Shared display elements and translations

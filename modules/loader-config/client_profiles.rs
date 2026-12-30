@@ -169,6 +169,7 @@ pub fn change(
     let mut created: Option<PathBuf> = None;
     let mut removed: Option<PathBuf> = None;
     let original = crate::config::read_loader(root)?;
+    crate::client_profile_saves::initialize(root, &original)?;
     let mut next = original.clone();
     let result = (|| {
         let config = &mut next;
@@ -248,6 +249,7 @@ pub fn change(
                         .map_err(|error| error.to_string())?;
                 }
                 selected["modsPath"] = format!("shroudforge/client-profiles/{id}/mods").into();
+                crate::client_profile_saves::prepare_new(root, temporary.path(), action == "copy")?;
                 entries.push(json!({"id":id,"name":name,"settings":selected}));
                 prepare(entries.last().unwrap(), temporary.path())?;
                 created = Some(temporary.keep());
@@ -288,6 +290,7 @@ pub fn change(
                     )?;
                 }
                 apply(config, &selected);
+                crate::client_profile_saves::begin(root, &active, id)?;
                 profiles["active"] = id.into();
                 profiles["revision"] = profiles["revision"]
                     .as_u64()
@@ -352,6 +355,10 @@ pub fn change(
             Ok(())
         })
     })();
+    if crate::client_profile_saves::journal(root).exists() {
+        if result.is_ok() { crate::client_profile_saves::finish(root)?; }
+        else { crate::client_profile_saves::recover_locked(root)?; }
+    }
     if result.is_err() {
         if let Some(path) = created {
             owned_profile_directory(root, &path)?;

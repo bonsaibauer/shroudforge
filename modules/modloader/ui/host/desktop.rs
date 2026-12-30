@@ -20,6 +20,8 @@ pub struct DesktopSession {
 }
 
 pub enum DesktopAction {
+    SaveRequest(String, Value),
+    SaveDialog(bool, Value),
     Close,
     Minimize,
     Maximize,
@@ -305,6 +307,23 @@ impl DesktopSession {
             return Err("This operation requires an active server connection".into());
         }
         match command {
+            Command::ManageSaves(action, value, _) => {
+                if self.runtime_p2p || self.remote.is_some() { return Err("Choose a local installation to manage save files".into()); }
+                match action.as_str() {
+                    "pick-file" | "save-dialog" => return Ok(DesktopAction::SaveDialog(action == "save-dialog", value)),
+                    "editor_open_backups" => {
+                        let directory = shroudforge_save_editor::backups_directory(root);
+                        std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+                        return Ok(DesktopAction::OpenFolder(directory));
+                    }
+                    "open-folder" => {
+                        let path = PathBuf::from(value["path"].as_str().ok_or("Missing save folder")?);
+                        if !path.is_dir() { return Err("The save folder does not exist".into()); }
+                        return Ok(DesktopAction::OpenFolder(path));
+                    }
+                    _ => return Ok(DesktopAction::SaveRequest(action, value)),
+                }
+            }
             Command::Hide(_) => return Ok(DesktopAction::Close),
             Command::Drag(_) => return Ok(DesktopAction::Drag),
             Command::MinimizeWindow => return Ok(DesktopAction::Minimize),

@@ -33,6 +33,7 @@ shroudforge-loader-config.workspace = true
 shroudforge-logging.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+shroudforge-save-editor = { path = "../../save-editor" }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true , features = [] }

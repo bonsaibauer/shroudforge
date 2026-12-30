@@ -447,9 +447,21 @@ async fn host(
             );
         }
         let _telemetry = shroudforge_logging::installation_telemetry_scope(worker.root(), None);
-        worker.dispatch(input, |root, request| {
+        let action = worker.dispatch(input, |root, request| {
             shroudforge_updater::run_request(root, request)
-        })
+        })?;
+        if let DesktopAction::SaveRequest(action, value) = action {
+            let result = shroudforge_save_editor::execute(worker.root(), &action, &value,
+                &|| installation::game_running(worker.root()));
+            if !shroudforge_save_editor::read_only(&action) {
+                shroudforge_logging::write_activity(worker.root(), "Save Editor", &action,
+                    if result.is_ok() {"Succeeded"} else {"Failed"}, result.as_ref().err().map(String::as_str),
+                    if result.is_ok() {"success"} else {"error"});
+            }
+            let result = result?;
+            return Ok(DesktopAction::Complete(json!({"value":result})));
+        }
+        Ok(action)
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -463,6 +475,16 @@ async fn host(
         return Err("Installation changed".into());
     }
     match action {
+        DesktopAction::SaveRequest(..) => return Err("Save request was not handled by the installation worker".into()),
+        DesktopAction::SaveDialog(saving, value) => {
+            let title = value["title"].as_str().unwrap_or("Enshrouded save files");
+            let extension = if value["kind"] == "editorSave" { "ksd" } else { "zip" };
+            let mut dialog = window.dialog().file().set_title(title).add_filter(extension, &[extension]);
+            if let Some(name) = value["fileName"].as_str() { dialog = dialog.set_file_name(name); }
+            let result = if saving { dialog.blocking_save_file() } else { dialog.blocking_pick_file() };
+            let path = result.map(|path| path.into_path().map_err(|error| error.to_string())).transpose()?;
+            return Ok(json!({"reply":{"value":if saving {json!(path)}else{json!(path.map(|path|vec![path]))}}}));
+        }
         DesktopAction::Close => {
             if session.runtime_p2p() {
                 set_runtime_target(session.root(), "client")?;
@@ -511,7 +533,7 @@ async fn host(
         }
         DesktopAction::OpenFolder(path) => {
             open::that_detached(path).map_err(|e| e.to_string())?;
-            return Ok(Value::Null);
+            return Ok(json!({"reply":{"value":null}}));
         }
         DesktopAction::OpenUrl(url) => {
             open::that_detached(url).map_err(|e| e.to_string())?;
@@ -535,6 +557,7 @@ fn session_snapshot(registry: &Mutex<Registry>, id: String) -> Result<Value, Str
 }
 
 fn desktop_snapshot(session: &DesktopSession) -> Result<Value, String> {
+    shroudforge_updater::recover_client_profile_saves(session.root())?;
     let _lease = shroudforge_loader_config::client_profiles::acquire(session.root(), false)?;
     let mut snapshot = session.snapshot()?;
     let root = session.root();

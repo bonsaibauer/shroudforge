@@ -96,6 +96,7 @@ export type NewsDisplaySource = {
   }
 }
 export type CommandResult = {
+  value?: unknown
   requestId: string
   success: boolean
   message: string

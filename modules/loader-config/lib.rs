@@ -6,6 +6,8 @@ mod calculate_revision;
 mod claim_control_actions;
 mod client_profile_lease;
 pub mod client_profiles;
+pub mod client_profile_saves;
+pub mod savegame_sets;
 pub mod desktop;
 mod diagnostics_consent;
 pub mod documents;

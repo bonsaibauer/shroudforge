@@ -23,6 +23,7 @@ import { WikiPage } from '../../wiki/ui/show-wiki'
 import { ServerManagement } from './show-server-management'
 import { ThemesSettings } from './themes/show-themes'
 import type { ThemeId, ThemeTarget } from './themes/theme-types'
+import { SaveTools } from '../../save-editor/ui/show-save-tools'
 
 export function Page({
   id,
@@ -96,10 +97,11 @@ export function Page({
   const { t } = useI18n()
   const wikiPreferences = settings.modulePreferences?.wiki ?? data.settings.modulePreferences?.wiki
   const wikiModuleSettings = data.uiVanilla ? { ...wikiPreferences, enabled: false } : wikiPreferences
-  if (id === 'play' || id === 'saves')
+  if (id === 'editor' || id === 'saves') return <SaveTools page={id} snapshot={data} />
+  if (id === 'play')
     return <>
-      <PageHeader eyebrow="ShroudForge" title={t(id === 'play' ? 'nav.play' : 'nav.saves')} subtitle="" />
-      {id === 'play' && launchControls}
+      <PageHeader eyebrow="ShroudForge" title={t('nav.play')} subtitle="" />
+      {launchControls}
     </>
   if (id === 'activity')
     return <ActivityPage activity={data.activity} mods={data.mods} />

@@ -7,7 +7,7 @@
       "DOM",
       "DOM.Iterable"
     ],
-    "allowJs": false,
+    "allowJs": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
@@ -37,6 +37,15 @@
       ],
       "@generated-flags": [
         "../../../build/ui/modloader-inputs/generated-flags.ts"
+      ],
+      "@tanstack/react-query": [
+        "./node_modules/@tanstack/react-query/build/modern/index.d.ts"
+      ],
+      "zustand": [
+        "./node_modules/zustand/index.d.ts"
+      ],
+      "lucide-react": [
+        "./node_modules/lucide-react/dist/lucide-react.d.ts"
       ]
     }
   },

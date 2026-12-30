@@ -31,7 +31,7 @@ Die Auswahl steht unter Client/Server an derselben Stelle wie die Serverauswahl.
 | Auswahl und Namen | `clientProfiles` in der bestehenden `modloader-config.json`. |
 | Mod-Einstellungen und Aktivierung | Die bestehenden Dateien im jeweiligen Mod-Paket, einschließlich `extended.mod.json`. Kopien haben eigene Dateien. |
 | DLL-Auswahl, Mod-Erkennung und Spielmodus | Profilbezogene Einstellungen werden beim Wechsel gemeinsam mit `paths.mods` in derselben Konfigurationsdatei gespeichert. |
-| Allgemeine Oberfläche, Sprache, Hotkeys, Updates, Logs und Spielstände | Bleiben installationsweit. Es entsteht keine zweite vollständige Loader-Konfiguration. |
+| Allgemeine Oberfläche, Sprache, Hotkeys, Updates und Logs | Bleiben installationsweit. Es entsteht keine zweite vollständige Loader-Konfiguration. |
 | Katalog und Modpacks | Die bestehende Katalogregistrierung führt Installationsbelege getrennt nach Profil-ID. Beim Kopieren werden die Belege mitkopiert. |
 | Gelöschte Profile | Der bestehende Papierkorb sichert und prüft den Profilordner einschließlich Konfigurations- und Katalogdaten vor dem Entfernen. Seine vorhandene Aufbewahrungsfrist gilt auch hier. Default und das aktive Profil sind nicht löschbar. Eine automatische Profilwiederherstellung wird nicht angeboten. |
 
@@ -64,3 +64,11 @@ Lokal geprüft mit Build `1.9.0-2026121801`:
 Die zugehörigen lokalen Protokolle liegen unter `build/client-profile-*.log` und `build/native-menu-smoke.log`. Die Fixture-Prüfungen verändern keine Steam-Installation. Ein versuchter Linux-Cross-Check wurde durch den fehlenden C-Compiler `x86_64-linux-gnu-gcc` in der Abhängigkeit `psm` blockiert.
 
 Die Änderung benötigt einen neuen Client-Build und ein neues Desktop-Paket. Eine Installation der bereits veröffentlichten unveränderten 1.9.0-Dateien enthält diese Korrekturen nicht. Die lokalen Pakete wurden nicht veröffentlicht. Der Installer benötigt das passende Client-Paket im Release-Kanal, damit er den automatischen Download ausführen kann. Die lokalen Spieldateien wurden bei der Entwicklung nicht ersetzt. Ein realer Steam-Spielstart und native Durchläufe unter Linux, macOS und Windows ARM64 müssen mit den neu gebauten Paketen geprüft werden.
+
+## Spielstände pro Clientprofil
+
+Das anfängliche Profil heißt „Profil 1“ und übernimmt die vorhandenen Charaktere und Welten. Die vorhandene Profilauswahl links wechselt Mods, Einstellungen und Spielstände gemeinsam. Neue Profile beginnen leer. Kopieren übernimmt auch die Spielstände des aktiven Profils. Bestehende Profile erhalten bei der ersten Verwaltung eine Kopie der bisher gemeinsamen Spielstände.
+
+Der Profilwechsel verwendet die vorhandene Profilsperre und den zentralen Konfigurationsschreiber. Ein unterbrochener Wechsel wird vor dem nächsten Zugriff anhand der gespeicherten aktiven Profil-ID vervollständigt. Der vorherige Dateisatz und eine Wiederherstellungssicherung bleiben erhalten. Steam Cloud kann lokal umgeschaltete Dateien synchronisieren oder wiederherstellen. Die Spielstandansicht weist auf diese Besonderheit hin.
+
+Das Modul `save-editor` stellt die übernommenen Editoransichten, Backups, Archive und Import/Export bereit. Es verwendet denselben geprüften Dateisatz und dieselben atomaren Dateizugriffe wie der Profilwechsel.

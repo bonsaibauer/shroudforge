@@ -37,6 +37,14 @@ pub(crate) fn notify_command_result_with_revision(
     revision: Option<&str>,
     group_name: Option<&str>,
 ) {
+    notify_command_result_value(webview, request_id, result, success_message, level, batch_key, restore_settings, ecosystem, revision, group_name, None);
+}
+
+pub(crate) fn notify_command_result_value(
+    webview: &wry::WebView, request_id: &str, result: Result<(), String>, success_message: &str,
+    level: LogLevel, batch_key: Option<&str>, restore_settings: bool, ecosystem: Option<&str>,
+    revision: Option<&str>, group_name: Option<&str>, value: Option<serde_json::Value>,
+) {
     let (success, message) = match result {
         Ok(()) => (true, success_message.to_owned()),
         Err(error) => (false, error),
@@ -45,6 +53,7 @@ pub(crate) fn notify_command_result_with_revision(
     if let Some(group_name) = group_name {
         payload["groupName"] = serde_json::Value::String(group_name.to_owned());
     }
+    if let Some(value) = value { payload["value"] = value; }
     if let Ok(payload) = serde_json::to_string(&payload) {
         let _ = webview.evaluate_script(&format!("window.__shroudforgeCommandResult({payload});"));
     }

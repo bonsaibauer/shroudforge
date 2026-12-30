@@ -1,6 +1,7 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ServerConnection, type Profile, type Status, type CatalogSelection, type ServerOperation } from '../../server-management/ServerConnection'
 import { useI18n } from '../../ui-resources/i18n'
+import { canLeaveSaveEditor } from '../../save-editor/ui/editor/kiln/pending'
 import type { PageId, Snapshot } from './ui-snapshot'
 import { ClientProfiles } from './client-profiles'
 import type { CommandResult } from '../../notifications/ui/notification-types'
@@ -50,6 +51,7 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
   const last = useRef(['', ''])
   const choose = async (id: string, activate = false, p2p = false, nextPage?: PageId) => {
     if (!invoke || selecting.current || (!activate && id === lastActive.current)) return
+    if (lastActive.current && (id !== lastActive.current || p2p !== runtimeP2p) && !canLeaveSaveEditor()) return
     selecting.current = true
     setBusy(true)
     try {
@@ -98,7 +100,7 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
             if (requestId) window.__shroudforgeCommandResult({
               ...result.reply, requestId, success: true, level: 'info', message: result.reply.message || '',
             })
-            await send({ command: 'refresh' })
+            if (input.command !== 'manage-saves') await send({ command: 'refresh' })
           }
         } catch (reason) {
           if (generation.current === current) window.__shroudforgeCommandResult({

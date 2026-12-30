@@ -24,6 +24,7 @@
   },
   "bundle": {
     "active": true,
+    "resources": ["../../../assets/licenses/Kiln-LICENSE.txt", "../../../assets/licenses/Enshrouded-Save-Editor-LICENSE.txt", "../../../CREDITS.md"],
     "shortDescription": "ShroudForge Modloader",
     "icon": ["../../../assets/shroudforge.ico", "../../../assets/shroudedit-hammer.png"],
     "windows": {

@@ -137,7 +137,7 @@ mod telemetry;
 
 mod client_profiles;
 mod recycle_bin;
-pub use client_profiles::change_client_profile;
+pub use client_profiles::{change_client_profile, recover_client_profile_saves};
 
 pub(crate) const UPDATE_MODULE_DISABLED_MESSAGE: &str = "Updates module is disabled in Settings. The update service is unavailable until it is enabled.";
 

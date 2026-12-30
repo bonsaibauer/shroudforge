@@ -22,6 +22,7 @@ members = [
     "modules/runtime-diagnostics",
     "modules/transport",
     "modules/world-editor",
+    "modules/save-editor",
     "modules/notifications",
     "modules/player-name",
     "modules/window-management",

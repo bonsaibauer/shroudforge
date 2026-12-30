@@ -1,4 +1,5 @@
 import { postRequest } from '../../transport/ui/send-host-command'
+import { canLeaveSaveEditor } from '../../save-editor/ui/editor/kiln/pending'
 import { useI18n } from '../../ui-resources/i18n'
 import { Brand } from '../../ui-resources/show-brand'
 import { LanguageMenu } from '../../ui-resources/choose-language'
@@ -119,12 +120,13 @@ export function TopBar({
         </button>
         <button type="button" title={t('nav.saves')} className={`launcher-nav-button${page === 'saves' ? ' active' : ''}`}
           aria-current={page === 'saves' ? 'page' : undefined}
-          onClick={() => onNavigate('saves')}>
+          onClick={() => onRemoteTargetChange('client', 'saves')}>
           <Icon name="history" /><span>{t('nav.saves')}</span>
         </button>
         <button type="button" data-page="editor" title={t('nav.editor')}
-          className="launcher-nav-button" disabled={!editorAvailable}
-          onClick={() => postRequest('set-window-visibility', { module: 'worldEditor', visible: true })}>
+          className={`launcher-nav-button${page === 'editor' ? ' active' : ''}`} disabled={!editorAvailable}
+          aria-current={page === 'editor' ? 'page' : undefined}
+          onClick={() => onRemoteTargetChange('client', 'editor')}>
           <Icon name="code" /><span>{t('nav.editor')}</span>
         </button>
         <button type="button" data-page="server" title={t('mod.environment.server')}
@@ -194,7 +196,7 @@ export function TopBar({
         </button>
         <button
           className="window-control window-close"
-          onClick={() => postRequest('hide')}
+          onClick={() => { if (canLeaveSaveEditor()) postRequest('hide') }}
           aria-label={t('common.close')}
           title={t('common.close')}
         >

@@ -22,6 +22,7 @@ export type RuntimeProblemCode =
   | 'runtime-not-ready'
 
 export type Snapshot = {
+  saveTools?: { levelCap?: number }
   clientProfiles?: import('./client-profiles').ClientProfileState
   vanillaSession?: boolean | null
   uiVanilla?: boolean
@@ -211,6 +212,7 @@ export type DllManagerProfile = {
 export type PageId =
   | 'play'
   | 'saves'
+  | 'editor'
   | 'activity'
   | 'news'
   | 'discover'

@@ -116,6 +116,13 @@ export default defineConfig(({ mode }) => {
       alias: {
         react: resolve(process.cwd(), 'node_modules/react'),
         'react-dom': resolve(process.cwd(), 'node_modules/react-dom'),
+        'three/addons': resolve(process.cwd(), 'node_modules/three/examples/jsm'),
+        '@tanstack/react-query': resolve(process.cwd(), 'node_modules/@tanstack/react-query'),
+        'zustand': resolve(process.cwd(), 'node_modules/zustand'),
+        'lucide-react': resolve(process.cwd(), 'node_modules/lucide-react'),
+        'buffer': resolve(process.cwd(), 'node_modules/buffer'),
+        'hash-wasm': resolve(process.cwd(), 'node_modules/hash-wasm'),
+        'three': resolve(process.cwd(), 'node_modules/three'),
         dompurify: resolve(process.cwd(), 'node_modules/dompurify'),
         '@generated-flags': fileURLToPath(
           new URL(

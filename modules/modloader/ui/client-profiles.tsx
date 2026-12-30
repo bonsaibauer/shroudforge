@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../../ui-resources/i18n'
 import type { Snapshot } from './ui-snapshot'
 import type { DesktopTargets } from './desktop'
+import { canLeaveSaveEditor } from '../../save-editor/ui/editor/kiln/pending'
 
 export type ClientProfileState = { active: string; revision: number; entries: { id: string; name: string }[] }
 type Invoke = <T>(name: string, args?: Record<string, unknown>) => Promise<T>
 
 export function ClientProfiles({ targets, snapshot, invoke }: { targets: DesktopTargets; snapshot: Snapshot; invoke: Invoke }) {
   const { t } = useI18n()
-  const profiles = snapshot.clientProfiles ?? { active: 'default', revision: 0, entries: [{ id: 'default', name: 'Default' }] }
+  const profiles = snapshot.clientProfiles ?? { active: 'default', revision: 0, entries: [{ id: 'default', name: 'Profil 1' }] }
   const [dialog, setDialog] = useState(false)
   const [selected, setSelected] = useState(profiles.active)
   const [name, setName] = useState('')
@@ -20,6 +21,7 @@ export function ClientProfiles({ targets, snapshot, invoke }: { targets: Desktop
   const disabled = busy || snapshot.gameRunning === true || snapshot.updateQueue?.run?.state === 'running'
   const change = async (action: string, profile = selected) => {
     if (disabled) return
+    if (action === 'select' && profile !== profiles.active && !canLeaveSaveEditor()) return
     setBusy(true)
     try {
       await invoke<Snapshot>('client_profile', { id: active.id, action, profile, name })
@@ -36,6 +38,16 @@ export function ClientProfiles({ targets, snapshot, invoke }: { targets: Desktop
     setError('')
     setDialog(true)
   }
+  useEffect(() => {
+    const request = (event: Event) => {
+      const { action, profile, installationId } = (event as CustomEvent).detail
+      if (installationId !== snapshot.installationId || disabled) return
+      if (action === 'manage') manage()
+      else if (action === 'select' && profiles.entries.some(entry => entry.id === profile)) void change('select', profile)
+    }
+    window.addEventListener('shroudforge-client-profile-action', request)
+    return () => window.removeEventListener('shroudforge-client-profile-action', request)
+  }, [snapshot.installationId, profiles, disabled, name])
   return <>
     <select className="installation-picker" value={`profile:${profiles.active}`} aria-label={t('clientProfiles.title')}
       title={active.root} onChange={event => {

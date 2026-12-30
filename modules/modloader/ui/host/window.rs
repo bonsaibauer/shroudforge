@@ -111,6 +111,7 @@ pub(crate) fn spawn_remote_ui_worker(
 
 #[derive(Clone)]
 pub(crate) enum UiEvent {
+    SaveResult(String, String, Result<serde_json::Value, String>),
     Toggle,
     KeybindLabels(Vec<String>),
     KeybindCaptureFailed(String, String),
@@ -1010,6 +1011,27 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                         continue;
                     }
                     match command {
+                        Command::ManageSaves(action, value, request_id) => {
+                            let root = arguments.root.clone();
+                            let proxy = remote_proxy.clone();
+                            let in_game = !arguments.desktop;
+                            std::thread::spawn(move || {
+                                let result = match action.as_str() {
+                                    "pick-file" | "save-dialog" => shroudforge_window_management::choose_file(
+                                        value["title"].as_str().unwrap_or("Enshrouded save files"), value["fileName"].as_str(), action == "save-dialog")
+                                        .map(|path| if action == "save-dialog" { serde_json::json!(path) } else { serde_json::json!(path.map(|path| vec![path])) }),
+                                    "open-folder" | "editor_open_backups" => {
+                                        let folder = if action == "editor_open_backups" { shroudforge_save_editor::backups_directory(&root) }
+                                            else { std::path::PathBuf::from(value["path"].as_str().unwrap_or_default()) };
+                                        if !folder.is_dir() { Err("The save folder does not exist".into()) }
+                                        else { std::process::Command::new("explorer.exe").arg(folder).spawn().map(|_| serde_json::Value::Null).map_err(|error| error.to_string()) }
+                                    }
+                                    _ => shroudforge_save_editor::execute(&root, &action, &value,
+                                        &|| Ok(in_game || shroudforge_loader_config::runtime_status::runtime_is_active(&root))),
+                                };
+                                let _ = proxy.send_event(UiEvent::SaveResult(request_id, action, result));
+                            });
+                        }
                         Command::MinimizeWindow => window.set_minimized(true),
                         Command::ToggleMaximizeWindow => {
                             window.set_maximized(!window.is_maximized());
@@ -1627,6 +1649,15 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                     None,
                     false,
                 );
+            }
+            Event::UserEvent(UiEvent::SaveResult(request_id, action, result)) => {
+                let (outcome, value) = match result { Ok(value) => (Ok(()), Some(value)), Err(error) => (Err(error), None) };
+                let level = if outcome.is_err() { shroudforge_logging::LogLevel::Error } else { shroudforge_logging::LogLevel::Info };
+                if !shroudforge_save_editor::read_only(&action) && !matches!(action.as_str(), "pick-file" | "save-dialog" | "open-folder" | "editor_open_backups") {
+                    write_activity(&arguments.root, "Save Editor", &action, if outcome.is_ok() {"Succeeded"} else {"Failed"}, outcome.as_ref().err().map(String::as_str), if outcome.is_ok() {"success"} else {"error"});
+                }
+                super::notify_command_result::notify_command_result_value(&webview, &request_id, outcome, "",
+                    level, None, false, None, None, None, value);
             }
             Event::UserEvent(UiEvent::RemoteCommandResult(
                 request_id,
