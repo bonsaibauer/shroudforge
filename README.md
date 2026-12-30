@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/License-MIT-blue)](https://github.com/bonsaibauer/shroudforge/blob/main/LICENSE)
 [![Visitors](https://visitor-badge.laobi.icu/badge?page_id=bonsaibauer.shroudforge)](https://github.com/bonsaibauer/shroudforge)
 <!-- github:downloads:begin -->
-[![GitHub downloads](https://img.shields.io/badge/GitHub%20downloads-40%2C2k-blue)](https://github.com/bonsaibauer/shroudforge/releases)
+[![GitHub downloads](https://img.shields.io/badge/GitHub%20downloads-41%2C8k-blue)](https://github.com/bonsaibauer/shroudforge/releases)
 <!-- github:downloads:end -->
 <!-- nexus:downloads:begin -->
 [![Nexus downloads](https://img.shields.io/badge/Nexus%20downloads-11%2C2k-orange)](https://www.nexusmods.com/enshrouded/mods/147)
@@ -54,22 +54,22 @@ Platform packages start with ShroudForge 1.9.0. Open the download page for the f
 ## Supported Mods
 
 <!-- nexus:mods:begin -->
-**51 ShroudForge mods** on Nexus Mods as of 29 December 2026. Includes mods that list ShroudForge as a requirement or offer a ShroudForge edition.
+**51 ShroudForge mods** on Nexus Mods as of 30 December 2026. Includes mods that list ShroudForge as a requirement or offer a ShroudForge edition.
 
 | # | Mod | Author | What it does | Downloads |
 | ---: | --- | --- | --- | ---: |
-| 1 | [Shroudforge - Unified Tweaks (EML)](https://www.nexusmods.com/enshrouded/mods/185) | GTCanarious | Inspired by Ember and antisocialian tweaks, this is a full compilation of in-game tweaks fully customizable by… | 8,654 |
-| 2 | [Hands-Free Lantern](https://www.nexusmods.com/enshrouded/mods/235) | ColonelCousland | Adds a Lantern equipment slot and a craftable Lantern that hangs on your belt, so your hands stay free for weapons… | 6,958 |
-| 3 | [Quiver and Spellbook - Ammo Slots](https://www.nexusmods.com/enshrouded/mods/240) | ColonelCousland | A real quiver and spellbook: the Arrow and Spell slots hold up to 9 stacks each, kept out of your backpack. The next… | 4,156 |
-| 4 | [Building Tools](https://www.nexusmods.com/enshrouded/mods/221) | SirYoggi | Replace blocks with another material, build and remove whole lines, floors, walls, boxes and hollow rooms in one go… | 3,888 |
-| 5 | [Combat Tweaks](https://www.nexusmods.com/enshrouded/mods/187) | Karbantms | Dodge, block or jump out of your attacks mid-swing, disable finisher camera, adjust bow reticle and more.… | 2,756 |
-| 6 | [Climb Anywhere](https://www.nexusmods.com/enshrouded/mods/214) | 2al2al | Climb any steep surface - cliffs, mountains, boulders, walls and pillars: Customizable stamina cost. Customizable… | 2,548 |
-| 7 | [Transmogrification Station](https://www.nexusmods.com/enshrouded/mods/304) | DandalfDev | Give any weapon the look of another while keeping its stats, perks and upgrades. Put the weapon whose stats you want… | 1,519 |
-| 8 | [Wardrobe - Transmog Weapons and Armors](https://www.nexusmods.com/enshrouded/mods/251) | ColonelCousland | Transmog for Enshrouded: change how your armor, weapons and tools look without changing their stats. A native… | 1,385 |
-| 9 | [Loot Rarity Leveler - Better Loot Rarity and Level](https://www.nexusmods.com/enshrouded/mods/399) | dawgs2820 | Makes random loot drop at higher rarity and level: chests, enemies, elites and bosses. Set the rarity odds, a… | 1,240 |
+| 1 | [Shroudforge - Unified Tweaks (EML)](https://www.nexusmods.com/enshrouded/mods/185) | GTCanarious | Inspired by Ember and antisocialian tweaks, this is a full compilation of in-game tweaks fully customizable by… | 8,663 |
+| 2 | [Hands-Free Lantern](https://www.nexusmods.com/enshrouded/mods/235) | ColonelCousland | Adds a Lantern equipment slot and a craftable Lantern that hangs on your belt, so your hands stay free for weapons… | 6,970 |
+| 3 | [Quiver and Spellbook - Ammo Slots](https://www.nexusmods.com/enshrouded/mods/240) | ColonelCousland | A real quiver and spellbook: the Arrow and Spell slots hold up to 9 stacks each, kept out of your backpack. The next… | 4,161 |
+| 4 | [Building Tools](https://www.nexusmods.com/enshrouded/mods/221) | SirYoggi | Replace blocks with another material, build and remove whole lines, floors, walls, boxes and hollow rooms in one go… | 3,908 |
+| 5 | [Combat Tweaks](https://www.nexusmods.com/enshrouded/mods/187) | Karbantms | Dodge, block or jump out of your attacks mid-swing, disable finisher camera, adjust bow reticle and more.… | 2,770 |
+| 6 | [Climb Anywhere](https://www.nexusmods.com/enshrouded/mods/214) | 2al2al | Climb any steep surface - cliffs, mountains, boulders, walls and pillars: Customizable stamina cost. Customizable… | 2,551 |
+| 7 | [Transmogrification Station](https://www.nexusmods.com/enshrouded/mods/304) | DandalfDev | Give any weapon the look of another while keeping its stats, perks and upgrades. Put the weapon whose stats you want… | 1,525 |
+| 8 | [Wardrobe - Transmog Weapons and Armors](https://www.nexusmods.com/enshrouded/mods/251) | ColonelCousland | Transmog for Enshrouded: change how your armor, weapons and tools look without changing their stats. A native… | 1,394 |
+| 9 | [Loot Rarity Leveler - Better Loot Rarity and Level](https://www.nexusmods.com/enshrouded/mods/399) | dawgs2820 | Makes random loot drop at higher rarity and level: chests, enemies, elites and bosses. Set the rarity odds, a… | 1,251 |
 | 10 | [Eternal harvest (Shroudforge)](https://www.nexusmods.com/enshrouded/mods/287) | Vuulz | Crops regrow after being harvested. | 818 |
-| 11 | [SpiderHook - Grappling Hook Anywhere](https://www.nexusmods.com/enshrouded/mods/305) | notrix | SpiderHook - Grapple to any wall, cliff or building - not just the anchor points the game gives you. Aim at a wall… | 808 |
-| 12 | [Solo Toolkit - Native Menu](https://www.nexusmods.com/enshrouded/mods/261) | Sup3rvillain | Native pause-menu toolkit: item spawner with icons/search, NPC Vacuum with stun, puzzle doors, combat… | 741 |
+| 11 | [SpiderHook - Grappling Hook Anywhere](https://www.nexusmods.com/enshrouded/mods/305) | notrix | SpiderHook - Grapple to any wall, cliff or building - not just the anchor points the game gives you. Aim at a wall… | 809 |
+| 12 | [Solo Toolkit - Native Menu](https://www.nexusmods.com/enshrouded/mods/261) | Sup3rvillain | Native pause-menu toolkit: item spawner with icons/search, NPC Vacuum with stun, puzzle doors, combat… | 742 |
 
 <details>
 <summary>39 more ShroudForge mods</summary>
@@ -77,43 +77,43 @@ Platform packages start with ShroudForge 1.9.0. Open the download page for the f
 | # | Mod | Author | What it does | Downloads |
 | ---: | --- | --- | --- | ---: |
 | 13 | [Shroudforge plus Creative Mode (Compatibility Patcher)](https://www.nexusmods.com/enshrouded/mods/148) | Bigdaddy2I42 | Compatibility Patcher | 740 |
-| 14 | [Weapon Transmutation](https://www.nexusmods.com/enshrouded/mods/288) | chucklesthesillypiggy | Take the appearance of a weapon and the power of another then combine them to form a new weapon. | 655 |
+| 14 | [Weapon Transmutation](https://www.nexusmods.com/enshrouded/mods/288) | chucklesthesillypiggy | Take the appearance of a weapon and the power of another then combine them to form a new weapon. | 658 |
 | 15 | [Smart Quick Stack](https://www.nexusmods.com/enshrouded/mods/292) | AKJama | Sorts your chests by category, sends Quick Stack to the right chest, and leaves in your bag what you need. | 649 |
-| 16 | [Survivor Crafting Anywhere](https://www.nexusmods.com/enshrouded/mods/336) | MicDrop7 | Press F5 in any of your bases to open any rescued survivor's crafting menu: Blacksmith, Carpenter, Alchemist and… | 639 |
-| 17 | [Forged and Found](https://www.nexusmods.com/enshrouded/mods/293) | thecrius | Epic and Legendary loot from random chests, enemy remains and bosses can drop as variants with different… | 513 |
-| 18 | [Hold to Salvage](https://www.nexusmods.com/enshrouded/mods/228) | oofnish | Hold the loot item button an any loot window (corpses, treasure chests) to immediately salvage equipment without… | 511 |
-| 19 | [Free Airborne Architect](https://www.nexusmods.com/enshrouded/mods/334) | Gam3Junkie | Airborne Architect costs 0 skill points. | 508 |
-| 20 | [Flameborn Skills - Skill tree expansion and balance (Kiln)](https://www.nexusmods.com/enshrouded/mods/542) | Andyroll | Adds over 60 new nodes to the skill tree, aimed at providing new gameplay options for players without upsetting the… | 491 |
-| 21 | [Expeditions](https://www.nexusmods.com/enshrouded/mods/300) | prestigeman | Send your base's survivors on expeditions: they come back with loot of their trade into your chests. Routes by… | 478 |
-| 22 | [Skeleton Commander](https://www.nexusmods.com/enshrouded/mods/327) | notrix | Always wanted to feel like a real Necromancer? Now you can! Build your own Army of Skulls, Skeletons and Reapers -… | 450 |
+| 16 | [Survivor Crafting Anywhere](https://www.nexusmods.com/enshrouded/mods/336) | MicDrop7 | Press F5 in any of your bases to open any rescued survivor's crafting menu: Blacksmith, Carpenter, Alchemist and… | 640 |
+| 17 | [Flameborn Skills - Skill tree expansion and balance (Kiln)](https://www.nexusmods.com/enshrouded/mods/542) | Andyroll | Adds almost 80 new nodes to the skill tree, aimed at providing new gameplay options for players without upsetting… | 526 |
+| 18 | [Forged and Found](https://www.nexusmods.com/enshrouded/mods/293) | thecrius | Epic and Legendary loot from random chests, enemy remains and bosses can drop as variants with different… | 513 |
+| 19 | [Hold to Salvage](https://www.nexusmods.com/enshrouded/mods/228) | oofnish | Hold the loot item button an any loot window (corpses, treasure chests) to immediately salvage equipment without… | 511 |
+| 20 | [Free Airborne Architect](https://www.nexusmods.com/enshrouded/mods/334) | Gam3Junkie | Airborne Architect costs 0 skill points. | 509 |
+| 21 | [Expeditions](https://www.nexusmods.com/enshrouded/mods/300) | prestigeman | Send your base's survivors on expeditions: they come back with loot of their trade into your chests. Routes by… | 481 |
+| 22 | [Skeleton Commander](https://www.nexusmods.com/enshrouded/mods/327) | notrix | Always wanted to feel like a real Necromancer? Now you can! Build your own Army of Skulls, Skeletons and Reapers -… | 455 |
 | 23 | [Custom Wisp Bottle v2.1 ShroudForge Edition](https://www.nexusmods.com/enshrouded/mods/274) | ElectoralBrandenburg | A new craftable lighting consumable for Enshrouded, designed to improve visibility in dark environments without… | 432 |
-| 24 | [Altar Cleanup - Remove all Overgrowth and Decay from base](https://www.nexusmods.com/enshrouded/mods/417) | dawgs2820 | One key press removes decay and/or overgrowth from your whole base. Covers every building block inside a Flame… | 398 |
-| 25 | [All Weapon Rebalance](https://www.nexusmods.com/enshrouded/mods/310) | KIBENG | Makes weapon rarity more meaningful across 495 weapon templates. Legendary weapons gain the largest quality bonus… | 383 |
+| 24 | [Altar Cleanup - Remove all Overgrowth and Decay from base](https://www.nexusmods.com/enshrouded/mods/417) | dawgs2820 | One key press removes decay and/or overgrowth from your whole base. Covers every building block inside a Flame… | 399 |
+| 25 | [All Weapon Rebalance](https://www.nexusmods.com/enshrouded/mods/310) | KIBENG | Makes weapon rarity more meaningful across 495 weapon templates. Legendary weapons gain the largest quality bonus… | 384 |
 | 26 | [Holster Weapons](https://www.nexusmods.com/enshrouded/mods/413) | V-Astra | A mod that allows you to holster your weapons. | 344 |
-| 27 | [Camera Tweaks](https://www.nexusmods.com/enshrouded/mods/315) | Gam3Junkie | Moves the third-person camera off to one side like an over-the-shoulder view. You can select a preset for which side… | 327 |
-| 28 | [Smart Workshop](https://www.nexusmods.com/enshrouded/mods/361) | MicDrop7 | Automates your production stations: refills kilns, smelters, looms and more from your base's chests, collects… | 315 |
+| 27 | [Camera Tweaks](https://www.nexusmods.com/enshrouded/mods/315) | Gam3Junkie | Moves the third-person camera off to one side like an over-the-shoulder view. You can select a preset for which side… | 330 |
+| 28 | [Smart Workshop](https://www.nexusmods.com/enshrouded/mods/361) | MicDrop7 | Automates your production stations: refills kilns, smelters, looms and more from your base's chests, collects… | 316 |
 | 29 | [Elemental Armaments](https://www.nexusmods.com/enshrouded/mods/339) | thecrius | Wands and staves light up with their element. Swords, axes, maces, hammers and daggers with fire, ice, shock, poison… | 309 |
 | 30 | [Emily the Flameborn](https://www.nexusmods.com/enshrouded/mods/223) | oofnish | Use Emily Fray's appearance as your character's appearance in game! Supports either replacing an existing appearance… | 297 |
 | 31 | [Warriors' Poise](https://www.nexusmods.com/enshrouded/mods/308) | thecrius | Melee that lets you stand your ground. Your armour and shield give poise that absorbs hits before they interrupt… | 276 |
 | 32 | [Axe Swing](https://www.nexusmods.com/enshrouded/mods/198) | LasurDragon | Unlocks wide axe attack outside of combat | 267 |
-| 33 | [Epic Boots - Better Crafting Rarity](https://www.nexusmods.com/enshrouded/mods/494) | MooseTetrino | Armor and weapons are now crafted at Epic rarity rather than Rare. Make crafting worth the time! | 241 |
-| 34 | [Flameborn Stats](https://www.nexusmods.com/enshrouded/mods/571) | Sliverton10 | Push past the level cap: play to level 150 with more skill points per level, upgrade weapons, armour, tools and gems… | 229 |
-| 35 | [backpack-lock-stack-sizes](https://www.nexusmods.com/enshrouded/mods/570) | Sliverton10 | Lock backpack slots and rows with F8 so Move All, Quick Stack and Sort leave them alone. Raise item stacks up to… | 211 |
+| 33 | [Flameborn Stats](https://www.nexusmods.com/enshrouded/mods/571) | Sliverton10 | Push past the level cap: play to level 150 with more skill points per level, upgrade weapons, armour, tools and gems… | 255 |
+| 34 | [Epic Boots - Better Crafting Rarity](https://www.nexusmods.com/enshrouded/mods/494) | MooseTetrino | Armor and weapons are now crafted at Epic rarity rather than Rare. Make crafting worth the time! | 244 |
+| 35 | [backpack-lock-stack-sizes](https://www.nexusmods.com/enshrouded/mods/570) | Sliverton10 | Lock backpack slots and rows with F8 so Move All, Quick Stack and Sort leave them alone. Raise item stacks up to… | 235 |
 | 36 | [Shroudforge - First Person View](https://www.nexusmods.com/enshrouded/mods/441) | Aerox912 | Allows full gameplay from the first-person perspective. | 197 |
-| 37 | [Mineral Production Boxes -- 30 Configurable Resource Output Boxes (ShroudForge)](https://www.nexusmods.com/enshrouded/mods/347) | ElectoralBrandenburg | Craft dedicated resource-producing boxes in Enshrouded. Select up to 30 resources through ShroudForge's whitelist… | 186 |
-| 38 | [Cartographer Table](https://www.nexusmods.com/enshrouded/mods/403) | Radzhaarif | The new cartographer's table is a special station where players can share their discovered map data and placed… | 179 |
-| 39 | [Gear Up (ShroudForge 1.8)](https://www.nexusmods.com/enshrouded/mods/431) | Ikareru | (Dedicated Server Support!) Shows the weapons on your hotbar and/or equipped weapon visually holstered on your… | 173 |
-| 40 | [tool and loot tuner](https://www.nexusmods.com/enshrouded/mods/572) | Sliverton10 | Mine and chop faster and get more for it. Make your pickaxe and axe hit up to 10x harder and your tools swing up to… | 172 |
-| 41 | [Speedy Gonzales](https://www.nexusmods.com/enshrouded/mods/401) | eXpliqs | Walking is overrated. Move one slider and your character runs and sprints up to five times faster, live, no restart… | 149 |
-| 42 | [allinonebuilding](https://www.nexusmods.com/enshrouded/mods/569) | Sliverton10 | Build faster in Enshrouded: fill whole foundations, walls and rooms in one go, auto-roof any house in 9 styles, wipe… | 139 |
-| 43 | [Deutsche Trinkkultur - German Drinking Culture](https://www.nexusmods.com/enshrouded/mods/380) | eXpliqs | Six traditional German drinks, each with unique recipes and buffs. From Apple Wine to Mulled Wine – bring German… | 132 |
-| 44 | [Deutsche Kueche - Traditional German Cuisine](https://www.nexusmods.com/enshrouded/mods/379) | eXpliqs | Six German classics in Embervale: Pretzels, Sauerbraten, Currywurst, Pork Knuckle, Beef Roulades and Mettigel. Fight… | 129 |
+| 37 | [tool and loot tuner](https://www.nexusmods.com/enshrouded/mods/572) | Sliverton10 | Mine and chop faster and get more for it. Make your pickaxe and axe hit up to 10x harder and your tools swing up to… | 191 |
+| 38 | [Mineral Production Boxes -- 30 Configurable Resource Output Boxes (ShroudForge)](https://www.nexusmods.com/enshrouded/mods/347) | ElectoralBrandenburg | Craft dedicated resource-producing boxes in Enshrouded. Select up to 30 resources through ShroudForge's whitelist… | 188 |
+| 39 | [Cartographer Table](https://www.nexusmods.com/enshrouded/mods/403) | Radzhaarif | The new cartographer's table is a special station where players can share their discovered map data and placed… | 180 |
+| 40 | [Gear Up (ShroudForge 1.8)](https://www.nexusmods.com/enshrouded/mods/431) | Ikareru | (Dedicated Server Support!) Shows the weapons on your hotbar and/or equipped weapon visually holstered on your… | 173 |
+| 41 | [allinonebuilding](https://www.nexusmods.com/enshrouded/mods/569) | Sliverton10 | Build faster in Enshrouded: fill whole foundations, walls and rooms in one go, auto-roof any house in 9 styles, wipe… | 156 |
+| 42 | [Speedy Gonzales](https://www.nexusmods.com/enshrouded/mods/401) | eXpliqs | Walking is overrated. Move one slider and your character runs and sprints up to five times faster, live, no restart… | 151 |
+| 43 | [Deutsche Trinkkultur - German Drinking Culture](https://www.nexusmods.com/enshrouded/mods/380) | eXpliqs | Six traditional German drinks, each with unique recipes and buffs. From Apple Wine to Mulled Wine – bring German… | 133 |
+| 44 | [Deutsche Kueche - Traditional German Cuisine](https://www.nexusmods.com/enshrouded/mods/379) | eXpliqs | Six German classics in Embervale: Pretzels, Sauerbraten, Currywurst, Pork Knuckle, Beef Roulades and Mettigel. Fight… | 130 |
 | 45 | [Eternal Arc Blast Arrows](https://www.nexusmods.com/enshrouded/mods/381) | solax8 | Turns the Eternal Voltaic Arrows (I, II, III) into Eternal Arc Blast Arrows: they explode on impact in a 4.5 m… | 125 |
-| 46 | [A World of Flavour - Schleckermaul](https://www.nexusmods.com/enshrouded/mods/400) | eXpliqs | Bring international flavors to Embervale! Schleckermaul adds delicious dishes from around the world to cook and… | 103 |
+| 46 | [A World of Flavour - Schleckermaul](https://www.nexusmods.com/enshrouded/mods/400) | eXpliqs | Bring international flavors to Embervale! Schleckermaul adds delicious dishes from around the world to cook and… | 105 |
 | 47 | [More Roof Materials 1.0.0 for ShroudForge](https://www.nexusmods.com/enshrouded/mods/331) | shellybelly1217 | Are you sick of not having better Roof choices!?!?!? I was so....I fixed it! Here is 50 more Roof choices from… | 96 |
 | 48 | [Dark Warlock](https://www.nexusmods.com/enshrouded/mods/346) | eXpliqs | Unleash forbidden dark magic, summon a Fell Sicklescythe, and pay the price. How far will you go? | 93 |
-| 49 | [White Underwear and 4 Colors (Female Only)](https://www.nexusmods.com/enshrouded/mods/535) | vvp485 | Replaces the default brown female base underwear with 5 selectable colors: White, Red, Gold, Pink, and Turquoise… | 86 |
-| 50 | [Self-made diving medicine solution](https://www.nexusmods.com/enshrouded/mods/368) | ElectoralBrandenburg | Based on the original diving endurance potion, the oxygen content has been increased. It can better support… | 57 |
+| 49 | [White Underwear and 4 Colors (Female Only)](https://www.nexusmods.com/enshrouded/mods/535) | vvp485 | Replaces the default brown female base underwear with 5 selectable colors: White, Red, Gold, Pink, and Turquoise… | 89 |
+| 50 | [Self-made diving medicine solution](https://www.nexusmods.com/enshrouded/mods/368) | ElectoralBrandenburg | Based on the original diving endurance potion, the oxygen content has been increased. It can better support… | 58 |
 | 51 | [Realistic Hunger Overhaul](https://www.nexusmods.com/enshrouded/mods/560) | c0ldk453 | This mod replaces Enshrouded's lethal Starving DOT with an immersive, non-lethal Max HP drain, paired with visual… | 24 |
 
 </details>
