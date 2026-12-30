@@ -807,13 +807,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
               version={activeData.version}
               className="nav-group-modloader"
             >
-              {remoteTarget === 'server' && <Nav
-                icon="server"
-                label={t('nav.serverManagement')}
-                disabled={!pageVisible('server-management')}
-                active={!activeMod && page === 'server-management'}
-                onClick={() => navigate('server-management')}
-              />}
               <Nav
                 icon="discover"
                 label={t('nav.discover')}
