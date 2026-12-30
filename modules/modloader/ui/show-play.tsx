@@ -3,15 +3,7 @@ import { useI18n } from '../../ui-resources/i18n'
 import { Icon } from '../../ui-resources/show-icon'
 import type { Catalog, UpdaterCommand } from '../../updater/ui/update-types'
 import { CatalogIcon } from '../../updater/ui/show-catalog-icon'
-import type { ThemeId } from './themes/theme-types'
 import hammer from '../../../assets/shroudedit-hammer.png'
-
-export function PlayTransitionOverlay({ leaving, theme }: { leaving: boolean; theme: ThemeId }) {
-  return <div className={`play-transition-overlay${leaving ? ' is-leaving' : ''}`} data-theme={theme} aria-hidden="true">
-    <div className="play-transition-emblem"><img src={hammer} alt="" draggable={false} /></div>
-    <div className="play-transition-wordmark"><strong>ShroudForge</strong><small>Modloader</small></div>
-  </div>
-}
 
 export function PlayPage({
   catalog,

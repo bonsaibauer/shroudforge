@@ -339,7 +339,7 @@
       "enabled": true,
       "vanillaClient": false,
       "vanillaServer": false,
-      "startPage": "news",
+      "startPage": "play",
       "remoteTarget": "client",
       "serverRights": {
         "groupLogSync": {}

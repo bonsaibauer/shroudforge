@@ -79,7 +79,7 @@ export function useUiUpdates({
       if (!localeHydrated.current && snapshot.locale) {
         localeHydrated.current = true
         setLocale(snapshot.locale, snapshot.localeSetting)
-        setPage(openingPage ?? (validStart ? start : 'news'))
+        setPage(openingPage ?? (validStart ? start : 'play'))
       } else if (
         start &&
         previousStartPage.current &&
@@ -90,7 +90,7 @@ export function useUiUpdates({
       }
       if (previousWindowVisible.current === false && visible) {
         const nextPage = pendingStartPage.current || start
-        setPage(nextPage === 'themes' || nextPage === 'server-management' || startPageOptions.includes(nextPage) ? nextPage : 'news')
+        setPage(nextPage === 'themes' || nextPage === 'server-management' || startPageOptions.includes(nextPage) ? nextPage : 'play')
         pendingStartPage.current = undefined
       }
       if (start) previousStartPage.current = start

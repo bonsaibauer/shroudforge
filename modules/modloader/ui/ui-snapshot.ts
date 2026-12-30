@@ -234,6 +234,7 @@ export type LinkDefinition = {
 }
 
 export const startPageOptions: PageId[] = [
+  'play',
   'news',
   'activity',
   'discover',

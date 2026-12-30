@@ -24,7 +24,6 @@ import { ModPage, NativeModPage } from './show-mod'
 import { useUiUpdates } from './receive-ui-updates'
 import { ServerAdminVisual, TopBar } from './show-top-bar'
 import { Page } from './show-page'
-import { PlayTransitionOverlay } from './show-play'
 import { UiErrorBoundary } from './show-ui-error'
 import { compatibilityNavigationStatus } from './show-compatibility'
 import type { CompatibilityTab } from './show-compatibility'
@@ -74,7 +73,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const [settings, setSettings] = useState<Settings>(empty.settings)
   const remoteFiles = targets?.entries[targets.index]?.profile
   const [page, setPage] = useState<PageId>(targets?.openingPage ?? (remoteFiles || targets?.runtimeP2p || targets?.entries[targets.index]?.server ? 'server-management' : 'play'))
-  const [playTransition, setPlayTransition] = useState<'idle' | 'loading' | 'leaving'>('idle')
   const [pageMotion, setPageMotion] = useState<'idle' | 'leaving' | 'entering'>('idle')
   const pageRef = useRef(page)
   pageRef.current = page
@@ -86,29 +84,18 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     const sequence = ++pageMotionSequence.current
     pageMotionTimers.current.forEach(timer => window.clearTimeout(timer))
     pageMotionTimers.current = []
-    if (next === 'play') setPlayTransition('loading')
     setPageMotion('leaving')
-    const leaveDuration = settings.reducedMotion ? 0 : 120
+    const leaveDuration = settings.reducedMotion ? 0 : 180
     pageMotionTimers.current.push(window.setTimeout(() => {
       if (sequence !== pageMotionSequence.current) return
       setPage(next)
       setPageMotion('entering')
       pageMotionTimers.current.push(window.setTimeout(() => {
         if (sequence === pageMotionSequence.current) setPageMotion('idle')
-      }, settings.reducedMotion ? 0 : 220))
+      }, settings.reducedMotion ? 0 : 320))
     }, leaveDuration))
   }
   useEffect(() => () => pageMotionTimers.current.forEach(timer => window.clearTimeout(timer)), [])
-  useEffect(() => {
-    if (playTransition !== 'loading') return
-    const timer = window.setTimeout(() => setPlayTransition('leaving'), settings.reducedMotion ? 80 : 1400)
-    return () => window.clearTimeout(timer)
-  }, [playTransition, settings.reducedMotion])
-  useEffect(() => {
-    if (playTransition !== 'leaving') return
-    const timer = window.setTimeout(() => setPlayTransition('idle'), settings.reducedMotion ? 0 : 240)
-    return () => window.clearTimeout(timer)
-  }, [playTransition, settings.reducedMotion])
   const [discoverHomeRequest, setDiscoverHomeRequest] = useState(0)
   const [installedTab, setInstalledTab] = useState<'mods' | 'blueprints' | 'modpacks'>('mods')
   const [selectedMod, setSelectedMod] = useState<string | null>(null)
@@ -872,7 +859,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
 
   return (
     <main className={`shell launcher-shell${data.deckMode ? ' deck-mode' : ''} ${remoteTarget === 'server' ? 'server-target-active' : ''} theme-active-${selectedTheme}`}>
-      {playTransition !== 'idle' && <PlayTransitionOverlay leaving={playTransition === 'leaving'} theme={selectedTheme} />}
       <DesktopClientProfiles targets={targets} snapshot={activeData}>{profilePicker => <>
       {dragonFlight > 0 && (
         <img key={dragonFlight} className="modded-dragon-flight"

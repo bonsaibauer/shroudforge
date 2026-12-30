@@ -53,7 +53,7 @@ export function SettingsPage({
     startPage,
   )
     ? startPage
-    : 'news'
+    : 'play'
   const save = () => postRequest('save-settings', { settings })
   const reload = () => {
     setSettings(data.settings)

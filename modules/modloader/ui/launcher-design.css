@@ -67,10 +67,10 @@
 .launcher-shell .workspace { position: relative; z-index: 1; grid-template-columns: var(--sf-sidebar-width) minmax(0, 1fr); }
 .shell.launcher-shell .sidebar { padding: 26px 12px 18px; border-right-color: var(--sf-line); background: var(--sf-sidebar-background); }
 .shell.launcher-shell .content { padding: var(--sf-content-top, 36px) var(--sf-content-gutter) 44px; background: var(--sf-content-background); }
-.shell.launcher-shell .content { transform-origin: center center; transition: opacity 120ms ease, transform 120ms ease; }
-.shell.launcher-shell .content[data-page-transition="leaving"] { opacity: 0; transform: scale(.985); pointer-events: none; }
-.shell.launcher-shell .content[data-page-transition="entering"] { animation: sf-page-transition-in 220ms cubic-bezier(.2,.8,.2,1) both; }
-@keyframes sf-page-transition-in { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: scale(1); } }
+.shell.launcher-shell .content { transform-origin: center center; transition: opacity 180ms ease-in, transform 180ms ease-in; }
+.shell.launcher-shell .content[data-page-transition="leaving"] { opacity: 0; transform: scale(.94); filter: blur(2px); pointer-events: none; }
+.shell.launcher-shell .content[data-page-transition="entering"] { animation: sf-page-transition-in 320ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes sf-page-transition-in { from { opacity: 0; transform: scale(.94); filter: blur(2px); } to { opacity: 1; transform: scale(1); filter: blur(0); } }
 body.reduced-motion .shell.launcher-shell .content { transition: none; }
 .launcher-shell .content > * { max-width: none; margin-inline: 0; }
 .launcher-shell .content .page-header { gap: 12px 24px; }
@@ -257,33 +257,6 @@ body.reduced-motion .shell.launcher-shell .content { transition: none; }
 .play-setup-hero .play-eyebrow::after { display: none; }
 .play-setup-hero .play-intro h1 { font-size: clamp(26px, 3vw, 46px); }
 .play-setup-hero .play-subtitle { max-width: 620px; font-size: clamp(14px, 1.2vw, 19px); }
-.play-transition-overlay {
-  --sf-transition-ink: #eef6ff;
-  --sf-transition-muted: #a4b7c8;
-  --sf-transition-accent: #79bad7;
-  position: fixed;
-  z-index: 10000;
-  inset: 0;
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: clamp(12px, 3vmin, 24px);
-  overflow: hidden;
-  color: var(--sf-transition-ink);
-  background: radial-gradient(ellipse at 50% 48%, #0c2333 0%, #07131f 38%, #050b13 76%);
-  opacity: 1;
-  transition: opacity 240ms ease;
-}
-.play-transition-overlay.is-leaving { opacity: 0; pointer-events: none; }
-.play-transition-emblem { position: relative; display: grid; width: min(52vmin, 380px); aspect-ratio: 1; place-items: center; }
-.play-transition-emblem::before { content: ''; position: absolute; inset: 3%; border: 1px solid #91bfd759; border-radius: 50%; box-shadow: 0 0 32px #2ba5e524, inset 0 0 48px #2ba5e524; }
-.play-transition-emblem img { display: block; position: relative; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 22px #2ba5e524); animation: shroudforge-start-turn 1400ms cubic-bezier(.4, 0, .2, 1) infinite; }
-.play-transition-wordmark { padding-inline: 8px; text-align: center; text-shadow: 0 3px 14px #000; }
-.play-transition-wordmark strong { display: block; font: 400 clamp(26px, 6vmin, 54px)/1 var(--sf-font-display, Georgia, serif); letter-spacing: .06em; text-transform: uppercase; }
-.play-transition-wordmark small { display: flex; align-items: center; gap: 12px; margin-top: 12px; color: var(--sf-transition-muted); font: 400 clamp(9px, 1.65vmin, 13px)/1 "Segoe UI", sans-serif; letter-spacing: .4em; text-transform: uppercase; }
-.play-transition-wordmark small::before, .play-transition-wordmark small::after { content: ''; flex: 1; height: 1px; background: #91bfd759; }
-body.reduced-motion .play-transition-overlay { transition: none; }
-body.reduced-motion .play-transition-emblem img { animation: none; }
 .setup-menu-emblem { position: relative; display: grid; width: clamp(92px, 13vh, 148px); aspect-ratio: 1; place-items: center; margin-bottom: 20px; border: 1px solid color-mix(in srgb, var(--sf-gold, #c0a266) 45%, transparent); border-radius: 50%; box-shadow: 0 0 40px rgba(48, 167, 198, .14), inset 0 0 38px rgba(48, 167, 198, .1); animation: setup-emblem-arrive 900ms cubic-bezier(.2,.8,.2,1) both; }
 .setup-menu-emblem::before { content: ''; position: absolute; inset: 9px; border: 1px solid color-mix(in srgb, var(--sf-gold, #c0a266) 24%, transparent); border-radius: 50%; }
 .setup-menu-emblem img { width: 72%; height: 72%; object-fit: contain; filter: drop-shadow(0 0 15px rgba(81, 185, 218, .35)); }

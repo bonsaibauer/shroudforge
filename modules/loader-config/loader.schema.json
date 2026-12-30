@@ -835,6 +835,7 @@
             "visibleInServerTarget": { "$ref": "#/$defs/moduleServerTargetVisibility" },
             "startPage": {
               "enum": [
+                "play",
                 "activity",
                 "news",
                 "installed",
