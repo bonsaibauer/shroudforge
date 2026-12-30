@@ -154,9 +154,7 @@ pub fn execute(
         "editor_art_file" => return read_editor_art::read(root, text(value, "name")?),
         "editor_cancel_art" => return read_editor_art::cancel(root, text(value, "kind")?),
         "editor_prepare_art" => {
-            if running()? {
-                return Err("Close Enshrouded before preparing artwork".into());
-            }
+            // Artwork reads game resources and writes only the cache, even while the game runs.
             return read_editor_art::prepare(root, text(value, "kind")?);
         }
         _ => {}

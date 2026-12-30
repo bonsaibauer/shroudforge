@@ -57,11 +57,11 @@ export function ArtImage({ src, onError, ...props }) {
     else setSource(src);
     return () => { live = false; };
   }, [src, gen]);
-  return <img {...props} src={source || undefined} onError={onError} />;
+  return source ? <img {...props} src={source} onError={onError} /> : null;
 }
 export function SvgArt({ href, ...props }) {
   const gen = useArtworkGeneration();
   const [source, setSource] = useState(null);
-  useEffect(() => { let live = true; loadArtwork(href).then(uri => { if (live) setSource(uri); }, () => {}); return () => { live = false; }; }, [href, gen]);
-  return <image {...props} href={source || undefined} />;
+  useEffect(() => { let live = true; setSource(null); loadArtwork(href).then(uri => { if (live) setSource(uri); }, () => {}); return () => { live = false; }; }, [href, gen]);
+  return source ? <image {...props} href={source} /> : null;
 }
