@@ -19,6 +19,23 @@ if (-not (Test-Path -LiteralPath (Join-Path $parserRoot '.git'))) {
 $revision = & git -C $parserRoot rev-parse HEAD
 if ($LASTEXITCODE -eq 0 -and $revision -in $integratedRevisions) {
     Write-Output "KFC parser integration is included in the pinned $($revision.Substring(0, 8)) submodule revision."
+    # Keep the first-install routing fix reproducible without changing the pin.
+    # Older accepted parser revisions retain their recorded integration.
+    if ($revision -eq '0d3ec42b48849807bd20ca14f7dab6fc1760ee92') {
+        $routingPatch = Join-Path $PSScriptRoot 'shroudforge-startup-routing.patch'
+        & git -C $parserRoot apply --reverse --check $routingPatch 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            Write-Output 'ShroudForge first-install proxy routing is already prepared.'
+        } else {
+            & git -C $parserRoot apply --check $routingPatch
+            if ($LASTEXITCODE -ne 0) {
+                throw 'The first-install proxy routing patch does not apply cleanly. Review local submodule changes before building.'
+            }
+            & git -C $parserRoot apply $routingPatch
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to prepare first-install proxy routing.' }
+            Write-Output 'ShroudForge first-install proxy routing prepared.'
+        }
+    }
     exit 0
 }
 if ($LASTEXITCODE -ne 0 -or $revision -ne '34a156f6614f78c3340c07e4750afa400349abeb') {

@@ -5,6 +5,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
+& (Join-Path $PSScriptRoot '../parser/prepare_parser.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Windows proxy source preparation failed.' }
 $output = Join-Path $root 'build/x64'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 Remove-Item -LiteralPath (Join-Path $output 'winmm.dll'),(Join-Path $output 'dbghelp.dll') -Force -ErrorAction SilentlyContinue

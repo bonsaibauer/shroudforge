@@ -1,0 +1,2 @@
+# Preserve patch context markers, including the space on empty context lines.
+*.patch text eol=lf whitespace=-blank-at-eol

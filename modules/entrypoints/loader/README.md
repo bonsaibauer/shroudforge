@@ -88,6 +88,11 @@ obsolete extension formats are rejected.
 The proxy loader is selected with `modloader` in
 `shroudforge/config/modloader-config.json`. It defaults to `"shroudforge"`.
 Set it to `"eml"` to use EML while keeping the ShroudForge installation available.
+The combined `embedded-bootstrap` build also selects ShroudForge when this file
+does not exist yet. Startup then creates the configuration through the canonical
+loader-config initializer outside the loader lock. Managed client/server packages
+omit user configuration, so first launch must not depend on that file already
+existing. Standalone EML proxies retain their EML fallback.
 
 ## Source ownership
 

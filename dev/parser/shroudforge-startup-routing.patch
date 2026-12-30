@@ -1,0 +1,79 @@
+diff --git a/crates/dbghelp-proxy/Cargo.toml b/crates/dbghelp-proxy/Cargo.toml
+index 7f6b620..aa25e5c 100644
+--- a/crates/dbghelp-proxy/Cargo.toml
++++ b/crates/dbghelp-proxy/Cargo.toml
+@@ -9,7 +9,7 @@ name = "dbghelp"
+ crate-type = ["cdylib", "staticlib"]
+ 
+ [features]
+-embedded-bootstrap = []
++embedded-bootstrap = ["mod-loader-bridge/shroudforge-default"]
+ 
+ [dependencies]
+ mod-loader = { path = "../mod-loader", features = ["lua", "runtime"] }
+diff --git a/crates/mod-loader-bridge/Cargo.toml b/crates/mod-loader-bridge/Cargo.toml
+index b307594..c20d8fd 100644
+--- a/crates/mod-loader-bridge/Cargo.toml
++++ b/crates/mod-loader-bridge/Cargo.toml
+@@ -4,8 +4,12 @@ version.workspace = true
+ edition.workspace = true
+ rust-version.workspace = true
+ 
++[features]
++# Only the combined ShroudForge proxy enables this first-install default.
++shroudforge-default = []
++
+ [dependencies]
+-# Read only the existing ShroudForge modloader selector. Missing config preserves EML startup.
++# Read only the existing ShroudForge modloader selector.
+ serde_json.workspace = true
+ 
+ [target.'cfg(windows)'.dependencies]
+diff --git a/crates/mod-loader-bridge/src/lib.rs b/crates/mod-loader-bridge/src/lib.rs
+index 94ba4e9..3ae64cc 100644
+--- a/crates/mod-loader-bridge/src/lib.rs
++++ b/crates/mod-loader-bridge/src/lib.rs
+@@ -1,5 +1,6 @@
+ //! Routes proxy DLLs to EML or ShroudForge.
+ //! EML remains the fallback when its standalone install has no ShroudForge config.
++//! The embedded ShroudForge bootstrap selects its own first-install default.
+ 
+ use std::{
+     fs,
+@@ -10,7 +11,7 @@ use std::{
+ static SELECTED_BACKEND: OnceLock<Backend> = OnceLock::new();
+ 
+ /// The selected proxy owner. EML keeps the original in-process initialization path.
+-/// ShroudForge's single installed Windows entrypoint is `dbghelp.dll`.
++/// ShroudForge's combined Windows entrypoint is `dinput8.dll`.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub enum Backend {
+     Eml,
+@@ -18,17 +19,22 @@ pub enum Backend {
+ }
+ 
+ /// Reads ShroudForge's existing `modloader` setting once per process.
+-/// A missing config selects EML, preserving standalone EML installs. A config
+-/// value of `"eml"` selects EML, while ShroudForge's `"shroudforge"` default
+-/// selects the external ShroudForge bootstrap.
++/// Without a readable config, the embedded bootstrap selects ShroudForge so
++/// startup can initialize its defaults outside the loader lock. Standalone EML
++/// builds keep EML as their fallback. An explicit `"eml"` selector wins in both.
+ pub fn selected_backend() -> Backend {
+     *SELECTED_BACKEND.get_or_init(|| {
++        let fallback = if cfg!(feature = "shroudforge-default") {
++            Backend::ShroudForge
++        } else {
++            Backend::Eml
++        };
+         let Some(root) = game_root() else {
+-            return Backend::Eml;
++            return fallback;
+         };
+         let config_path = root.join("shroudforge/config/modloader-config.json");
+         let Ok(bytes) = fs::read(config_path) else {
+-            return Backend::Eml;
++            return fallback;
+         };
+         let config = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
+         if config
