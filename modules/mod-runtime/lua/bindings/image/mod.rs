@@ -8,6 +8,9 @@ use crate::{
     lua::{Either, FunctionArgs, LuaError},
 };
 
+pub(crate) mod encode_in_strips;
+#[cfg(test)]
+mod encode_in_strips_tests;
 mod image;
 mod image_format;
 mod pixel_format;
@@ -88,7 +91,7 @@ fn lua_encode(_: &mlua::Lua, args: FunctionArgs) -> mlua::Result<Buffer> {
     Ok(Buffer::wrap(encoded.into_inner()))
 }
 
-fn lua_encode_texture(_: &mlua::Lua, args: FunctionArgs) -> mlua::Result<Buffer> {
+fn lua_encode_texture(lua: &mlua::Lua, args: FunctionArgs) -> mlua::Result<Buffer> {
     let image = args.get::<&Image>(0)?;
     let format = args.get::<PixelFormat>(1)?;
 
@@ -98,8 +101,18 @@ fn lua_encode_texture(_: &mlua::Lua, args: FunctionArgs) -> mlua::Result<Buffer>
     let required_bytes = kfc::content::image::size_of_format(format, width, height);
     let mut encoded = vec![0u8; required_bytes];
 
-    kfc::content::image::encode(format, width, height, image.inner(), &mut encoded)
-        .map_err(|e| LuaError::generic(format!("failed to encode image: {e}",)))?;
+    // in a pregame pass, block-compressed formats on several threads, with the same bytes
+    encode_in_strips::encode_with_threads(
+        format,
+        width,
+        height,
+        image.inner(),
+        &mut encoded,
+        lua.app_data_ref::<crate::session::AppState>()
+            .unwrap()
+            .texture_encode_threads(),
+    )
+    .map_err(|e| LuaError::generic(format!("failed to encode image: {e}",)))?;
 
     Ok(Buffer::wrap(encoded))
 }

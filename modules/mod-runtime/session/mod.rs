@@ -89,6 +89,7 @@ pub struct AppConfig {
 
     feature_flags: AppFeatures,
     export_dir: PathBuf,
+    texture_encode_threads: usize,
 }
 
 bitflags! {
@@ -120,6 +121,11 @@ impl AppState {
     #[inline]
     pub fn is_client(&self) -> bool {
         !self.config.is_server
+    }
+
+    #[inline]
+    pub(crate) fn texture_encode_threads(&self) -> usize {
+        self.config.texture_encode_threads
     }
 
     #[inline]
@@ -253,8 +259,8 @@ pub(crate) use native_plugin_abi::{NativeLifecycleFactory, NativePluginMode};
 pub(crate) use native_plugin_abi::{NativeLifecycleProbe, NativeLifecycleTestState};
 mod native_plugin_lifecycle;
 mod native_plugins;
-mod validate_generated_assets;
 mod record_runtime_state;
+mod validate_generated_assets;
 pub(crate) use asset_resources::ContentReadPermit;
 pub use asset_resources::ResourceInfo;
 use asset_resources::ResourceSource;

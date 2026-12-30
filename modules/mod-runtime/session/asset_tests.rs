@@ -135,6 +135,7 @@ impl Fixture {
             env,
             api,
             config: AppConfig {
+                texture_encode_threads: 1,
                 is_server: false,
                 phase: RuntimePhase::Pregame,
                 feature_flags: AppFeatures::PATCH,

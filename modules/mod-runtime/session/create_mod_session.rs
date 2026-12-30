@@ -158,7 +158,13 @@ impl AppState {
             feature_flags |= AppFeatures::RUNTIME_DLL;
         }
 
+        let texture_encode_threads = crate::env::encode_in_strips::session_encode_threads(phase);
+        if phase == RuntimePhase::Pregame {
+            tracing::info!(target: "shroudforge::startup", threads = texture_encode_threads,
+                "Block-compressed textures are encoded on up to {texture_encode_threads} thread(s)");
+        }
         let config = AppConfig {
+            texture_encode_threads,
             export_dir,
 
             is_server,
