@@ -32,6 +32,7 @@ export function Nav({
   status,
   statusLabel,
   active,
+  disabled = false,
   onClick,
 }: {
   icon: string
@@ -40,10 +41,11 @@ export function Nav({
   status?: NavigationStatus
   statusLabel?: string
   active: boolean
+  disabled?: boolean
   onClick(): void
 }) {
   return (
-    <button className={`nav-item ${active ? 'active' : ''}`} onClick={onClick}>
+    <button className={`nav-item ${active ? 'active' : ''}`} disabled={disabled} onClick={onClick}>
       <Icon name={icon} />
       <span>{label}</span>
       {status && status !== 'neutral' ? (

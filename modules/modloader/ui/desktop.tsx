@@ -1,7 +1,7 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ServerConnection, type Profile, type Status, type CatalogSelection, type ServerOperation } from '../../server-management/ServerConnection'
 import { useI18n } from '../../ui-resources/i18n'
-import type { Snapshot } from './ui-snapshot'
+import type { PageId, Snapshot } from './ui-snapshot'
 import { ClientProfiles } from './client-profiles'
 import type { CommandResult } from '../../notifications/ui/notification-types'
 
@@ -15,10 +15,11 @@ export const isDesktop = !!invoke
 export type DesktopTargets = {
   session: number
   runtimeP2p: boolean
+  openingPage?: PageId
   entries: Entry[]
   index: number
   choose: (id: string, activate?: boolean) => void | Promise<void>
-  change: (server: boolean) => void
+  change: (server: boolean, page?: PageId) => void
   chooseRuntime: () => void
   connect: (profile?: Profile) => void
   updateServer: (operation: ServerOperation, catalog?: CatalogSelection, ids?: string[]) => void
@@ -43,10 +44,11 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
   const generation = useRef(0)
   const [session, setSession] = useState(0)
   const [runtimeP2p, setRuntimeP2p] = useState(false)
+  const [openingPage, setOpeningPage] = useState<PageId>()
   const selecting = useRef(false)
   const lastActive = useRef('')
   const last = useRef(['', ''])
-  const choose = async (id: string, activate = false, p2p = false) => {
+  const choose = async (id: string, activate = false, p2p = false, nextPage?: PageId) => {
     if (!invoke || selecting.current || (!activate && id === lastActive.current)) return
     selecting.current = true
     setBusy(true)
@@ -107,6 +109,7 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
       window.__shroudforgeDesktopPost = send
       setSession(current)
       setRuntimeP2p(p2p)
+      setOpeningPage(nextPage)
       setError('')
       lastActive.current = id
       setActiveId(id)
@@ -149,14 +152,14 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
     }, 5000)
     return () => window.clearInterval(timer)
   }, [index])
-  const change = (server: boolean) => {
+  const change = (server: boolean, nextPage?: PageId) => {
     if (busy) return
-    if (!server && runtimeP2p) { void choose(activeId, true); return }
+    if (!server && runtimeP2p) { void choose(activeId, true, false, nextPage); return }
     const previous = last.current[Number(server)]
     const id = previous || entries.find(item => item.server === server)?.id
     if (!id && server) setRemote(true)
     else if (!id) void load(true)
-    else void choose(id)
+    else void choose(id, false, false, nextPage)
   }
   const selected = entries[index]
   const profile = selected?.profile
@@ -186,7 +189,9 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
     return () => { disposed = true; window.clearInterval(timer) }
   }, [profile])
   const targets: DesktopTargets = {
-    session, runtimeP2p, index, entries, change, choose,
+    session, runtimeP2p, openingPage, index, entries, change,
+    choose: (id, activate) => choose(id, activate, false,
+      entries.find(entry => entry.id === id)?.server ? 'server-management' : 'play'),
     chooseRuntime: () => {
       const id = selected && !selected.server ? selected.id : last.current[0] || entries.find(item => !item.server)?.id
       if (id) void choose(id, true, true)

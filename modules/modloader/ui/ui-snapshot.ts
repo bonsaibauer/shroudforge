@@ -209,6 +209,8 @@ export type DllManagerProfile = {
 }
 
 export type PageId =
+  | 'play'
+  | 'saves'
   | 'activity'
   | 'news'
   | 'discover'

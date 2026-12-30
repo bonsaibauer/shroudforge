@@ -10,6 +10,7 @@ import type { CommandResult } from '../../notifications/ui/notification-types'
 type SetValue<T> = Dispatch<SetStateAction<T>>
 type UiUpdateActions = {
   data: Snapshot
+  openingPage?: PageId
   setData: SetValue<Snapshot>
   setSettings: SetValue<Settings>
   setRead: SetValue<Record<'client' | 'server', string[]>>
@@ -21,6 +22,7 @@ type UiUpdateActions = {
 
 export function useUiUpdates({
   data,
+  openingPage,
   setData,
   setSettings,
   setRead,
@@ -68,12 +70,12 @@ export function useUiUpdates({
     window.__shroudforgeUpdate = (next, opening) => {
       const snapshot = next as Snapshot
       const start = snapshot.settings.modulePreferences?.modloaderUi?.startPage
-      const validStart = start === 'themes' || startPageOptions.includes(start)
+      const validStart = start === 'themes' || start === 'server-management' || startPageOptions.includes(start)
       const visible = Boolean(snapshot.windows?.modloaderUi?.visible)
       if (!localeHydrated.current && snapshot.locale) {
         localeHydrated.current = true
         setLocale(snapshot.locale, snapshot.localeSetting)
-        setPage(validStart ? start : 'news')
+        setPage(openingPage ?? (validStart ? start : 'news'))
       } else if (
         start &&
         previousStartPage.current &&
@@ -84,7 +86,7 @@ export function useUiUpdates({
       }
       if (previousWindowVisible.current === false && visible) {
         const nextPage = pendingStartPage.current || start
-        setPage(nextPage === 'themes' || startPageOptions.includes(nextPage) ? nextPage : 'news')
+        setPage(nextPage === 'themes' || nextPage === 'server-management' || startPageOptions.includes(nextPage) ? nextPage : 'news')
         pendingStartPage.current = undefined
       }
       if (start) previousStartPage.current = start

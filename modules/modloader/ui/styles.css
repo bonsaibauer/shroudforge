@@ -590,3 +590,65 @@ body.reduced-motion .button.mod-update-available::after{--remote-server-glint-an
 .toast-actions .icon{width:14px;height:14px}
 .toast-actions .toast-close{margin:0;font-size:18px}
 .toast-count{flex:none;margin-left:-4px;padding:3px 5px;border:1px solid var(--sf-line-strong);border-radius:8px;color:var(--sf-text);background:rgba(255,255,255,.04);font-size:9px;font-weight:700;line-height:1}
+
+/* One launcher navigation for the existing client and server pages. */
+.launcher-shell { grid-template-rows: auto minmax(0, 1fr); }
+.launcher-shell > .topbar { min-height: 66px; box-sizing: border-box; }
+.launcher-navigation { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; padding-block: 10px; }
+.launcher-nav-button,.launcher-shell .language > button,.launcher-shell .mode-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--sf-line);
+  border-radius: 9px;
+  color: var(--sf-muted);
+  background: var(--sf-glass);
+  font: 600 12px var(--sf-font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.launcher-nav-button .icon { width: 15px; height: 15px; flex: 0 0 auto; }
+.launcher-nav-button:hover:not(:disabled),.launcher-shell .language > button:hover { color: var(--sf-text); border-color: var(--sf-line-strong); background: var(--sf-glass-hover); }
+.launcher-nav-button.active { color: var(--sf-gold-bright); border-color: var(--sf-gold); background: var(--sf-gold-soft); }
+.launcher-nav-button:focus-visible,.launcher-shell .language > button:focus-visible { outline: 2px solid var(--sf-gold-bright); outline-offset: 2px; }
+.launcher-nav-button:disabled,.sidebar .nav-item:disabled { opacity: .4; cursor: default; }
+.launcher-shell .mode-badge { height: 34px; box-sizing: border-box; letter-spacing: normal; cursor: default; }
+.launcher-settings { width: 34px; padding: 0; }
+.launcher-tools { position: relative; }
+.launcher-tools > button > .icon:last-child { width: 12px; height: 12px; transform: rotate(90deg); }
+.launcher-tools > button[aria-expanded=true] > .icon:last-child { transform: rotate(-90deg); }
+.launcher-tools-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 4px;
+  min-width: 175px;
+  padding: 6px;
+  border: 1px solid var(--sf-line-strong);
+  border-radius: 11px;
+  background: var(--sf-bg);
+  box-shadow: var(--sf-shadow);
+}
+.launcher-tools-menu .launcher-nav-button { justify-content: flex-start; }
+.launch-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 24px; }
+.launch-controls .installation-picker { width: auto; max-width: 100%; min-width: 200px; margin: 0; }
+.launch-controls .game-mode-target { flex: 0 1 auto; }
+.launch-controls > .button { display: inline-flex; align-items: center; gap: 8px; }
+.launch-controls > .button .icon { width: 15px; height: 15px; }
+@media (max-width: 1280px) {
+  .launcher-shell > .topbar { flex-wrap: wrap; padding-block: 10px; }
+  .launcher-shell .topbar .brand { flex: 1; }
+  .launcher-navigation { order: 1; flex-basis: 100%; padding: 0; }
+}
+@media (max-width: 760px) {
+  .launcher-nav-button,.launcher-shell .language > button,.launcher-shell .mode-badge { padding-inline: 8px; font-size: 11px; }
+  .launcher-settings { padding: 0; }
+  .launch-controls { align-items: stretch; }
+  .launch-controls .installation-picker { width: 100%; }
+}

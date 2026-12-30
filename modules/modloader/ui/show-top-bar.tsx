@@ -1,15 +1,16 @@
 import { postRequest } from '../../transport/ui/send-host-command'
 import { useI18n } from '../../ui-resources/i18n'
 import { Brand } from '../../ui-resources/show-brand'
-import { HeaderLink } from '../../ui-resources/show-header-link'
 import { LanguageMenu } from '../../ui-resources/choose-language'
-import { useEffect, useState } from 'react'
-import { Snapshot } from './ui-snapshot'
+import { useEffect, useRef, useState } from 'react'
+import type { PageId, Snapshot } from './ui-snapshot'
+import { Icon } from '../../ui-resources/show-icon'
 import { ModeBadge } from '../../ui-resources/show-mode-badge'
 import { WikiHelp } from '../../wiki/ui/show-wiki-help'
 import type { WikiModuleSettings } from '../../wiki/mediawiki-api'
-import type { ChirperMotion } from '../../notifications/ui/notification-types'
 import { ChristmasSleigh } from './themes/christmas-sleigh'
+
+const christmasDecorationEnabled = false
 
 export function TopBar({
   data,
@@ -25,15 +26,13 @@ export function TopBar({
   onRemoteTargetChange,
   onOpenWikiCategory,
   onOpenWikiArticle,
-  showChirper,
+  page,
+  pageVisible,
+  wikiAvailable,
+  editorAvailable,
+  onNavigate,
   christmasEnabled,
   isWikiPage,
-  unread,
-  severity,
-  crowded,
-  motion,
-  title,
-  onChirper,
 }: {
   data: Snapshot
   remoteTarget: 'client' | 'server'
@@ -45,21 +44,23 @@ export function TopBar({
   serverAdminLoginPending: boolean
   serverAdminLoginError: string | null
   onRemoteAdminLogin(password: string): void
-  onRemoteTargetChange(target: 'client' | 'server'): void
+  onRemoteTargetChange(target: 'client' | 'server', page?: PageId): void
   onOpenWikiCategory(category: string): void
   onOpenWikiArticle?(articleId: string): void
-  showChirper: boolean
+  page: PageId | null
+  pageVisible(page: PageId): boolean
+  wikiAvailable: boolean
+  editorAvailable: boolean
+  onNavigate(page: PageId): void
   christmasEnabled: boolean
   isWikiPage: boolean
-  unread: number
-  severity: string
-  crowded: boolean
-  motion: ChirperMotion | null
-  title: string
-  onChirper(): void
 }) {
   const { t } = useI18n()
   const [password, setPassword] = useState('')
+  const [toolsOpen, setToolsOpen] = useState(false)
+  const tools = useRef<HTMLDivElement>(null)
+  const toolsButton = useRef<HTMLButtonElement>(null)
+  const toolsActive = page === 'activity' || page === 'recycle-bin'
   const passwordValid = new TextEncoder().encode(password).length <= 1024
   const serverAdminWikiSettings: WikiModuleSettings = {
     ...(data.settings.modulePreferences?.wiki as WikiModuleSettings | undefined),
@@ -80,65 +81,79 @@ export function TopBar({
       setPassword('')
     }
   }, [remoteTarget, serverAdminAuthenticated, serverAdminLoginAvailable])
-  const external = (url: string) => postRequest('open-url', { url })
+  useEffect(() => setToolsOpen(false), [page, remoteTarget])
+  useEffect(() => {
+    if (!toolsOpen) return
+    const outside = (event: PointerEvent) => {
+      if (!tools.current?.contains(event.target as Node)) setToolsOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      setToolsOpen(false)
+      toolsButton.current?.focus()
+    }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('keydown', escape, true)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('keydown', escape, true)
+    }
+  }, [toolsOpen])
   return (
     <>
     <header className="topbar" data-drag-region>
       <Brand />
-      <nav className="top-actions">
-        <HeaderLink
-          label={t('header.github')}
-          icon="github"
-          collapseOnHover
-          tone="github"
-          onClick={() => external('https://github.com/bonsaibauer/shroudforge')}
-        />
-        <HeaderLink
-          label={t('header.reportIssue')}
-          icon="issue"
-          collapseOnHover
-          tone="danger"
-          onClick={() =>
-            external(
-              'https://github.com/bonsaibauer/shroudforge/issues/new/choose',
-            )
-          }
-        />
-        <HeaderLink
-          label={t('header.discord')}
-          icon="discord"
-          useInlineIcon
-          collapseOnHover
-          tone="discord"
-          onClick={() => external('https://discord.com/invite/jH2gNJYnt2')}
-        />
-        <HeaderLink
-          label={t('header.youtube')}
-          icon="video-youtube"
-          collapseOnHover
-          tone="youtube"
-          onClick={() => external('https://www.youtube.com/@shroudforge')}
-        />
-        <HeaderLink
-          label={t('header.support')}
-          icon="coffee"
-          collapseOnHover
-          tone="support"
-          onClick={() => external('https://buymeacoffee.com/bonsaibauer')}
-        />
-        {showChirper && <HeaderLink
-          label={t('header.chirper')}
-          icon="chirper"
-          tone="chirper"
-          badge={unread || undefined}
-          severity={severity}
-          crowded={crowded}
-          motion={motion}
-          title={title}
-          onClick={onChirper}
-        />}
+      <nav className="launcher-navigation" aria-label={t('nav.modloader')}>
+        <button type="button" className={`launcher-nav-button${page === 'play' ? ' active' : ''}`}
+          aria-current={page === 'play' ? 'page' : undefined}
+          onClick={() => onRemoteTargetChange('client', 'play')}>
+          <Icon name="play" /><span>{t('nav.play')}</span>
+        </button>
+        <button type="button" className={`launcher-nav-button${page === 'news' ? ' active' : ''}`}
+          aria-current={page === 'news' ? 'page' : undefined} disabled={!pageVisible('news')}
+          onClick={() => onNavigate('news')}>
+          <Icon name="news" /><span>{t('nav.news')}</span>
+        </button>
+        <button type="button" className={`launcher-nav-button${page === 'saves' ? ' active' : ''}`}
+          aria-current={page === 'saves' ? 'page' : undefined}
+          onClick={() => onNavigate('saves')}>
+          <Icon name="history" /><span>{t('nav.saves')}</span>
+        </button>
+        <button type="button" className="launcher-nav-button" disabled={!editorAvailable}
+          onClick={() => postRequest('set-window-visibility', { module: 'worldEditor', visible: true })}>
+          <Icon name="code" /><span>{t('nav.editor')}</span>
+        </button>
+        <button type="button" className={`launcher-nav-button${page === 'server-management' ? ' active' : ''}`}
+          aria-current={page === 'server-management' ? 'page' : undefined}
+          onClick={() => onRemoteTargetChange('server', 'server-management')}>
+          <Icon name="server" /><span>{t('mod.environment.server')}</span>
+        </button>
+        <button type="button" className={`launcher-nav-button${page === 'wiki' ? ' active' : ''}`}
+          aria-current={page === 'wiki' ? 'page' : undefined} disabled={!wikiAvailable}
+          onClick={() => onNavigate('wiki')}>
+          <Icon name="wiki" /><span>{t('nav.wiki')}</span>
+        </button>
+        <div className="launcher-tools" ref={tools}>
+          <button type="button" ref={toolsButton}
+            className={`launcher-nav-button${toolsActive ? ' active' : ''}`}
+            aria-expanded={toolsOpen} aria-controls="launcher-tools-menu"
+            onClick={() => setToolsOpen(open => !open)}>
+            <Icon name="category-utility" /><span>{t('nav.tools')}</span><Icon name="chevron" />
+          </button>
+          {toolsOpen && <div className="launcher-tools-menu" id="launcher-tools-menu">
+            {(['activity', 'recycle-bin'] as const).map(id => (
+              <button type="button" key={id} className={`launcher-nav-button${page === id ? ' active' : ''}`}
+                disabled={!pageVisible(id)} onClick={() => { onNavigate(id); setToolsOpen(false) }}>
+                <Icon name={id === 'activity' ? 'activity' : 'trash'} />
+                <span>{t(id === 'activity' ? 'nav.activity' : 'nav.recycleBin')}</span>
+              </button>
+            ))}
+          </div>}
+        </div>
       </nav>
-      {christmasEnabled && <ChristmasSleigh />}
+      {christmasDecorationEnabled && christmasEnabled && <ChristmasSleigh />}
       <LanguageMenu />
       <ModeBadge
         mode={data.mode}
@@ -147,6 +162,11 @@ export function TopBar({
           ? data.remoteServerState
           : undefined}
       />
+      <button type="button" className={`launcher-nav-button launcher-settings${page === 'settings' || page === 'themes' ? ' active' : ''}`}
+        aria-label={t('nav.settings')} title={t('nav.settings')} disabled={!pageVisible('settings')}
+        onClick={() => onNavigate('settings')}>
+        <Icon name="settings" />
+      </button>
       {remoteTarget === 'server' && data.installationTarget !== 'server' && serverAdminAuthenticated && (
         <span className="remote-admin-status" role="status">
           {serverAdminGroupName ?? 'Server admin'}
@@ -353,37 +373,6 @@ export function ServerAdminVisual({
         <text x="342" y="123" fill="#9aabad" fontSize="8" fontWeight="700" letterSpacing="2" textAnchor="middle">SERVER</text>
         <rect x=".5" y=".5" width="419" height="145" rx="14" stroke="#d7e2df" strokeOpacity=".1" />
       </svg>
-    </div>
-  )
-}
-
-export function RemoteTargetSwitch({
-  remoteTarget,
-  onChange,
-}: {
-  remoteTarget: 'client' | 'server'
-  onChange(target: 'client' | 'server'): void
-}) {
-  return (
-    <div
-      className={`remote-target ${remoteTarget === 'server' ? 'server-selected' : ''}`}
-      role="group"
-      aria-label="Modloader target"
-    >
-      <button
-        className={remoteTarget === 'client' ? 'active' : ''}
-        aria-pressed={remoteTarget === 'client'}
-        onClick={() => onChange('client')}
-      >
-        Client
-      </button>
-      <button
-        className={`server-target ${remoteTarget === 'server' ? 'active' : ''}`}
-        aria-pressed={remoteTarget === 'server'}
-        onClick={() => onChange('server')}
-      >
-        Server
-      </button>
     </div>
   )
 }

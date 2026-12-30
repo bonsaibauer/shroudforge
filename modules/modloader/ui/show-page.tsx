@@ -1,4 +1,7 @@
 import type { Settings } from '../../loader-config/ui/loader-settings'
+import type { ReactNode } from 'react'
+import { useI18n } from '../../ui-resources/i18n'
+import { PageHeader } from '../../ui-resources/show-page-header'
 import { PageId, Snapshot } from './ui-snapshot'
 import type {
   NewsItem,
@@ -23,6 +26,7 @@ import type { ThemeId, ThemeTarget } from './themes/theme-types'
 
 export function Page({
   id,
+  launchControls,
   discoverHomeRequest,
   data,
   settings,
@@ -56,6 +60,7 @@ export function Page({
   onThemeTargetChange,
 }: {
   id: PageId
+  launchControls: ReactNode
   discoverHomeRequest: number
   data: Snapshot
   settings: Settings
@@ -88,8 +93,14 @@ export function Page({
   onThemeChange(theme: ThemeId): void
   onThemeTargetChange(target: ThemeTarget): void
 }) {
+  const { t } = useI18n()
   const wikiPreferences = settings.modulePreferences?.wiki ?? data.settings.modulePreferences?.wiki
   const wikiModuleSettings = data.uiVanilla ? { ...wikiPreferences, enabled: false } : wikiPreferences
+  if (id === 'play' || id === 'saves')
+    return <>
+      <PageHeader eyebrow="ShroudForge" title={t(id === 'play' ? 'nav.play' : 'nav.saves')} subtitle="" />
+      {id === 'play' && launchControls}
+    </>
   if (id === 'activity')
     return <ActivityPage activity={data.activity} mods={data.mods} />
   if (id === 'news')
@@ -215,6 +226,7 @@ export function Page({
   if (id === 'server-management')
     return (
       <ServerManagement
+        launchControls={launchControls}
         gameRunning={data.gameRunning}
         installationDetected={data.release.installationDetected}
         currentVersion={data.release.currentVersion}

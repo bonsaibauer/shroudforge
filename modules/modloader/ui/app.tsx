@@ -14,7 +14,6 @@ import type { NoticeAction } from '../../notifications/ui/notification-types'
 import type { RuntimeProblemCode } from './ui-snapshot'
 import type { ModInfo } from './mod-types'
 import { logUiEvent } from '../../logging/ui/log-ui-event'
-import { Chirper } from '../../notifications/ui/show-notice-popup'
 import { useNotifications } from '../../notifications/ui/read-notifications'
 import { countAvailableUpdates } from '../../updater/ui/list-available-updates'
 import { useUpdateQueueToasts } from '../../updater/ui/use-update-queue-toasts'
@@ -23,7 +22,7 @@ import { Nav, NavGroup } from '../../ui-resources/show-navigation'
 import { ModIcon } from './show-mod-icon'
 import { ModPage, NativeModPage } from './show-mod'
 import { useUiUpdates } from './receive-ui-updates'
-import { RemoteTargetSwitch, ServerAdminVisual, TopBar } from './show-top-bar'
+import { ServerAdminVisual, TopBar } from './show-top-bar'
 import { Page } from './show-page'
 import { UiErrorBoundary } from './show-ui-error'
 import { compatibilityNavigationStatus } from './show-compatibility'
@@ -73,7 +72,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const { t, setLocale } = useI18n()
   const [data, setData] = useState<Snapshot>(empty)
   const remoteFiles = targets?.entries[targets.index]?.profile
-  const [page, setPage] = useState<PageId>(remoteFiles || targets?.runtimeP2p ? 'server-management' : 'news')
+  const [page, setPage] = useState<PageId>(targets?.openingPage ?? (remoteFiles || targets?.runtimeP2p || targets?.entries[targets.index]?.server ? 'server-management' : 'news'))
   const [discoverHomeRequest, setDiscoverHomeRequest] = useState(0)
   const [installedTab, setInstalledTab] = useState<'mods' | 'schematics' | 'modpacks'>('mods')
   const [selectedMod, setSelectedMod] = useState<string | null>(null)
@@ -87,7 +86,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const [wikiCategory, setWikiCategory] = useState(DEFAULT_WIKI_CATEGORY)
   const [compatibilityTab, setCompatibilityTab] = useState<CompatibilityTab>('mod-detection')
   const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null)
-  const [chirper, setChirper] = useState(false)
   const [settings, setSettings] = useState<Settings>(empty.settings)
   const [remoteTarget, setRemoteTarget] = useState<'client' | 'server'>(targets?.runtimeP2p || targets?.entries[targets.index]?.server ? 'server' : 'client')
   const [serverView, setServerView] = useState<ServerView | null>(null)
@@ -125,6 +123,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   useUpdateQueueToasts(data.updateQueue, notifyCommandResult)
   useUiUpdates({
     data,
+    openingPage: targets?.openingPage,
     setData,
     setSettings,
     setRead,
@@ -480,10 +479,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const {
     news,
     unread,
-    chirperSeverity,
-    chirperTitle,
-    chirperItems,
-    chirperMotion,
     markRead,
   } = useNotifications(
     newsSource,
@@ -510,6 +505,8 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     [settings.targetUi],
   )
   const pageVisible = (id: PageId, target: 'client' | 'server' = remoteTarget) =>
+    id === 'play' ? target === 'client' :
+    id === 'saves' ? true :
     (targets?.runtimeP2p
       ? ['server-management', 'installed', 'settings', 'activity', 'compatibility', 'wiki', 'news'].includes(id)
       : remoteFiles
@@ -629,14 +626,20 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
       window.removeEventListener('shroudforge-open-world-editor-settings', openEditor)
     }
   }, [targets, remoteTarget, targetUi])
-  const changeRemoteTarget = (target: 'client' | 'server') => {
-    if (target === remoteTarget) return
-    if (targets) return targets.change(target === 'server')
+  const changeRemoteTarget = (target: 'client' | 'server', nextPage?: PageId) => {
+    if (target === remoteTarget) {
+      if (nextPage) navigate(nextPage)
+      return
+    }
+    if (targets) return targets.change(target === 'server', nextPage)
     setRemoteTarget(target)
     setServerView(null)
     setSelectedMod(null)
     setServerAdminLoginError(null)
-    if (!pageVisible(page, target)) {
+    if (nextPage && pageVisible(nextPage, target)) {
+      setSelectedWikiArticle(null)
+      setPage(nextPage)
+    } else if (!pageVisible(page, target)) {
       setSelectedWikiArticle(null)
       setPage(firstVisiblePage(target))
     }
@@ -662,7 +665,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   ) => {
     const target = wikiTarget()
     if (!pageVisible('wiki', target)) return
-    if (target !== remoteTarget) changeRemoteTarget(target)
+    if (target !== remoteTarget) changeRemoteTarget(target, 'wiki')
     setSelectedMod(null)
     if (destination.type === 'category') {
       setWikiCategory(destination.category)
@@ -752,7 +755,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   }
 
   return (
-    <main className={`shell${data.deckMode ? ' deck-mode' : ''} ${remoteTarget === 'server' ? 'server-target-active' : ''}${selectedTheme !== 'standard' ? ` theme-active-${selectedTheme}` : ''}`}>
+    <main className={`shell launcher-shell${data.deckMode ? ' deck-mode' : ''} ${remoteTarget === 'server' ? 'server-target-active' : ''}${selectedTheme !== 'standard' ? ` theme-active-${selectedTheme}` : ''}`}>
       <ThemeEffects theme={selectedTheme} burst={themeBurst} reducedMotion={settings.reducedMotion} />
       {dragonFlight > 0 && (
         <img key={dragonFlight} className="modded-dragon-flight"
@@ -783,15 +786,15 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
         onRemoteTargetChange={changeRemoteTarget}
         onOpenWikiCategory={openWikiCategory}
         onOpenWikiArticle={openWikiHelpArticle}
-        showChirper={pageVisible('news')}
+        page={activeMod ? null : page}
+        pageVisible={pageVisible}
+        wikiAvailable={pageVisible('wiki', wikiTarget())}
+        editorAvailable={!remoteFiles && !activeData.uiVanilla &&
+          settings.modulePreferences?.worldEditor?.enabled === true &&
+          isTargetUiVisible('modules', 'worldEditor', remoteTarget, targetUi)}
+        onNavigate={navigate}
         christmasEnabled={christmasEnabled}
         isWikiPage={page === 'wiki'}
-        unread={unread.length}
-        severity={chirperSeverity}
-        crowded={unread.length >= 5}
-        motion={chirperMotion}
-        title={chirperTitle}
-        onChirper={() => setChirper(true)}
       />
       <PageZoomProvider
         zoomPercent={settings.zoomPercent ?? 100}
@@ -799,94 +802,48 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
       >
         <div className="workspace">
           <aside className="sidebar">
-            <div className="sidebar-target">
-              {isDesktop && activeData.installationTarget === 'client' && !activeData.gameRunning && activeData.installationId &&
-                <div className="remote-target game-start-target">
-                  <button type="button" className="active"
-                    onClick={() => launchGame(activeData.installationId!)}>{t('desktop.start')}</button>
-                </div>}
-              <div className="remote-target game-mode-target" role="group"
-                aria-label={`${t('vanilla.enable')} / ${t('vanilla.button')}`}
-              >
-                <button type="button" className={!vanillaRequested ? 'active' : ''}
-                  aria-pressed={!vanillaRequested} disabled={gameModeDisabled}
-                  onClick={() => selectGameMode(false)}>{t('vanilla.enable')}</button>
-                <button type="button" className={vanillaRequested ? 'active' : ''}
-                  aria-pressed={vanillaRequested} disabled={gameModeDisabled}
-                  onClick={() => selectGameMode(true)}>{t('vanilla.button')}</button>
-              </div>
-              <RemoteTargetSwitch
-                remoteTarget={remoteTarget}
-                onChange={changeRemoteTarget}
-              />
-              {targets && <InstallationPicker key={activeData.installationId} targets={targets} snapshot={activeData} />}
-            </div>
             <NavGroup
-              title={t('nav.modloader')}
+              title={t('nav.modsManagement')}
               version={activeData.version}
               className="nav-group-modloader"
             >
-              {pageVisible('activity') && <Nav
-                icon="activity"
-                label={t('nav.activity')}
-                active={!activeMod && page === 'activity'}
-                onClick={() => navigate('activity')}
+              {remoteTarget === 'server' && <Nav
+                icon="server"
+                label={t('nav.serverManagement')}
+                disabled={!pageVisible('server-management')}
+                active={!activeMod && page === 'server-management'}
+                onClick={() => navigate('server-management')}
               />}
-              {pageVisible('news') && <Nav
-                icon="news"
-                label={t('nav.news')}
-                badge={unread.length || undefined}
-                active={!activeMod && page === 'news'}
-                onClick={() => navigate('news')}
-              />}
-              {pageVisible('compatibility') && <Nav
+              <Nav
+                icon="discover"
+                label={t('nav.discover')}
+                disabled={!pageVisible('discover')}
+                active={!activeMod && page === 'discover'}
+                onClick={() => navigate('discover')}
+              />
+              <Nav
+                icon="installed"
+                label={t('nav.installed')}
+                disabled={!pageVisible('installed')}
+                badge={displayedMods.length || undefined}
+                active={!activeMod && page === 'installed'}
+                onClick={() => navigate('installed')}
+              />
+              <Nav
                 icon="compatibility"
                 label={t('nav.compatibility')}
+                disabled={!pageVisible('compatibility')}
                 status={compatibilityStatus}
                 statusLabel={compatibilityStatus === 'restart-required'
                   ? t('compatibility.status.restartRequired')
                   : undefined}
                 active={!activeMod && page === 'compatibility'}
                 onClick={() => openCompatibility('mod-detection')}
-              />}
-              {pageVisible('settings') && <Nav
-                icon="settings"
-                label={t('nav.settings')}
-                active={!activeMod && (page === 'settings' || page === 'themes')}
-                onClick={() => navigate('settings')}
-              />}
-              {pageVisible('server-management') && <Nav
-                icon="server"
-                label={t('nav.serverManagement')}
-                active={!activeMod && page === 'server-management'}
-                onClick={() => navigate('server-management')}
-              />}
-              {pageVisible('wiki') && (
-                <Nav
-                  icon="wiki"
-                  label={t('nav.wiki')}
-                  active={!activeMod && page === 'wiki'}
-                  onClick={() => navigate('wiki')}
-                />
-              )}
-            </NavGroup>
-            <NavGroup title={t('nav.modsManagement')}>
-              {pageVisible('discover') && <Nav
-                icon="discover"
-                label={t('nav.discover')}
-                active={!activeMod && page === 'discover'}
-                onClick={() => navigate('discover')}
-              />}
-              {pageVisible('installed') && <Nav
-                icon="installed"
-                label={t('nav.installed')}
-                badge={displayedMods.length || undefined}
-                active={!activeMod && page === 'installed'}
-                onClick={() => navigate('installed')}
-              />}
-              {pageVisible('updates') && <Nav
+              />
+              <Nav
                 icon="updates"
                 label={t('nav.updates')}
+                disabled={!pageVisible('updates')}
                 badge={countAvailableUpdates({
                   release: activeData.release,
                   modUpdates: activeData.settings.modulePreferences?.updates?.mods?.latestUpdates,
@@ -895,13 +852,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                 }, activeData.updateQueue, t) || undefined}
                 active={!activeMod && page === 'updates'}
                 onClick={() => navigate('updates')}
-              />}
-              {pageVisible('recycle-bin') && <Nav
-                icon="trash"
-                label={t('nav.recycleBin')}
-                active={!activeMod && page === 'recycle-bin'}
-                onClick={() => navigate('recycle-bin')}
-              />}
+              />
             </NavGroup>
             {pageVisible('installed') && <NavGroup className="nav-group-mods" title={t('nav.mods')}>
               <div className="sidebar-mods">
@@ -922,6 +873,14 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
             </NavGroup>}
           </aside>
           <section className="content">
+            {!activeMod && (page === 'activity' || page === 'recycle-bin') && <Segmented
+              value={page}
+              onChange={value => navigate(value as PageId)}
+              items={([
+                ['activity', t('nav.activity')],
+                ['recycle-bin', t('nav.recycleBin')],
+              ] as [PageId, string][]).filter(([id]) => pageVisible(id))}
+            />}
             {page === 'discover' && !activeMod && SHOW_SHROUDEDIT_COMING_SOON && (
               <FeatureBanner
                 variant="promo"
@@ -1083,6 +1042,25 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
             ) : (
               <Page
                 id={page}
+                launchControls={
+                  <div className="launch-controls">
+                    {targets && <InstallationPicker key={activeData.installationId} targets={targets} snapshot={activeData} />}
+                    <div className="remote-target game-mode-target" role="group"
+                      aria-label={`${t('vanilla.enable')} / ${t('vanilla.button')}`}>
+                      <button type="button" className={!vanillaRequested ? 'active' : ''}
+                        aria-pressed={!vanillaRequested} disabled={gameModeDisabled}
+                        onClick={() => selectGameMode(false)}>{t('vanilla.enable')}</button>
+                      <button type="button" className={vanillaRequested ? 'active' : ''}
+                        aria-pressed={vanillaRequested} disabled={gameModeDisabled}
+                        onClick={() => selectGameMode(true)}>{t('vanilla.button')}</button>
+                    </div>
+                    {isDesktop && remoteTarget === 'client' && activeData.installationTarget === 'client' && activeData.installationId &&
+                      <button type="button" className="button" disabled={activeData.gameRunning}
+                        onClick={() => launchGame(activeData.installationId!)}>
+                        <Icon name="play" />{t('desktop.start')}
+                      </button>}
+                  </div>
+                }
                 discoverHomeRequest={discoverHomeRequest}
                 data={activeData}
                 settings={settings}
@@ -1169,22 +1147,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
             </div>
           </section>
         </div>
-      )}
-      {chirper && (
-        <Chirper
-          items={chirperItems}
-          close={() => setChirper(false)}
-          all={() => {
-            setChirper(false)
-            navigate('news')
-          }}
-          markRead={markRead}
-          runNoticeAction={runNoticeAction}
-          openWikiArticle={(articleId) => {
-            setChirper(false)
-            openWikiArticle(articleId)
-          }}
-        />
       )}
     </main>
   )

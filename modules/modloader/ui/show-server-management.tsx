@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { DesktopContext, launchGame } from './desktop'
 import { useI18n } from '../../ui-resources/i18n'
 import type { TranslationKey } from '../../ui-resources/i18n'
@@ -54,6 +54,7 @@ function hasAllAdminRights(player: ServerPermissionValues) {
 }
 
 export function ServerManagement({
+  launchControls,
   onCommand,
   serverRights,
   authenticated,
@@ -63,6 +64,7 @@ export function ServerManagement({
   serviceSettings,
   openUpdates,
 }: {
+  launchControls: ReactNode
   onCommand: UpdaterCommand
   serverRights?: ServerRights
   authenticated: boolean
@@ -175,6 +177,7 @@ export function ServerManagement({
         title={t('nav.serverManagement')}
         subtitle={t('serverManagement.subtitle')}
       />
+      {launchControls}
       {!targets && <FeatureBanner
         variant="promo"
         brand="SHROUDEDIT"
