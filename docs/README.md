@@ -1,6 +1,6 @@
 # Documentation
 
-This folder contains repository and technical guides. The ShroudForge Wiki is the public documentation home. GitHub Pages keeps only a small legacy-link screen whose source is in [`../githubpages/`](../githubpages/).
+This folder contains repository and technical guides. The ShroudForge Wiki is the public documentation home. The legacy-link screen at `https://bonsaibauer.github.io/shroudforge/` is maintained separately in [`bonsaibauer/bonsaibauer.github.io`](https://github.com/bonsaibauer/bonsaibauer.github.io).
 
 ## Contents
 
