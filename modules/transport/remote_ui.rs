@@ -48,6 +48,8 @@ struct ClientState {
     last_compatibility_report: Option<Instant>,
     compatibility_report: Option<serde_json::Value>,
     compatibility_report_peer: Option<u64>,
+    // The server's version check of this player, as last received.
+    server_versions: Option<serde_json::Value>,
 }
 
 struct PendingRequest {
@@ -85,6 +87,8 @@ struct ServerState {
     compatibility_check: Option<mod_loader::MultiplayerVersionCheck>,
     last_logged_compatibility_issues: HashMap<String, String>,
     archive_transfers: HashMap<u64, VecDeque<ServerArchiveTransfer>>,
+    // Each reporting player's own version check, as last sent to them.
+    compatibility_results_sent: HashMap<u64, serde_json::Value>,
 }
 
 struct ServerArchiveTransfer {
@@ -153,6 +157,7 @@ pub fn tick(root: &Path, config: Option<&serde_json::Value>, is_server: bool) {
             state.server.compatibility_check = None;
             state.server.last_logged_compatibility_issues.clear();
             state.server.archive_transfers.clear();
+            state.server.compatibility_results_sent.clear();
         }
         return;
     };
@@ -184,6 +189,7 @@ pub fn tick(root: &Path, config: Option<&serde_json::Value>, is_server: bool) {
             state.server.compatibility_check = None;
             state.server.last_logged_compatibility_issues.clear();
             state.server.archive_transfers.clear();
+            state.server.compatibility_results_sent.clear();
         }
         return;
     }
@@ -207,6 +213,10 @@ fn stop_client_subscription(root: &Path) {
     if let Some(peer) = state.client.peer.take() {
         let _ = send_json(peer, &serde_json::json!({ "type": "unsubscribe" }));
     }
+    crate::record_server_versions::forget_server_versions(root, &mut state.client.server_versions);
+    state.client.compatibility_report_peer = None;
+    state.client.compatibility_report = None;
+    state.client.last_compatibility_report = None;
     state.client.last_heartbeat = None;
     state.client.archive_transfers.clear();
     clear_admin_session(&mut state.client);
@@ -238,6 +248,9 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
             client,
             "Server target was closed before the request completed",
         );
+        if let Some(peer) = client.compatibility_report_peer {
+            receive_client_messages(root, peer, client, false);
+        }
         process_local_requests(root, None, client);
         return;
     }
@@ -288,6 +301,15 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
 
     process_local_requests(root, Some(peer), client);
 
+    receive_client_messages(root, peer, client, true);
+}
+
+fn receive_client_messages(
+    root: &Path,
+    peer: u64,
+    client: &mut ClientState,
+    selected_server: bool,
+) {
     for _ in 0..RECEIVE_BUDGET {
         let message = match crate::receive_remote_ui() {
             Ok(Some(message)) => {
@@ -311,6 +333,9 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
         let Ok(value) = serde_json::from_slice::<serde_json::Value>(&message.payload) else {
             continue;
         };
+        if !selected_server && value["type"] != "compatibility-result" {
+            continue;
+        }
         match value["type"].as_str() {
             Some("log") if client.admin_token.is_some() => receive_log(root, &value, client),
             Some("archive-index") if client.admin_token.is_some() => {
@@ -324,6 +349,14 @@ fn client_tick(root: &Path, config: &serde_json::Value, client: &mut ClientState
             }
             Some("admin-auth-result") => receive_auth_result(&value, client),
             Some("config-update-result") => receive_config_result(root, &value, client),
+            Some("compatibility-result") if client.compatibility_report_peer == Some(peer) => {
+                crate::record_server_versions::record_server_versions(
+                    root,
+                    peer,
+                    &value,
+                    &mut client.server_versions,
+                )
+            }
             Some("mods-list-result" | "mod-operation-result" | "server-rights-result") => {
                 receive_mod_result(&value, client)
             }
@@ -342,10 +375,12 @@ fn send_compatibility_report(root: &Path, client: &mut ClientState) {
         client.compatibility_report_peer = None;
         client.last_compatibility_report = None;
         client.compatibility_report = None;
+        crate::record_server_versions::forget_server_versions(root, &mut client.server_versions);
         return;
     };
     let changed_peer = client.compatibility_report_peer != Some(peer);
     if changed_peer {
+        crate::record_server_versions::forget_server_versions(root, &mut client.server_versions);
         client.compatibility_report = None;
     }
     if !changed_peer
@@ -394,24 +429,24 @@ fn send_compatibility_report(root: &Path, client: &mut ClientState) {
 }
 
 fn compatibility_mod_inventory(root: &Path) -> Result<Vec<mod_loader::ClientModVersion>, String> {
-    let entries = match fs::read_dir(shroudforge_loader_config::paths::mods_dir(root)) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(format!("Could not read installed mods: {error}")),
-    };
-    let mut mods = Vec::new();
-    for entry in entries.flatten() {
-        let Ok(manifest) = mod_loader::read_manifest_path(root, &entry.path()) else {
-            continue;
-        };
-        mods.push(mod_loader::ClientModVersion {
-            id: manifest.id,
-            version: manifest.version.to_string(),
-            enabled: manifest.enabled,
-            target: manifest.target,
-            environment: manifest.environment,
-        });
-    }
+    let game = root.to_str().ok_or("installation path is not UTF-8")?;
+    let environment = mod_loader::ModEnvironment::load(game).map_err(|error| error.to_string())?;
+    // The registry already resolves modpacks, profiles, activation and duplicate identities.
+    let mut mods = environment
+        .mod_registry()
+        .values()
+        .map(|item| {
+            let manifest = item.info();
+            mod_loader::ClientModVersion {
+                id: manifest.id.clone(),
+                version: manifest.version.to_string(),
+                enabled: manifest.enabled,
+                target: manifest.target,
+                environment: manifest.environment,
+            }
+        })
+        .collect::<Vec<_>>();
+    mods.sort_by(|left, right| left.id.cmp(&right.id));
     Ok(mods)
 }
 
@@ -1084,6 +1119,47 @@ fn receive_compatibility_report(peer: u64, value: &serde_json::Value, server: &m
             report: None,
         });
     record.report = Some(report);
+    // A reconnect or a network toggle can lose the client's previous result even when
+    // its reported versions are unchanged. A new accepted report requests a fresh reply.
+    server.compatibility_results_sent.remove(&peer);
+}
+
+/// Each player who reported their versions gets their own result when it
+/// changes, so that they see what the admin sees (a failed send is tried
+/// again at the next refresh).
+fn send_compatibility_results(
+    server: &mut ServerState,
+    check: &mod_loader::MultiplayerVersionCheck,
+) {
+    let mut sent = HashMap::new();
+    for client in &check.clients {
+        let Ok(peer) = client.steam_id.parse::<u64>() else {
+            continue;
+        };
+        if !server
+            .compatibility_peers
+            .get(&peer)
+            .is_some_and(|record| record.report.is_some())
+        {
+            continue;
+        }
+        let payload = serde_json::json!({
+            "type": "compatibility-result",
+            "check": {
+                "id": check.id,
+                "group": check.group,
+                "state": if server.compatibility_inventory_available { client.state.as_str() } else { "neutral" },
+                "detail": if server.compatibility_inventory_available { "" } else { check.detail.as_str() },
+                "clients": [client],
+            },
+        });
+        if server.compatibility_results_sent.get(&peer) == Some(&payload)
+            || send_json(peer, &payload).is_ok()
+        {
+            sent.insert(peer, payload);
+        }
+    }
+    server.compatibility_results_sent = sent;
 }
 
 fn refresh_multiplayer_compatibility(root: &Path, server: &mut ServerState) {
@@ -1163,6 +1239,7 @@ fn refresh_multiplayer_compatibility(root: &Path, server: &mut ServerState) {
         check.detail = "The server mod inventory could not be read.".into();
     }
     log_compatibility_issue_transitions(root, server, &check);
+    send_compatibility_results(server, &check);
     server.compatibility_check = Some(check);
 }
 
@@ -3393,6 +3470,51 @@ mod tests {
             std::env::temp_dir().join(format!("shroudforge-{label}-{}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn compatibility_inventory_uses_the_canonical_modpack_registry() {
+        let root = temporary_directory("compatibility-modpack");
+        shroudforge_loader_config::config::initialize_loader_config(&root).unwrap();
+        let pack = shroudforge_loader_config::paths::mods_dir(&root).join("sample-pack");
+        let package = pack.join("mods/packed-mod");
+        fs::create_dir_all(package.join("src")).unwrap();
+        fs::write(pack.join("modpack.json"), r#"{"id":"sample-pack","name":"Sample","version":"1.0.0","gameVersions":["1.0"],"mods":[{"path":"mods/packed-mod"}]}"#).unwrap();
+        fs::write(
+            package.join("mod.json"),
+            r#"{"id":"packed-mod","name":"Packed","version":"1.2.3","capabilities":["patch"]}"#,
+        )
+        .unwrap();
+        fs::write(
+            package.join("extended.mod.json"),
+            r#"{"schemaVersion":1,"enabled":true,"targets":["client","server"]}"#,
+        )
+        .unwrap();
+        fs::write(package.join("src/mod.lua"), "return {}").unwrap();
+        let mods = super::compatibility_mod_inventory(&root).unwrap();
+        assert_eq!(mods.len(), 1);
+        assert_eq!(mods[0].id, "packed-mod");
+        assert_eq!(mods[0].version, "1.2.3");
+        assert!(mods[0].enabled);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_new_report_requests_the_result_again_after_a_reconnect() {
+        let mut server = ServerState::default();
+        server
+            .compatibility_results_sent
+            .insert(7, serde_json::json!({"old": true}));
+        super::receive_compatibility_report(
+            7,
+            &serde_json::json!({"report": {
+                "schemaVersion": 1, "loaderVersion": "1.9.0", "playerName": null,
+                "mods": [], "problems": []
+            }}),
+            &mut server,
+        );
+        assert!(server.compatibility_peers[&7].report.is_some());
+        assert!(!server.compatibility_results_sent.contains_key(&7));
     }
 
     #[test]
