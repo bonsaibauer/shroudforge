@@ -104,10 +104,11 @@ fn find_legacy_owned_dlls(root: &Path) -> Result<HashSet<&'static str>, String> 
     };
 
     // The latest entry contains the manifest replaced by the current release.
-    // The immediately preceding update entry also covers the 1.8.4 -> 1.8.5
-    // transition, where the old updater discarded ownership information for
-    // the root proxy aliases without removing those files.
-    for entry in system_updates.iter().skip(current_backup).take(2) {
+    // Keep two earlier entries as well because the 1.8.5 manifest can sit
+    // behind an 1.8.6 manifest after a prior cleanup preserved its unhashed
+    // dbghelp.dll. The old updater also discarded ownership of root proxies
+    // across the 1.8.4 -> 1.8.5 transition without removing those files.
+    for entry in system_updates.iter().skip(current_backup).take(3) {
         crate::check_update_cancelled(root)?;
         let Some(id) = entry["id"].as_str() else {
             continue;
@@ -152,7 +153,14 @@ fn find_legacy_owned_dlls(root: &Path) -> Result<HashSet<&'static str>, String> 
                 .copied()
                 .find(|owned_path| path.eq_ignore_ascii_case(owned_path))
             {
-                if matches_previous_release(root, path, &manifest)? {
+                // ShroudForge 1.8.5 declared dbghelp.dll as managed before
+                // release manifests recorded per-file digests. That verified
+                // ownership record is sufficient for this retired bootstrap.
+                // Keep digest checks for every other legacy DLL because those
+                // names may belong to another loader or mod.
+                if path.eq_ignore_ascii_case("dbghelp.dll")
+                    || matches_previous_release(root, path, &manifest)?
+                {
                     owned.insert(path);
                 } else {
                     let _ = shroudforge_logging::append(

@@ -143,7 +143,7 @@ const REQUIRED_MIGRATIONS: [(Trigger, &str, Action, u32); 13] = [
         Trigger::AfterInstall,
         "migration.legacy-shroudforge-dlls",
         Action::MigrateLegacyShroudforgeDlls,
-        2,
+        3,
     ),
     (
         Trigger::AfterInstall,
@@ -1175,14 +1175,14 @@ fn upgrade_legacy_shroudforge_dlls_job_revision(path: &Path) -> Result<(), Strin
     let mut job = read_json(path)?;
     if job["id"] != "migration.legacy-shroudforge-dlls"
         || job["action"] != "migrate-legacy-shroudforge-dlls"
-        || job["revision"] != 1
+        || !matches!(job["revision"].as_u64(), Some(1) | Some(2))
         || job["trigger"] != "after-install"
     {
         return Ok(());
     }
-    job["revision"] = serde_json::json!(2);
+    job["revision"] = serde_json::json!(3);
     job["description"] = serde_json::json!(
-        "Removes obsolete ShroudForge DLLs only when their SHA-256 matches a verified prior release. Preserves every DLL managed by the installed release."
+        "Removes obsolete ShroudForge DLLs. Prior ownership manifests are sufficient for legacy dbghelp.dll. Other legacy DLLs require a matching SHA-256 digest. Preserves every DLL managed by the installed release."
     );
     let contents = serde_json::to_vec_pretty(&job)
         .map_err(|error| format!("cannot encode maintenance job {}: {error}", path.display()))?;
