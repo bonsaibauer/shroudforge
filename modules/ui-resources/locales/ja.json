@@ -1187,6 +1187,7 @@
   "runtime.profileDiscovery.betaBadge": "自動作成済み",
   "runtime.profileDiscovery.openGuide": "ゲームプロフィールとは？",
   "serverAdmin.title": "サーバー管理",
+  "serverManagement.profiles": "プロファイル",
   "serverManagement.subtitle": "Modloaderからサーバー機能と設定を管理します。",
   "serverManagement.bannerTitle": "サーバー機能を準備中",
   "serverManagement.description": "ここではModloaderからサーバーと設定を操作する機能を開発します。",

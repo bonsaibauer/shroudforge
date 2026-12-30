@@ -1187,6 +1187,7 @@
   "runtime.profileDiscovery.betaBadge": "Automatisch gemaakt",
   "runtime.profileDiscovery.openGuide": "Wat is een spelprofiel?",
   "serverAdmin.title": "Serverbeheer",
+  "serverManagement.profiles": "Profielen",
   "serverManagement.subtitle": "Serverfuncties en instellingen in de Modloader.",
   "serverManagement.bannerTitle": "Serverfuncties zijn in ontwikkeling",
   "serverManagement.description": "Hier komen functies waarmee je de server en de instellingen vanuit de Modloader kunt beheren.",

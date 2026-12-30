@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { DesktopContext, launchGame } from './desktop'
+import { DesktopContext, InstallationPicker, launchGame } from './desktop'
 import { useI18n } from '../../ui-resources/i18n'
 import type { TranslationKey } from '../../ui-resources/i18n'
 import { Segmented } from '../../ui-resources/choose-segment'
@@ -11,6 +11,7 @@ import type {
   ServerPermissionPlayer,
   ServerPermissionValues,
   ServerRights,
+  Snapshot,
 } from './ui-snapshot'
 import shroudEditHammer from '../../../assets/shroudedit-hammer.png'
 
@@ -54,6 +55,7 @@ function hasAllAdminRights(player: ServerPermissionValues) {
 }
 
 export function ServerManagement({
+  data,
   launchControls,
   onCommand,
   serverRights,
@@ -64,6 +66,7 @@ export function ServerManagement({
   serviceSettings,
   openUpdates,
 }: {
+  data: Snapshot
   launchControls: ReactNode
   onCommand: UpdaterCommand
   serverRights?: ServerRights
@@ -206,11 +209,18 @@ export function ServerManagement({
         onChange={setTab}
         items={targets && !targets.runtimeP2p ? [
           ['server', t('mod.environment.server')],
+          ['profiles', t('serverManagement.profiles')],
           ['connection', t('connection.title')],
           ['backups', t('connection.backups')],
-        ] : [['rights', t('serverRights.tab')]]}
+        ] : [
+          ['rights', t('serverRights.tab')],
+          ...(targets ? [['profiles', t('serverManagement.profiles')]] as [string, string][] : []),
+        ]}
       />
 
+      {targets && tab === 'profiles' && <Card title={t('serverManagement.profiles')}>
+        <InstallationPicker targets={targets} snapshot={data} />
+      </Card>}
       {targets && !targets.runtimeP2p && selected && tab === 'server' && <Card title={selected.profile?.name ?? selected.name ?? 'EnshroudedServer'}>
         <p className="hint">{selected.profile ? selected.profile.protocol.toUpperCase() + ' · ' + selected.profile.host : selected.root}</p>
         {targets.status && <p>ShroudForge {targets.status.version ?? '—'} · {targets.status.build} · {targets.status.mods.length} {t('updates.mods')}</p>}

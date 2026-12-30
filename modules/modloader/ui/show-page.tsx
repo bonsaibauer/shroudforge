@@ -226,6 +226,7 @@ export function Page({
   if (id === 'server-management')
     return (
       <ServerManagement
+        data={data}
         launchControls={launchControls}
         gameRunning={data.gameRunning}
         installationDetected={data.release.installationDetected}

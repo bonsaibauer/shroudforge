@@ -1,4 +1,4 @@
-import { Desktop, InstallationPicker, isDesktop, launchGame, type DesktopTargets } from './desktop'
+import { Desktop, isDesktop, launchGame, type DesktopTargets } from './desktop'
 import { useDeckNavigation } from './use-deck-navigation'
 import type { Settings } from '../../loader-config/ui/loader-settings'
 import {
@@ -1037,7 +1037,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                 id={page}
                 launchControls={
                   <div className="launch-controls">
-                    {targets && <InstallationPicker key={activeData.installationId} targets={targets} snapshot={activeData} />}
                     <div className="remote-target game-mode-target" role="group"
                       aria-label={`${t('vanilla.enable')} / ${t('vanilla.button')}`}>
                       <button type="button" className={!vanillaRequested ? 'active' : ''}

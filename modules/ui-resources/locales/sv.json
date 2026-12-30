@@ -1187,6 +1187,7 @@
   "runtime.profileDiscovery.betaBadge": "Skapad automatiskt",
   "runtime.profileDiscovery.openGuide": "Vad är en spelprofil?",
   "serverAdmin.title": "Serveradministration",
+  "serverManagement.profiles": "Profiler",
   "serverManagement.subtitle": "Serverkontroller och inställningar i Modloader.",
   "serverManagement.bannerTitle": "Serverfunktioner är under utveckling",
   "serverManagement.description": "Här byggs funktioner för att styra servern och dess inställningar från Modloader.",
