@@ -197,7 +197,7 @@
 .play-subtitle { margin: 12px 0 0; color: var(--sf-text); font: 400 clamp(16px, 1.65vw, 34px)/1.4 var(--sf-font-display); }
 .play-actions { display: grid; grid-template-columns: 1.85fr 1.15fr 1fr; align-items: stretch; gap: var(--sf-card-gap, 18px); }
 .play-start-card { min-width: 0; }
-.play-start-card .launch-controls { display: grid; height: 100%; gap: 12px; margin: 0; }
+.play-start-card .launch-controls { display: grid; height: 100%; align-items: stretch; gap: 12px; margin: 0; }
 .play-start-card .launch-controls > .button {
   display: grid;
   grid-template-columns: clamp(54px, 4.5vw, 92px) minmax(0, 1fr);

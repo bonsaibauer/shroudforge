@@ -66,7 +66,7 @@
   --sf-brand-size: clamp(18px, 1.55vw, 31px);
   --sf-play-intro-height: clamp(190px, 17.3vw, 352px);
   --sf-play-background: linear-gradient(180deg, transparent 65%, #081816 100%), var(--sf-scene-image);
-  --sf-play-background-size: 100% clamp(520px, 36vw, 732px);
+  --sf-play-background-size: 100% calc(var(--sf-content-top) + var(--sf-play-intro-height) + var(--sf-card-height));
   --sf-play-background-position: center top;
   --sf-launch-background: linear-gradient(100deg, rgba(7, 24, 19, .48), rgba(7, 24, 19, .24)), var(--sf-scene-image);
 }
