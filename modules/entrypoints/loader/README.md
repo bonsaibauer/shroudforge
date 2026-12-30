@@ -33,15 +33,12 @@ ShroudForge is selected. The Rust Modloader and native KFC runtime are staticall
 linked into this same DLL. The DirectInput chain host dispatches calls to the
 selected provider with a recursion guard and system fallback. Ordinary DLLs in
 `mods/` continue to load through the Windows loader.
-ShroudForge no longer installs root `dbghelp.dll` or `winmm.dll`. Updating removes
-only obsolete files whose contents match a recorded SHA-256 digest from an
-integrity-checked prior release manifest, with a recoverable copy. Missing or
-mismatching references leave the DLL untouched. DLL cleanup remains queued while
-the game runs, without blocking the startup settings migrations.
+ShroudForge no longer installs root `dbghelp.dll` or `winmm.dll`. The legacy-DLL
+maintenance job removes known obsolete DLL filenames directly, with a recoverable
+copy. Historical manifests and file digests are not required. DLL cleanup remains
+queued while the game runs, without blocking the startup settings migrations.
 The maintenance job never removes a file managed by the current release.
-A 1.8.5 installation may lack a trusted reference for an old DLL. The corrected
-updater then preserves that file and logs the reason. Already distributed 1.8.5
-updaters cannot acquire these safeguards retroactively.
+Persisted cleanup jobs from revisions 1 and 2 are upgraded to revision 3.
 For manual ZIP updates, remove old ShroudForge copies of those two root DLLs and
 the separate runtime DLLs. Preserve DLLs supplied by other mods. Mod packages do
 not contain or replace the root bootstrap.

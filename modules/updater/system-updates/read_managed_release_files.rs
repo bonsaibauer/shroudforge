@@ -48,7 +48,7 @@ pub(crate) fn obsolete_managed_paths(
         let obsolete_mod = mod_relative.is_some();
         let obsolete_updater = relative.eq_ignore_ascii_case("shroudforge/shroudforge-updater.exe");
         // Legacy DLL cleanup belongs to the existing after-install job, which
-        // verifies the previous release digest before touching a root DLL.
+        // removes known obsolete DLL filenames after the game exits.
         if (!obsolete_mod && !obsolete_updater)
             || current
                 .iter()
