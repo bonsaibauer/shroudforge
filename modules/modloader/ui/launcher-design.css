@@ -334,7 +334,8 @@
   z-index: -1;
   pointer-events: none;
   inset: -1px;
-  border: var(--sf-selection-width, 0) solid transparent;
+  border: 0 solid transparent;
+  border-width: var(--sf-selection-width, 0);
   border-image-source: var(--sf-selection-image, none);
   border-image-slice: 10 20 fill;
 }
