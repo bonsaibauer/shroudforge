@@ -150,15 +150,21 @@
 .ke-kind.o { color: var(--k-text-2); }
 
 /* ---------------------------------------------------------------- skills */
-.ke-tree { position: relative; flex: 1; min-width: 0; min-height: 0; margin-bottom: 16px; overflow: hidden; border-radius: 14px; cursor: grab; user-select: none; touch-action: none;
-  background: radial-gradient(ellipse at 50% 50%, #1b120c, var(--k-bg-0) 78%); box-shadow: inset 0 0 0 1px var(--k-line); }
+.ke-tree { position: relative; isolation: isolate; flex: 1; min-width: 0; min-height: 0; margin-bottom: 16px; overflow: hidden; border-radius: 14px; cursor: grab; user-select: none; touch-action: none;
+  background: #100b18; box-shadow: inset 0 0 0 1px rgba(193, 169, 240, .24), 0 18px 48px rgba(0, 0, 0, .28); }
+.ke-tree::before { content: ""; position: absolute; z-index: -1; inset: -4%; pointer-events: none;
+  background: linear-gradient(180deg, rgba(10, 7, 18, .24), rgba(8, 6, 15, .12) 48%, rgba(10, 7, 18, .3)), url("../assets/skill-tree-nebula.webp") center / cover no-repeat;
+  filter: saturate(1.12); animation: ke-tree-nebula-drift 48s ease-in-out infinite alternate; }
+@keyframes ke-tree-nebula-drift { from { transform: scale(1) translate3d(-.5%, -.35%, 0); } to { transform: scale(1.045) translate3d(.5%, .35%, 0); } }
 .ke-tree:active { cursor: grabbing; }
-.ke-tree-svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.ke-node { cursor: pointer; transition: filter .15s; }
-.ke-node:hover { filter: brightness(1.45); }
-.ke-node-lv { font-family: var(--k-font-mono); font-size: 30px; fill: var(--k-text-2); pointer-events: none; }
+.ke-tree-svg { position: absolute; z-index: 0; inset: 0; display: block; width: 100%; height: 100%; }
+.ke-node { cursor: pointer; transition: filter .2s, opacity .2s; }
+.ke-node.off { opacity: .88; }
+.ke-node.on { filter: drop-shadow(0 0 10px rgba(194, 147, 255, .32)); }
+.ke-node:hover { filter: brightness(1.45) drop-shadow(0 0 10px rgba(211, 177, 255, .38)); }
+.ke-node-lv { font-family: var(--k-font-mono); font-size: 58px; font-weight: 700; fill: #d3c9b0; stroke: rgba(8, 6, 12, .95); stroke-width: 10px; paint-order: stroke; pointer-events: none; }
 .ke-node-lv.on { fill: var(--k-gold-300); }
-.ke-tree-class { font-family: var(--k-font-label); font-weight: 500; font-size: 80px; letter-spacing: .012em; opacity: .8; pointer-events: none; }
+.ke-tree-label { opacity: .9; filter: drop-shadow(0 0 12px rgba(111, 87, 174, .38)); pointer-events: none; }
 .ke-tree-points, .ke-tree-attrs { position: absolute; left: 14px; padding: 10px 14px; border-radius: 10px; background: rgba(17, 12, 9, .88); box-shadow: inset 0 0 0 1px var(--k-line); cursor: default; }
 .ke-tree-points { top: 14px; display: flex; flex-direction: column; gap: 6px; max-width: min(430px, calc(100% - 200px)); }
 .ke-tree-from-game { max-width: 100%; }
@@ -186,6 +192,7 @@
   background: var(--k-bg-2); box-shadow: inset 0 0 0 1px var(--k-line-strong), 0 18px 40px rgba(0, 0, 0, .6); animation: k-in .2s var(--k-out); }
 .ke-tree-tip-name { font-family: var(--k-font-display); font-weight: 600; font-size: 28px; line-height: .95; color: var(--k-name); overflow-wrap: anywhere; }
 .ke-tree-tip-desc { font-size: 16px; line-height: 1.3; color: var(--k-text-1); white-space: pre-line; }
+@media (prefers-reduced-motion: reduce) { .ke-tree::before { animation: none; } }
 
 /* ---------------------------------------------------------------- the character switch, backups */
 .ke-who { position: relative; min-width: 0; max-width: 100%; }

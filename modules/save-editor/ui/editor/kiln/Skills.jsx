@@ -26,6 +26,41 @@ const classOf = (n) => CLASS[n.class] || CLASS.Neutral;
 // node radius (tree units) by type
 const R = { Root: 64, Attribute: 22, PassiveSkill: 38, ActiveSkill: 50 };
 const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',');
+const pngArt = import.meta.glob('../assets/**/*.png', { eager: true, import: 'default', query: '?url' });
+const artFiles = new Map(Object.entries(pngArt).map(([path, url]) => [path.toLowerCase(), url]));
+const skillKey = (name) => String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const artKeys = new Map(Object.entries(pngArt).map(([path, url]) => [skillKey(path.replace(/\.png$/i, '')), url]));
+const artUrl = (folder, file) => artFiles.get(`../assets/${folder}/${file}`.toLowerCase()) || artKeys.get(skillKey(`../assets/${folder}/${file}`));
+const skillArtFor = (n, enabled) => {
+  const names = [n.en, n.icon?.replace(/_(unlocked|out_of_reach)$/i, '')].map(skillKey).filter(Boolean);
+  for (const name of names) {
+    const stateArt = artUrl('skills', `${name}${enabled ? '' : '_GRAY'}.png`);
+    if (stateArt) return stateArt;
+    const regularArt = artUrl('skills', `${name}.png`);
+    if (regularArt) return regularArt;
+  }
+  return undefined;
+};
+const FRAME_COLOR = { Warrior: 'red', Ranger: 'green', Mage: 'blue', Neutral: 'gold' };
+const nodeFrameFor = (n, state) => {
+  if (n.type === 'Root') return artUrl('nodes', 'gold_large.png');
+  const color = FRAME_COLOR[n.class] || 'blue';
+  const tier = n.type === 'ActiveSkill' ? 'large' : n.maxLevel > 1 ? 'medium' : 'small';
+  if (state === 'off') return artUrl('nodes', `${tier}_gray.png`);
+  return artUrl('nodes', `${color}_${tier}${state === 'reach' ? '_2' : ''}.png`)
+    || artUrl('nodes', `${color}_${tier}.png`)
+    || artUrl('nodes', `${tier}_gray.png`);
+};
+const TREE_LABEL_ART = {
+  'sobrevivente': ['SURVIVOR', 379], 'mestre das feras': ['BEASTMASTER', 490], 'defensor': ['RANGER', 321],
+  'assassino': ['ASSASSIN', 369], 'malandragem': ['TRICKSTER', 399], 'bruxaria': ['WIZARD', 319],
+  'curandeiro': ['HEALER', 306], 'bruxaria combatente': ['BATTLEMAGE', 443], 'tanque': ['TANK', 224],
+  'guerreiro': ['WARRIOR', 364], 'barbárie': ['BARBARIAN', 418], 'atleta': ['ATHLETE', 313],
+};
+const TREE_VIEW_RADIUS = Math.max(
+  ...Object.values(skills.nodes).map((n) => Math.max(Math.abs(n.x - C), Math.abs(n.y - C))),
+  ...ST.classHints.map((hint) => RING + hint.distance),
+);
 
 const nodes = Object.entries(skills.nodes).map(([id, n]) => ({ id: Number(id), ...n }));
 const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -83,7 +118,7 @@ export default function Skills({ model, setModel, profileBudget }) {
   // the camera: the box's size, the point at its centre and the zoom (screen px per tree unit)
   const box = useRef(null);
   const [size, setSize] = useState({ w: 1000, h: 600 });
-  const fit = (w, h) => Math.min(w, h) / (RING * 3.6);
+  const fit = (w, h) => Math.min(w, h) / (TREE_VIEW_RADIUS * 2.12);
   const [view, setView] = useState(null);
   useLayoutEffect(() => {
     const el = box.current;
@@ -148,7 +183,7 @@ export default function Skills({ model, setModel, profileBudget }) {
     return skills.links.map(([a, b]) => [a, b, linkKind(a, b)]).sort((p, q) => order[p[2]] - order[q[2]]);
   }, [levels]);
   const vb = `${v.x - size.w / 2 / v.z} ${v.y - size.h / 2 / v.z} ${size.w / v.z} ${size.h / v.z}`;
-  const showText = v.z > 0.3;
+  const showText = v.z > 0.08;
 
   return (
     <div className="ke-skills">
@@ -204,27 +239,31 @@ export default function Skills({ model, setModel, profileBudget }) {
     <div className={'ke-tree' + (env.deck ? ' deck' : '')} ref={box} onPointerDown={down} onPointerMove={move}>
       <svg className="ke-tree-svg" viewBox={vb} preserveAspectRatio="xMidYMid meet" aria-label={t('editor.skills.tree')} role={env.deck ? 'img' : 'group'}>
         <defs>
-          <radialGradient id="ke-hearth"><stop offset="0" stopColor="rgba(255,110,40,.16)" /><stop offset="1" stopColor="rgba(255,110,40,0)" /></radialGradient>
+          <radialGradient id="ke-hearth"><stop offset="0" stopColor="rgba(190,145,255,.16)" /><stop offset="1" stopColor="rgba(190,145,255,0)" /></radialGradient>
         </defs>
         <circle cx={C} cy={C} r={RING * 2.6} fill="url(#ke-hearth)" />
-        <circle cx={C} cy={C} r={RING} fill="none" stroke="rgba(255,190,140,.16)" strokeWidth={4} />
-        <circle cx={C} cy={C} r={RING - 26} fill="none" stroke="rgba(255,190,140,.07)" strokeWidth={2} strokeDasharray="10 16" />
+        <circle cx={C} cy={C} r={RING} fill="none" stroke="rgba(196,163,255,.22)" strokeWidth={4} />
+        <circle cx={C} cy={C} r={RING - 26} fill="none" stroke="rgba(196,163,255,.12)" strokeWidth={2} strokeDasharray="10 16" />
         {links.map(([a, b, k], i) => {
           const A = byId.get(a), B = byId.get(b);
           if (!A || !B) return null;
           return k === 'on'
-            ? <g key={i}><line x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke="rgba(255,120,40,.22)" strokeWidth={22} strokeLinecap="round" /><line x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke="#ffb066" strokeWidth={7} strokeLinecap="round" /></g>
-            : <line key={i} x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke={k === 'reach' ? 'rgba(255,190,140,.34)' : 'rgba(255,190,140,.11)'} strokeWidth={k === 'reach' ? 6 : 5} strokeLinecap="round" />;
+            ? <g key={i}><line x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke="rgba(184,139,255,.23)" strokeWidth={22} strokeLinecap="round" /><line x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke="#c5a5ff" strokeWidth={7} strokeLinecap="round" /></g>
+            : <line key={i} x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke={k === 'reach' ? 'rgba(184,171,234,.42)' : 'rgba(155,146,198,.2)'} strokeWidth={k === 'reach' ? 6 : 5} strokeLinecap="round" />;
         })}
         {ST.classHints.map((h, i) => {
           const r = RING + h.distance, a = (h.angle * Math.PI) / 180;
-          const col = h.color.b > h.color.r ? CLASS.Mage : h.color.g > h.color.r ? CLASS.Ranger : CLASS.Warrior;
-          return <text key={i} x={C + Math.cos(a) * r} y={C + Math.sin(a) * r} className="ke-tree-class" fill={col} textAnchor="middle" dominantBaseline="middle">{tv(h.label)}</text>;
+          const [asset, width] = TREE_LABEL_ART[h.label.toLowerCase()] || [];
+          if (!asset) return null;
+          const w = width * 0.9, height = 112 * 0.9;
+          return <image key={i} href={artUrl('labels', `${asset}.png`)} x={C + Math.cos(a) * r - w / 2} y={C + Math.sin(a) * r - height / 2} width={w} height={height} preserveAspectRatio="none" className="ke-tree-label" aria-label={tv(h.label)} />;
         })}
         {nodes.map((n) => {
           const st = stateOf(n), lv = levels.get(n.id) || 0, col = classOf(n), r = R[n.type] ?? 30;
           const rgb = hexRgb(col);
           const isRoot = n.type === 'Root';
+          const frameArt = nodeFrameFor(n, st);
+          const skillArt = n.type === 'Attribute' ? undefined : skillArtFor(n, st === 'on');
           const click = () => { if (!drag.current?.moved && !isRoot) setLevel(n.id, lv + 1); };
           const ctx = (e) => { e.preventDefault(); if (!isRoot) setLevel(n.id, lv - 1); };
           return (
@@ -245,17 +284,14 @@ export default function Skills({ model, setModel, profileBudget }) {
               onPointerEnter={() => setHover(n)} onPointerLeave={() => setHover((h) => h === n ? byId.get(focused) ?? null : h)}>
               {focused === n.id && <circle data-skill-focus="" r={Math.max(r * 1.5, 40)} fill="none" stroke="var(--k-gold-400)" strokeWidth={2 / v.z} pointerEvents="none" />}
               {st === 'on' && !isRoot && <circle r={r * 1.9} fill={`rgba(${rgb},.16)`} />}
-              {isRoot ? (
-                <rect x={-r * 0.7} y={-r * 0.7} width={r * 1.4} height={r * 1.4} transform="rotate(45)" fill="#2a1a0e" stroke="#f9c74f" strokeWidth={6} />
-              ) : n.type === 'ActiveSkill' ? (
-                <rect x={-r * 0.78} y={-r * 0.78} width={r * 1.56} height={r * 1.56} rx={r * 0.2} transform="rotate(45)"
-                  fill={st === 'on' ? `rgba(${rgb},.3)` : '#140d0a'} stroke={st === 'off' ? 'rgba(255,190,140,.2)' : col} strokeOpacity={st === 'reach' ? 0.6 : 1} strokeWidth={st === 'on' ? 6 : 4} />
-              ) : (
-                <circle r={r} fill={st === 'on' ? `rgba(${rgb},.3)` : '#140d0a'} stroke={st === 'off' ? 'rgba(255,190,140,.2)' : col} strokeOpacity={st === 'reach' ? 0.6 : 1} strokeWidth={st === 'on' ? 6 : 4} />
-              )}
-              {n.icon && n.type !== 'Attribute' && (
-                <SvgArt href={tex(st === 'on' ? n.icon : n.iconOff || n.icon)} x={-r * 0.72} y={-r * 0.72} width={r * 1.44} height={r * 1.44} opacity={st === 'off' ? 0.4 : st === 'reach' ? 0.75 : 1} />
-              )}
+              {frameArt
+                ? <image href={frameArt} x={-r} y={-r} width={2 * r} height={2 * r} preserveAspectRatio="none" />
+                : isRoot
+                ? <rect x={-r * 0.7} y={-r * 0.7} width={r * 1.4} height={r * 1.4} transform="rotate(45)" fill="#2a1a0e" stroke="#f9c74f" strokeWidth={6} />
+                : <circle r={r} fill={st === 'on' ? `rgba(${rgb},.3)` : 'rgba(18,16,29,.92)'} stroke={st === 'off' ? 'rgba(185,174,225,.34)' : col} strokeOpacity={st === 'reach' ? 0.72 : 1} strokeWidth={st === 'on' ? 6 : 4} />}
+              {n.type !== 'Attribute' && (skillArt
+                ? <image href={skillArt} x={-r * 0.72} y={-r * 1.08} width={r * 1.44} height={r * 2.16} preserveAspectRatio="xMidYMid meet" opacity={st === 'off' ? 0.72 : st === 'reach' ? 0.88 : 1} />
+                : n.icon && <SvgArt href={tex(st === 'on' ? n.icon : n.iconOff || n.icon)} x={-r * 0.72} y={-r * 0.72} width={r * 1.44} height={r * 1.44} opacity={st === 'off' ? 0.4 : st === 'reach' ? 0.75 : 1} />)}
               {n.type === 'Attribute' && <circle r={r * 0.32} fill={st === 'on' ? col : st === 'reach' ? `rgba(${rgb},.5)` : 'rgba(255,190,140,.18)'} />}
               {showText && n.maxLevel > 1 && <text y={r + 30} className={'ke-node-lv' + (lv ? ' on' : '')} textAnchor="middle">{lv}/{n.maxLevel}</text>}
               <circle r={Math.max(r * 1.25, 30)} fill="transparent" />
