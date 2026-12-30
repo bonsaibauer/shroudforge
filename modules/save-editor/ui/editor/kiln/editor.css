@@ -73,7 +73,7 @@
 .ke-empty-word { font-family: var(--k-font-display); font-weight: 600; font-size: 32px; line-height: 1; color: var(--k-text-2); }
 
 /* stepper: − value + in one well */
-.ke-step { display: inline-flex; align-items: stretch; height: 34px; border-radius: var(--k-radius-s); background: var(--k-well); box-shadow: inset 0 0 0 1px var(--k-line-strong); }
+.ke-step { display: inline-flex; align-items: stretch; height: 34px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--k-gold-400) 65%, transparent); border-radius: var(--k-radius-s); background: var(--k-bg-0); }
 .ke-step-b { min-width: 32px; padding: 0 8px; border: 0; background: none; color: var(--k-text-1); cursor: pointer; font-family: var(--k-font-mono); font-stretch: 90%; font-size: 16px;
   border-radius: var(--k-radius-s); transition: color .12s, background .12s; }
 .ke-step-b:hover:not(:disabled) { color: var(--k-bright); background: var(--k-warm-2); }
