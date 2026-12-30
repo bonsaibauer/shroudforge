@@ -315,7 +315,7 @@ html,body,#root{width:100%;height:100%;margin:0;overflow:hidden}body{color:var(-
 /* Keep page actions outlined and aligned, with a small theme-colored hover lift. */
 .button:not(.danger){color:var(--sf-gold-bright);border-color:rgba(202,170,103,.42);background:rgba(202,170,103,.025);box-shadow:none;transition:color .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease,transform .18s ease}
 .button:not(.danger):hover:not(:disabled){color:var(--sf-text-strong);border-color:rgba(202,170,103,.76);background:rgba(202,170,103,.11);box-shadow:0 5px 15px rgba(202,170,103,.1);transform:translateY(-1px);filter:none}
-.button.ghost:not(.danger){color:var(--sf-gold-bright);border-color:rgba(202,170,103,.52);background:var(--sf-glass-strong);box-shadow:inset 0 1px rgba(255,255,255,.035)}
+.button.ghost:not(.danger){color:var(--sf-gold-bright);border-color:rgba(202,170,103,.52);background:var(--sf-glass);box-shadow:inset 0 1px rgba(255,255,255,.035)}
 .button:not(.danger):disabled{opacity:.45;cursor:default;transform:none;box-shadow:none}
 .page-actions{align-items:center}
 .wiki-toolbar-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.wiki-toolbar-actions .button{padding:0 10px;white-space:nowrap}.wiki-toolbar-actions .icon{width:15px;height:15px}.wiki-module-actions{padding:12px 0 4px;border-top:1px solid var(--sf-line)}.wiki-module-actions>strong{display:block;color:var(--sf-text);font-size:12px}.wiki-module-actions>.hint{margin:5px 0 10px}.wiki-module-actions .button{min-height:32px}
