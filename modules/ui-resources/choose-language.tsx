@@ -15,7 +15,8 @@ export function LanguageMenu() {
   }
   return (
     <div className="language">
-      <button onClick={() => setOpen(!open)}>
+      <button onClick={() => setOpen(!open)} aria-expanded={open}
+        aria-label={`${t('settings.language')}: ${current.name}`} title={current.name}>
         <Flag value={current.flag} />
         <span>{current.code}</span>
         <Icon name="chevron" />

@@ -413,13 +413,13 @@ body.reduced-motion .server-admin-spinner{animation:none;border-color:var(--sf-g
 .modded-dragon-flight{position:fixed;z-index:150;inset:0;width:100vw;height:100vh;object-fit:fill;pointer-events:none;user-select:none}
 body.reduced-motion .modded-dragon-flight{display:none}
 @media(prefers-reduced-motion:reduce){.modded-dragon-flight{display:none}}
-.remote-target button.server-target{position:relative;isolation:isolate;overflow:visible;border:1px solid rgba(255,220,145,.34);color:#f2d59b;background:rgba(202,170,103,.05)}
+.launcher-nav-button[data-page=server]{position:relative;isolation:isolate;overflow:visible;border:1px solid rgba(255,220,145,.34);color:#f2d59b;background:rgba(202,170,103,.05)}
 .button.mod-update-available{position:relative;isolation:isolate;overflow:visible;border:1px solid rgba(255,220,145,.34);color:#f2d59b;background:rgba(202,170,103,.05);box-shadow:none}
-.remote-target button.server-target::after,.button.mod-update-available::after{content:"";position:absolute;z-index:1;inset:-2px;box-sizing:border-box;padding:1.5px;border-radius:inherit;background:conic-gradient(from var(--remote-server-glint-angle),transparent 0deg 294deg,rgba(255,221,145,.34) 316deg,rgba(255,250,224,.98) 333deg,rgba(255,221,145,.7) 344deg,transparent 360deg);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;pointer-events:none;animation:remote-server-glint 2.6s linear infinite}
-.remote-target.server-selected button.server-target[aria-pressed="true"]{border-color:rgba(255,220,145,.82);color:#ffe7ae;background-color:var(--sf-gold-soft);box-shadow:0 0 0 1px rgba(222,170,70,.24),0 0 9px 2px rgba(235,185,76,.48)}
+.launcher-nav-button[data-page=server]::after,.button.mod-update-available::after{content:"";position:absolute;z-index:1;inset:-2px;box-sizing:border-box;padding:1.5px;border-radius:inherit;background:conic-gradient(from var(--remote-server-glint-angle),transparent 0deg 294deg,rgba(255,221,145,.34) 316deg,rgba(255,250,224,.98) 333deg,rgba(255,221,145,.7) 344deg,transparent 360deg);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;pointer-events:none;animation:remote-server-glint 2.6s linear infinite}
+.launcher-nav-button[data-page=server].active{border-color:rgba(255,220,145,.82);color:#ffe7ae;background-color:var(--sf-gold-soft);box-shadow:0 0 0 1px rgba(222,170,70,.24),0 0 9px 2px rgba(235,185,76,.48)}
 @keyframes remote-server-glint{to{--remote-server-glint-angle:360deg}}
-@media(prefers-reduced-motion:reduce){.remote-target button.server-target::after,.button.mod-update-available::after{animation:none;--remote-server-glint-angle:35deg}.remote-target.server-selected button.server-target[aria-pressed="true"]{box-shadow:0 0 0 1px rgba(255,225,157,.58),0 0 8px 2px rgba(235,185,76,.42)}}
-body.reduced-motion .button.mod-update-available::after{--remote-server-glint-angle:35deg}
+@media(prefers-reduced-motion:reduce){.launcher-nav-button[data-page=server]::after,.button.mod-update-available::after{animation:none;--remote-server-glint-angle:35deg}.launcher-nav-button[data-page=server].active{box-shadow:0 0 0 1px rgba(255,225,157,.58),0 0 8px 2px rgba(235,185,76,.42)}}
+body.reduced-motion .launcher-nav-button[data-page=server]::after,body.reduced-motion .button.mod-update-available::after{animation:none;--remote-server-glint-angle:35deg}
 .mod-links .header-link.discord{--header-color:#b4baff;--header-border:rgba(88,101,242,.48);--header-bg:rgba(55,63,145,.3)}.mod-links .header-link.youtube{--header-color:#ff9c9c;--header-border:rgba(255,72,72,.42);--header-bg:rgba(112,28,28,.28)}
 
 .server-rights-actions{display:flex;align-items:center;gap:10px}
@@ -593,32 +593,57 @@ body.reduced-motion .button.mod-update-available::after{--remote-server-glint-an
 
 /* One launcher navigation for the existing client and server pages. */
 .launcher-shell { grid-template-rows: auto minmax(0, 1fr); }
-.launcher-shell > .topbar { min-height: 66px; box-sizing: border-box; }
-.launcher-navigation { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; padding-block: 10px; }
+.launcher-shell > .topbar { min-height: 66px; box-sizing: border-box; flex-wrap: nowrap; gap: 8px; padding-inline: 16px; }
+.launcher-shell .topbar .brand { flex: 0 0 auto; min-width: 0; }
+.launcher-navigation { display: flex; flex: 1; flex-wrap: nowrap; align-items: center; gap: 3px; min-width: 0; padding-block: 10px; }
 .launcher-nav-button,.launcher-shell .language > button,.launcher-shell .mode-badge {
   display: inline-flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  min-height: 34px;
-  padding: 0 10px;
-  border: 1px solid var(--sf-line);
+  gap: 6px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 8px;
+  border: 1px solid transparent;
   border-radius: 9px;
-  color: var(--sf-muted);
-  background: var(--sf-glass);
+  color: var(--sf-text);
+  background: transparent;
   font: 600 12px var(--sf-font);
   white-space: nowrap;
   cursor: pointer;
+  transition: var(--sf-transition), box-shadow var(--sf-speed) ease;
 }
-.launcher-nav-button .icon { width: 15px; height: 15px; flex: 0 0 auto; }
-.launcher-nav-button:hover:not(:disabled),.launcher-shell .language > button:hover { color: var(--sf-text); border-color: var(--sf-line-strong); background: var(--sf-glass-hover); }
-.launcher-nav-button.active { color: var(--sf-gold-bright); border-color: var(--sf-gold); background: var(--sf-gold-soft); }
-.launcher-nav-button:focus-visible,.launcher-shell .language > button:focus-visible { outline: 2px solid var(--sf-gold-bright); outline-offset: 2px; }
+.launcher-nav-button { --launcher-accent: var(--sf-gold-bright); color: color-mix(in srgb,var(--launcher-accent) 55%,var(--sf-text)); }
+.launcher-nav-button[data-page=play] { --launcher-accent: var(--sf-green); }
+.launcher-nav-button[data-page=editor] { --launcher-accent: var(--sf-platform-shroudtopia); }
+.launcher-nav-button[data-page=server] { --launcher-accent: var(--sf-gold-bright); }
+.launcher-nav-button[data-page=tools] { --launcher-accent: var(--sf-orange); }
+.launcher-nav-button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.launcher-nav-button .icon { width: 17px; height: 17px; flex: 0 0 auto; color: var(--launcher-accent); }
+.launcher-nav-button:hover:not(:disabled),.launcher-shell .language > button:hover {
+  color: var(--sf-gold-bright);
+  border-color: rgba(202,170,103,.14);
+  background: linear-gradient(90deg,rgba(202,170,103,.14),rgba(202,170,103,.035));
+  box-shadow: inset 0 -2px var(--sf-gold);
+}
+.launcher-nav-button.active { color: var(--sf-gold-bright); border-color: rgba(202,170,103,.14); background: linear-gradient(90deg,rgba(202,170,103,.14),rgba(202,170,103,.035)); box-shadow: inset 0 -2px var(--sf-gold); }
+.launcher-nav-button.active .icon { color: var(--sf-gold-bright); filter: drop-shadow(0 0 5px rgba(202,170,103,.35)); }
+.launcher-nav-button:focus-visible,.launcher-shell .language > button:focus-visible,.launcher-settings:focus-visible { outline: 2px solid var(--sf-gold-bright); outline-offset: 2px; }
 .launcher-nav-button:disabled,.sidebar .nav-item:disabled { opacity: .4; cursor: default; }
-.launcher-shell .mode-badge { height: 34px; box-sizing: border-box; letter-spacing: normal; cursor: default; }
-.launcher-settings { width: 34px; padding: 0; }
-.launcher-tools { position: relative; }
+.launcher-shell .language,.launcher-shell .mode-badge { flex: 0 0 auto; }
+.launcher-shell .language > button { height: 38px; color: var(--sf-gold-bright); }
+.launcher-shell .mode-badge { height: 38px; box-sizing: border-box; letter-spacing: normal; color: var(--sf-gold-bright); background: var(--sf-gold-soft); cursor: default; }
+.launcher-shell .mode-badge.online { color: var(--sf-green); background: var(--sf-green-soft); }
+.launcher-shell .mode-badge.offline { color: var(--sf-orange); background: var(--sf-orange-soft); }
+.launcher-shell .mode-badge.server-disconnected { color: var(--sf-red); background: var(--sf-red-soft); }
+.launcher-settings { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 9px; color: var(--sf-gold-bright); background: transparent; cursor: pointer; }
+.launcher-settings .icon { width: 27px; height: 27px; transition: transform var(--sf-speed) ease, filter var(--sf-speed) ease; }
+.launcher-settings:hover:not(:disabled) .icon,.launcher-settings.active .icon { filter: drop-shadow(0 0 5px rgba(202,170,103,.55)); transform: rotate(22.5deg); }
+.launcher-settings:disabled { opacity: .4; cursor: default; }
+.launcher-shell .remote-admin-status { max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.launcher-tools { position: relative; flex: 0 1 auto; min-width: 0; }
+.launcher-tools > button { max-width: 100%; }
 .launcher-tools > button > .icon:last-child { width: 12px; height: 12px; transform: rotate(90deg); }
 .launcher-tools > button[aria-expanded=true] > .icon:last-child { transform: rotate(-90deg); }
 .launcher-tools-menu {
@@ -641,14 +666,18 @@ body.reduced-motion .button.mod-update-available::after{--remote-server-glint-an
 .launch-controls .game-mode-target { flex: 0 1 auto; }
 .launch-controls > .button { display: inline-flex; align-items: center; gap: 8px; }
 .launch-controls > .button .icon { width: 15px; height: 15px; }
-@media (max-width: 1280px) {
-  .launcher-shell > .topbar { flex-wrap: wrap; padding-block: 10px; }
-  .launcher-shell .topbar .brand { flex: 1; }
-  .launcher-navigation { order: 1; flex-basis: 100%; padding: 0; }
+@media (max-width: 1200px) {
+  .launcher-shell .topbar .brand > span:last-child { display: none; }
+  .launcher-shell .topbar .window-controls { gap: 0; margin-left: 0; }
+  .launcher-shell .topbar .window-control { width: 28px; }
+}
+@media (max-width: 960px) {
+  .launcher-shell > .topbar { gap: 4px; padding-inline: 10px; }
+  .launcher-nav-button,.launcher-shell .language > button,.launcher-shell .mode-badge { gap: 4px; padding-inline: 6px; font-size: 11px; }
+  .launcher-shell .language > button > span:not(.flag) { display: none; }
+  .launcher-navigation > .launcher-nav-button > .icon,.launcher-tools > button > .icon:first-child { display: none; }
 }
 @media (max-width: 760px) {
-  .launcher-nav-button,.launcher-shell .language > button,.launcher-shell .mode-badge { padding-inline: 8px; font-size: 11px; }
-  .launcher-settings { padding: 0; }
   .launch-controls { align-items: stretch; }
   .launch-controls .installation-picker { width: 100%; }
 }

@@ -106,37 +106,40 @@ export function TopBar({
     <header className="topbar" data-drag-region>
       <Brand />
       <nav className="launcher-navigation" aria-label={t('nav.modloader')}>
-        <button type="button" className={`launcher-nav-button${page === 'play' ? ' active' : ''}`}
+        <button type="button" data-page="play" title={t('nav.play')}
+          className={`launcher-nav-button${page === 'play' ? ' active' : ''}`}
           aria-current={page === 'play' ? 'page' : undefined}
           onClick={() => onRemoteTargetChange('client', 'play')}>
           <Icon name="play" /><span>{t('nav.play')}</span>
         </button>
-        <button type="button" className={`launcher-nav-button${page === 'news' ? ' active' : ''}`}
+        <button type="button" title={t('nav.news')} className={`launcher-nav-button${page === 'news' ? ' active' : ''}`}
           aria-current={page === 'news' ? 'page' : undefined} disabled={!pageVisible('news')}
           onClick={() => onNavigate('news')}>
           <Icon name="news" /><span>{t('nav.news')}</span>
         </button>
-        <button type="button" className={`launcher-nav-button${page === 'saves' ? ' active' : ''}`}
+        <button type="button" title={t('nav.saves')} className={`launcher-nav-button${page === 'saves' ? ' active' : ''}`}
           aria-current={page === 'saves' ? 'page' : undefined}
           onClick={() => onNavigate('saves')}>
           <Icon name="history" /><span>{t('nav.saves')}</span>
         </button>
-        <button type="button" className="launcher-nav-button" disabled={!editorAvailable}
+        <button type="button" data-page="editor" title={t('nav.editor')}
+          className="launcher-nav-button" disabled={!editorAvailable}
           onClick={() => postRequest('set-window-visibility', { module: 'worldEditor', visible: true })}>
           <Icon name="code" /><span>{t('nav.editor')}</span>
         </button>
-        <button type="button" className={`launcher-nav-button${page === 'server-management' ? ' active' : ''}`}
+        <button type="button" data-page="server" title={t('mod.environment.server')}
+          className={`launcher-nav-button${page === 'server-management' ? ' active' : ''}`}
           aria-current={page === 'server-management' ? 'page' : undefined}
           onClick={() => onRemoteTargetChange('server', 'server-management')}>
           <Icon name="server" /><span>{t('mod.environment.server')}</span>
         </button>
-        <button type="button" className={`launcher-nav-button${page === 'wiki' ? ' active' : ''}`}
+        <button type="button" title={t('nav.wiki')} className={`launcher-nav-button${page === 'wiki' ? ' active' : ''}`}
           aria-current={page === 'wiki' ? 'page' : undefined} disabled={!wikiAvailable}
           onClick={() => onNavigate('wiki')}>
           <Icon name="wiki" /><span>{t('nav.wiki')}</span>
         </button>
         <div className="launcher-tools" ref={tools}>
-          <button type="button" ref={toolsButton}
+          <button type="button" ref={toolsButton} data-page="tools" title={t('nav.tools')}
             className={`launcher-nav-button${toolsActive ? ' active' : ''}`}
             aria-expanded={toolsOpen} aria-controls="launcher-tools-menu"
             onClick={() => setToolsOpen(open => !open)}>
@@ -162,7 +165,7 @@ export function TopBar({
           ? data.remoteServerState
           : undefined}
       />
-      <button type="button" className={`launcher-nav-button launcher-settings${page === 'settings' || page === 'themes' ? ' active' : ''}`}
+      <button type="button" className={`launcher-settings${page === 'settings' || page === 'themes' ? ' active' : ''}`}
         aria-label={t('nav.settings')} title={t('nav.settings')} disabled={!pageVisible('settings')}
         onClick={() => onNavigate('settings')}>
         <Icon name="settings" />
