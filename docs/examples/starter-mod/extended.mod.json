@@ -6,10 +6,10 @@
   "launcher": "SF",
   "links": {
     "source": "https://shroudforge.net",
-    "source-github": "https://github.com/bonsaibauer/shroudforge",
+    "source-github": "https://github.com/Shroudtools/shroudforge",
     "source-gitlab": "https://gitlab.com",
     "source-codeberg": "https://codeberg.org",
-    "issues": "https://github.com/bonsaibauer/shroudforge/issues/new?template=bug_report.yml",
+    "issues": "https://github.com/Shroudtools/shroudforge/issues/new?template=bug_report.yml",
     "wiki": "https://wiki.shroudforge.net",
     "website": "https://shroudforge.net",
     "store": "https://www.nexusmods.com/enshrouded/mods/",

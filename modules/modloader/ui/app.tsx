@@ -846,7 +846,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
             className="button ghost"
             onClick={() =>
               postRequest('open-url', {
-                url: 'https://github.com/bonsaibauer/shroudforge/issues/new?template=version_mismatch.yml',
+                url: 'https://github.com/Shroudtools/shroudforge/issues/new?template=version_mismatch.yml',
               })
             }
           >

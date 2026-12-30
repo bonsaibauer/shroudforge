@@ -1,6 +1,6 @@
 # Plattform-Downloads ab ShroudForge 1.9.0
 
-Auf shroudforge.net bleiben die vorhandenen Karten **Latest stable** und **Latest development** der Einstieg. Sobald ein Release zusätzliche Paketdateien hat, öffnet der bisherige Download-Button die Auswahl **Choose download** direkt in seiner Karte. Im Archiv steht dieselbe Auswahl am jeweiligen Build. Releases mit einem einzelnen ZIP haben weiterhin ihren direkten Download-Button. Bei der Recherche zeigte die Produktionsseite 1.8.4. Die GitHub-API lieferte 1.8.5 als jüngsten stabilen Release. [ShroudForge Downloads](https://shroudforge.net/) · [GitHub Releases](https://github.com/bonsaibauer/shroudforge/releases)
+Auf shroudforge.net bleiben die vorhandenen Karten **Latest stable** und **Latest development** der Einstieg. Sobald ein Release zusätzliche Paketdateien hat, öffnet der bisherige Download-Button die Auswahl **Choose download** direkt in seiner Karte. Im Archiv steht dieselbe Auswahl am jeweiligen Build. Releases mit einem einzelnen ZIP haben weiterhin ihren direkten Download-Button. Bei der Recherche zeigte die Produktionsseite 1.8.4. Die GitHub-API lieferte 1.8.5 als jüngsten stabilen Release. [ShroudForge Downloads](https://shroudforge.net/) · [GitHub Releases](https://github.com/Shroudtools/shroudforge/releases)
 
 ## Auswahl und Dateiformate
 

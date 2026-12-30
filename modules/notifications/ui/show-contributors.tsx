@@ -54,7 +54,7 @@ export function ContributorList() {
         className="contributors-link"
         onClick={() =>
           postRequest('open-url', {
-            url: 'https://github.com/bonsaibauer/shroudforge/graphs/contributors',
+            url: 'https://github.com/Shroudtools/shroudforge/graphs/contributors',
           })
         }
       >

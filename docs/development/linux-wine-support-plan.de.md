@@ -16,11 +16,11 @@ Während der Prüfung wurde der lokale HEAD extern auf `85f4d53f9908a9400505303b
 
 | PR | Geprüfter Head | Entscheidung | Vor Übernahme |
 | --- | --- | --- | --- |
-| [#73](https://github.com/bonsaibauer/shroudforge/pull/73) | `f0d48cd7d80a5800ddebf4c32ad2f25d60b67e8a` | Reader-/Writer-Freigabe und Logausschluss übernehmen | Changelog-Konflikt lösen, Zielrelease einordnen, aktuellen integrierten Stand prüfen |
-| [#97](https://github.com/bonsaibauer/shroudforge/pull/97) | `fc4f181e701e6b42a2d8f69301bb51c0292f4b5c` | Schattenfix, Wine-Probe und Cursorbrücke übernehmen | Gemeinsamen Fensterbesitzer verwenden, Cursoraktualisierung vervollständigen, neu integrieren |
-| [#76](https://github.com/bonsaibauer/shroudforge/pull/76) | `08ece8f739dfe15007384328c7e401c978c6a0ea` | Als alternative Implementierung nicht übernehmen | Server-Testbelege berücksichtigen. Geschlossen und nicht gemergt |
-| [#74](https://github.com/bonsaibauer/shroudforge/pull/74) | `c6b26fba2cd00af47a7cc6033ca7979a38ed248b` | Nicht übernehmen | Zurückgezogen, Beschreibung bittet ausdrücklich um Nichtbeachtung |
-| [#93](https://github.com/bonsaibauer/shroudforge/pull/93) | `aff57fc4fe0b07952a4d433971044484878e421e` | Separat weiterführen | Kategorienfehler, Suchverhalten und Lokalisierung korrigieren, Basis aktualisieren |
+| [#73](https://github.com/Shroudtools/shroudforge/pull/73) | `f0d48cd7d80a5800ddebf4c32ad2f25d60b67e8a` | Reader-/Writer-Freigabe und Logausschluss übernehmen | Changelog-Konflikt lösen, Zielrelease einordnen, aktuellen integrierten Stand prüfen |
+| [#97](https://github.com/Shroudtools/shroudforge/pull/97) | `fc4f181e701e6b42a2d8f69301bb51c0292f4b5c` | Schattenfix, Wine-Probe und Cursorbrücke übernehmen | Gemeinsamen Fensterbesitzer verwenden, Cursoraktualisierung vervollständigen, neu integrieren |
+| [#76](https://github.com/Shroudtools/shroudforge/pull/76) | `08ece8f739dfe15007384328c7e401c978c6a0ea` | Als alternative Implementierung nicht übernehmen | Server-Testbelege berücksichtigen. Geschlossen und nicht gemergt |
+| [#74](https://github.com/Shroudtools/shroudforge/pull/74) | `c6b26fba2cd00af47a7cc6033ca7979a38ed248b` | Nicht übernehmen | Zurückgezogen, Beschreibung bittet ausdrücklich um Nichtbeachtung |
+| [#93](https://github.com/Shroudtools/shroudforge/pull/93) | `aff57fc4fe0b07952a4d433971044484878e421e` | Separat weiterführen | Kategorienfehler, Suchverhalten und Lokalisierung korrigieren, Basis aktualisieren |
 
 GitHub meldete #73 und #97 als nicht mergebar. Eine lokale Merge-Simulation für #73 bestätigte ausschließlich einen Konflikt in `changelog/1.7.8.md`. Der Produktcode hatte in dieser Simulation keine Konflikte. Es wurde kein Merge durchgeführt.
 
@@ -51,7 +51,7 @@ Quellen: [Session-Erzeugung](../../modules/mod-runtime/session/create_mod_sessio
 
 Die Korrektur gilt für beide Spielziele und für Windows genauso wie Wine. Sie erhält dieselbe Transaktion. Ein `if wine` um das Schließen wäre die falsche Zuständigkeit.
 
-[Issue #72](https://github.com/bonsaibauer/shroudforge/issues/72) beschreibt den Fehler auch im Launch-Modus ohne laufendes Spiel. [Issue #75](https://github.com/bonsaibauer/shroudforge/issues/75) und #76 ergänzen erfolgreiche Fremdtests desselben Fixes auf einem Wine-Dedicated-Server. Dort wurden ein erfolgreicher Commit und die tatsächliche Skilländerung durch einen verbundenen Client bestätigt. Das ist konkrete Server-Evidenz, aber keine von uns ausgeführte Debian-Abnahme.
+[Issue #72](https://github.com/Shroudtools/shroudforge/issues/72) beschreibt den Fehler auch im Launch-Modus ohne laufendes Spiel. [Issue #75](https://github.com/Shroudtools/shroudforge/issues/75) und #76 ergänzen erfolgreiche Fremdtests desselben Fixes auf einem Wine-Dedicated-Server. Dort wurden ein erfolgreicher Commit und die tatsächliche Skilländerung durch einen verbundenen Client bestätigt. Das ist konkrete Server-Evidenz, aber keine von uns ausgeführte Debian-Abnahme.
 
 ### 2.2 Der Debian-Bericht enthält Beobachtungen und Hypothesen
 
@@ -61,7 +61,7 @@ Die Aussagen zu `ReplaceFileW`, atomarem blockweisem Schreiben, dem entscheidend
 
 Die aktuelle Bootstrap-Sperre hält außerdem den Spieleinstieg bis nach der Assetvorbereitung zurück. Eine Wine-`fixme`-Zeile allein identifiziert keine fehlgeschlagene Operation. Der Konfigurationslock verwendet an anderer Stelle tatsächlich `fs2::FileExt::lock_exclusive()`. Asset- und Konfigurationsfehler müssen deshalb nach Operation und Pfad unterschieden werden.
 
-Auch [Issue #101](https://github.com/bonsaibauer/shroudforge/issues/101) zeigt den Commit-/Abort-Symptomkomplex unter Windows Server 2019. Baseline-Restore und spätere Runtimeinitialisierung funktionieren dort. Das beweist nicht dieselbe Ursache, widerlegt aber die pauschale Diagnose eines ausschließlich Linux-spezifischen Schreibrechteproblems.
+Auch [Issue #101](https://github.com/Shroudtools/shroudforge/issues/101) zeigt den Commit-/Abort-Symptomkomplex unter Windows Server 2019. Baseline-Restore und spätere Runtimeinitialisierung funktionieren dort. Das beweist nicht dieselbe Ursache, widerlegt aber die pauschale Diagnose eines ausschließlich Linux-spezifischen Schreibrechteproblems.
 
 Die leeren `.dat`-Paddingdateien sind kein belegter Fehler. Sie dürfen nicht als Reparaturmaßnahme entfernt werden.
 
@@ -75,7 +75,7 @@ Ein bloßer Austausch der Runtime-DLL reicht als Produktlieferung nicht. Die Hos
 
 ### 2.4 Wine-Fensterfehler sind eine andere Zuständigkeit
 
-[#96](https://github.com/bonsaibauer/shroudforge/issues/96) und #97 betreffen Tao-/WebView2-Fenster: Schatten-Inset, zusätzliche Dekoration, Klickversatz und Cursorübergabe zwischen Prozessen. Der begrenzte Wine-Nachweis über `ntdll!wine_get_version`, das Ausschalten des undekorierten Schattens und die validierte Cursorübergabe sind schlüssig. Die berichteten Spieltests stammen von den PR-Autoren.
+[#96](https://github.com/Shroudtools/shroudforge/issues/96) und #97 betreffen Tao-/WebView2-Fenster: Schatten-Inset, zusätzliche Dekoration, Klickversatz und Cursorübergabe zwischen Prozessen. Der begrenzte Wine-Nachweis über `ntdll!wine_get_version`, das Ausschalten des undekorierten Schattens und die validierte Cursorübergabe sind schlüssig. Die berichteten Spieltests stammen von den PR-Autoren.
 
 Ein konkreter Restfehler liegt in der vorgeschlagenen Cursorbrücke: Sie reagiert nur auf `pointerover` und `pointerdown`. Wird ein Update-Button nach einem Snapshot deaktiviert, wechselt sein CSS-Cursor, während die Maus auf demselben Element bleibt. Ohne neues Ereignis behält der Host die alte Form. Die Brücke muss nach solchen Zustandswechseln am letzten Pointer-Ort begrenzt neu auswerten. Das ist aus dem Code ableitbar und wurde hier nicht unter Wine reproduziert.
 
@@ -85,7 +85,7 @@ Die größere Tab-Klickfläche aus #97 ist eine allgemeine UI-Verbesserung für 
 
 ### 2.5 Eine fehlende WebView2 Runtime bleibt ein Installationsproblem
 
-[#94](https://github.com/bonsaibauer/shroudforge/issues/94) behandelt `0x80070002` bei fehlender WebView2 Runtime im richtigen Wine-/Proton-Prefix. #97 installiert diese Runtime nicht. [#45](https://github.com/bonsaibauer/shroudforge/issues/45) enthält einen erfolgreichen Proton-Experimental-Weg und einen gescheiterten GE-Proton-Versuch. Daraus lässt sich kein exklusiver GE-Proton-Support ableiten. #69 enthält einen ähnlichen Startfehler, aber keinen bestätigten abschließenden Ursachennachweis.
+[#94](https://github.com/Shroudtools/shroudforge/issues/94) behandelt `0x80070002` bei fehlender WebView2 Runtime im richtigen Wine-/Proton-Prefix. #97 installiert diese Runtime nicht. [#45](https://github.com/Shroudtools/shroudforge/issues/45) enthält einen erfolgreichen Proton-Experimental-Weg und einen gescheiterten GE-Proton-Versuch. Daraus lässt sich kein exklusiver GE-Proton-Support ableiten. #69 enthält einen ähnlichen Startfehler, aber keinen bestätigten abschließenden Ursachennachweis.
 
 Empfehlung: Wine und Proton als gemeinsame Kompatibilitätsfamilie behandeln, konkret geprüfte Versionen dokumentieren. Die UI-Voraussetzungen gehören in eine gemeinsame Installationsanleitung und hilfreiche Startdiagnose. Ein Headless-Server darf für seinen normalen Betrieb keine WebView2-Oberfläche benötigen.
 

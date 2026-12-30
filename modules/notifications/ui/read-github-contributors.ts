@@ -30,7 +30,7 @@ export function getGitHubContributors() {
       githubContributorRequest = Promise.resolve(cached)
     else
       githubContributorRequest = fetch(
-        'https://api.github.com/repos/bonsaibauer/shroudforge/contributors?per_page=8',
+        'https://api.github.com/repos/Shroudtools/shroudforge/contributors?per_page=8',
         { headers: { Accept: 'application/vnd.github+json' } },
       )
         .then((response) => (response.ok ? response.json() : []))

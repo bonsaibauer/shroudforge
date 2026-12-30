@@ -1,23 +1,23 @@
 # ShroudForge
 
 [![Made With Love](https://img.shields.io/badge/Made%20with%20%E2%9D%A4%EF%B8%8F-by%20bonsaibauer-green)](https://github.com/bonsaibauer)
-[![Repository](https://img.shields.io/badge/Repository-shroudforge-blue?style=flat&logo=github)](https://github.com/bonsaibauer/shroudforge)
-[![License](https://img.shields.io/badge/License-MIT-blue)](https://github.com/bonsaibauer/shroudforge/blob/main/LICENSE)
-[![Visitors](https://visitor-badge.laobi.icu/badge?page_id=bonsaibauer.shroudforge)](https://github.com/bonsaibauer/shroudforge)
+[![Repository](https://img.shields.io/badge/Repository-shroudforge-blue?style=flat&logo=github)](https://github.com/Shroudtools/shroudforge)
+[![License](https://img.shields.io/badge/License-MIT-blue)](https://github.com/Shroudtools/shroudforge/blob/main/LICENSE)
+[![Visitors](https://visitor-badge.laobi.icu/badge?page_id=bonsaibauer.shroudforge)](https://github.com/Shroudtools/shroudforge)
 <!-- github:downloads:begin -->
-[![GitHub downloads](https://img.shields.io/badge/GitHub%20downloads-41%2C8k-blue)](https://github.com/bonsaibauer/shroudforge/releases)
+[![GitHub downloads](https://img.shields.io/badge/GitHub%20downloads-41%2C8k-blue)](https://github.com/Shroudtools/shroudforge/releases)
 <!-- github:downloads:end -->
 <!-- nexus:downloads:begin -->
 [![Nexus downloads](https://img.shields.io/badge/Nexus%20downloads-11%2C2k-orange)](https://www.nexusmods.com/enshrouded/mods/147)
 <!-- nexus:downloads:end -->
 
 
-[![Report Bug](https://img.shields.io/badge/Report-Bug-critical?style=flat&logo=github)](https://github.com/bonsaibauer/shroudforge/issues/new?template=bug_report.yml)
-[![Request Feature](https://img.shields.io/badge/Request-Feature-green?style=flat&logo=github)](https://github.com/bonsaibauer/shroudforge/issues/new?template=feature_request.yml)
-[![Compatibility Problem](https://img.shields.io/badge/Report-Compatibility_Problem-important?style=flat&logo=github)](https://github.com/bonsaibauer/shroudforge/issues/new?template=version_mismatch.yml)
+[![Report Bug](https://img.shields.io/badge/Report-Bug-critical?style=flat&logo=github)](https://github.com/Shroudtools/shroudforge/issues/new?template=bug_report.yml)
+[![Request Feature](https://img.shields.io/badge/Request-Feature-green?style=flat&logo=github)](https://github.com/Shroudtools/shroudforge/issues/new?template=feature_request.yml)
+[![Compatibility Problem](https://img.shields.io/badge/Report-Compatibility_Problem-important?style=flat&logo=github)](https://github.com/Shroudtools/shroudforge/issues/new?template=version_mismatch.yml)
 
-![GitHub Stars](https://img.shields.io/github/stars/bonsaibauer/shroudforge?style=social)
-![GitHub Forks](https://img.shields.io/github/forks/bonsaibauer/shroudforge?style=social)
+![GitHub Stars](https://img.shields.io/github/stars/Shroudtools/shroudforge?style=social)
+![GitHub Forks](https://img.shields.io/github/forks/Shroudtools/shroudforge?style=social)
 
 # Shroudedit x Shroudforge Network
 
@@ -124,7 +124,7 @@ Platform packages start with ShroudForge 1.9.0. Open the download page for the f
 1. Close Enshrouded.
 2. Download the Latest release:
    
-   [![Latest release](https://img.shields.io/github/v/release/bonsaibauer/shroudforge?label=Latest%20Release)](https://github.com/bonsaibauer/shroudforge/releases/latest)
+   [![Latest release](https://img.shields.io/github/v/release/Shroudtools/shroudforge?label=Latest%20Release)](https://github.com/Shroudtools/shroudforge/releases/latest)
    
 3. Right-click the downloaded ZIP and choose **Extract All**.
 4. Open the Enshrouded folder that contains **enshrouded.exe**.
@@ -154,7 +154,7 @@ Open the game, press **F9**, find the mod, and switch it on. Some mods need a ga
 Install ShroudForge and the mod on your PC and on the server.
 
 1. Stop the server and back up your world.
-2. Download the [latest ShroudForge release](https://github.com/bonsaibauer/shroudforge/releases/latest).
+2. Download the [latest ShroudForge release](https://github.com/Shroudtools/shroudforge/releases/latest).
 3. Right-click the ZIP file and choose **Extract All**.
 4. Open the server folder containing **enshrouded_server.exe**.
 5. Copy the ShroudForge files from the ZIP into that folder, beside **enshrouded_server.exe**.
@@ -201,7 +201,7 @@ To look up functions or Enshrouded game information, open the [searchable API re
 
 Help bring ShroudForge to players worldwide by contributing translations in Fink. Submit your changes as a GitHub pull request. Read the [translation guide](https://wiki.shroudforge.net/index.php/Translate_the_Modloader) for the steps.
 
-[![Help bring ShroudForge to players worldwide. Contribute translations in Fink and submit a pull request on GitHub.](assets/readme/wiki-translation-cta.svg)](https://fink.inlang.com/?repo=bonsaibauer/shroudforge&project=modules/ui-resources/project.inlang)
+[![Help bring ShroudForge to players worldwide. Contribute translations in Fink and submit a pull request on GitHub.](assets/readme/wiki-translation-cta.svg)](https://fink.inlang.com/?repo=Shroudtools/shroudforge&project=modules/ui-resources/project.inlang)
 
 ## Repository structure
 
@@ -241,7 +241,7 @@ target/                     # Cargo build output
 > ShroudForge is a community project for Enshrouded. Unofficial fan project. Not affiliated with or endorsed by Keen Games. Enshrouded and its content are the property of Keen Games GmbH.
 > According to the [Enshrouded Fan-Project-Guidelines_v.2611](https://seafile.keengames.com/f/fb6dd5e1ca764daf9a99/)
 
-ShroudForge is shared under the [MIT License](https://github.com/bonsaibauer/shroudforge/blob/main/LICENSE).
+ShroudForge is shared under the [MIT License](https://github.com/Shroudtools/shroudforge/blob/main/LICENSE).
 
 # Buy Me A Coffee
 

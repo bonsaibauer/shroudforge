@@ -90,7 +90,7 @@ isolierte Integrationstests; ein Live-Spieltest ist damit nicht vorgetäuscht.
 
 ## Historische Prüfungen dieses Berichts
 
-Die folgenden Aufrufe dokumentieren den Stand dieses datierten Audits. Die damaligen Referenzpakete und einige dazugehörige Prüfeinstiege sind inzwischen entfernt. Diese Liste ist keine aktuelle Ausführungsanleitung. Die heutigen Entwicklungsaktionen stehen in der [Runtimeprofil-Anleitung](https://github.com/bonsaibauer/shroudforge/blob/HEAD/docs/development/inspect-game-build-and-create-runtime-profile.de.md).
+Die folgenden Aufrufe dokumentieren den Stand dieses datierten Audits. Die damaligen Referenzpakete und einige dazugehörige Prüfeinstiege sind inzwischen entfernt. Diese Liste ist keine aktuelle Ausführungsanleitung. Die heutigen Entwicklungsaktionen stehen in der [Runtimeprofil-Anleitung](https://github.com/Shroudtools/shroudforge/blob/HEAD/docs/development/inspect-game-build-and-create-runtime-profile.de.md).
 
 - `profile-tools/dev/tools/enshrouded/audit-mod-origins.py`: alle neun tatsächlichen
   Lua-Einstiege, Prozessziele, Modifier-Ursprünge und nativen Guards; Aufruf mit

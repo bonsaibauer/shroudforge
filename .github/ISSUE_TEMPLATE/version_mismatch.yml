@@ -9,7 +9,7 @@ body:
     attributes:
       label: Please confirm the following.
       options:
-        - label: "I checked the [existing issues](https://github.com/bonsaibauer/shroudforge/issues?q=is%3Aissue) for duplicate problems"
+        - label: "I checked the [existing issues](https://github.com/Shroudtools/shroudforge/issues?q=is%3Aissue) for duplicate problems"
           required: true
 
   - type: markdown

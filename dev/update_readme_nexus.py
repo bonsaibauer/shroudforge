@@ -21,11 +21,11 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
 API = "https://api-router.nexusmods.com/graphql"
-GITHUB_RELEASES = "https://api.github.com/repos/bonsaibauer/shroudforge/releases"
+GITHUB_RELEASES = "https://api.github.com/repos/Shroudtools/shroudforge/releases"
 GAME_ID = 5811
 MOD_ID = 147
 PAGE_SIZE = 50
-USER_AGENT = "shroudforge-readme (+https://github.com/bonsaibauer/shroudforge)"
+USER_AGENT = "shroudforge-readme (+https://github.com/Shroudtools/shroudforge)"
 
 # These pages were reviewed because a mention of ShroudForge alone can also
 # mean a credit, a conflict, or a mod that merely runs alongside the loader.
@@ -225,7 +225,7 @@ def main():
         "[![GitHub downloads]"
         f"(https://img.shields.io/badge/GitHub%20downloads-"
         f"{quote(compact_downloads(github_downloads), safe='')}-blue)]"
-        "(https://github.com/bonsaibauer/shroudforge/releases)"
+        "(https://github.com/Shroudtools/shroudforge/releases)"
     )
     date = datetime.datetime.now(datetime.timezone.utc).strftime("%d %B %Y").lstrip("0")
     original_bytes = README.read_bytes()

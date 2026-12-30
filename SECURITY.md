@@ -2,7 +2,7 @@
 
 **Last reviewed:** 21 October 2026
 
-**Open case:** [Issue #15](https://github.com/bonsaibauer/shroudforge/issues/15)
+**Open case:** [Issue #15](https://github.com/Shroudtools/shroudforge/issues/15)
 
 Security fixes target the latest stable release. Each case has its own table. The linked issue holds the discussion and dated updates.
 
@@ -10,7 +10,7 @@ Security fixes target the latest stable release. Each case has its own table. Th
 
 | Category | Status | Case record / action |
 |---|---|---|
-| CASE | **OPEN** | [Issue #15](https://github.com/bonsaibauer/shroudforge/issues/15) · Opened 19 Oct 2026, 19:17 UTC · Updated 21 Oct 2026 |
+| CASE | **OPEN** | [Issue #15](https://github.com/Shroudtools/shroudforge/issues/15) · Opened 19 Oct 2026, 19:17 UTC · Updated 21 Oct 2026 |
 | RELEASE | — | <code>v1.7.0-build.39026384728</code> · ZIP SHA-256: <code>08a0c173b6c124e8057e9e0c8d146f7bcfc8f8814455119d06ee24efae975dca</code> |
 | DETECTION | Reported | Defender reportedly flags <code>dinput8.dll</code> on game launch, not during extraction. SHA-256: <code>aa377a9ef07e87afdad5ce44059c5790bd265fbdb5fe83c987f9d7b98f0c20c5</code>. Name changed from <code>Trojan:Win32/Bearfoos.A!ml</code> to <code>Trojan:Win32/Kepavll!rfn</code>. |
 | EVIDENCE | Scans differ by file | Supplied ZIP snapshot: 0/66 detections ([VirusTotal](https://www.virustotal.com/gui/file/08a0c173b6c124e8057e9e0c8d146f7bcfc8f8814455119d06ee24efae975dca)). Separate <code>kfc-runtime.dll</code> result: Cynet 1/71, score 100 ([VirusTotal](https://www.virustotal.com/gui/file/d51e47f40e093799748e4d31b4eb0ddb668a189731c5e260885323d5942fafa0)). |
@@ -25,7 +25,7 @@ Security fixes target the latest stable release. Each case has its own table. Th
 
 | Category | Status | Case record / action |
 |---|---|---|
-| CASE | **OPEN** | [Issue #XX](https://github.com/bonsaibauer/shroudforge/issues/XX) · Opened YYYY-MM-DD · Updated YYYY-MM-DD |
+| CASE | **OPEN** | [Issue #XX](https://github.com/Shroudtools/shroudforge/issues/XX) · Opened YYYY-MM-DD · Updated YYYY-MM-DD |
 | RELEASE | — | Version/build · artifact hashes |
 | FINDING | Reported | Affected file, reported behavior, and detection name |
 | EVIDENCE | Recorded | Separate results by file and link to reports |
@@ -76,4 +76,4 @@ The report scripts are [write_release_security_report.py](dev/build/write_releas
 
 ## Reporting a security issue
 
-Report suspected vulnerabilities privately. If private reporting is enabled, use [GitHub's vulnerability reporting form](https://github.com/bonsaibauer/shroudforge/security/advisories/new). Otherwise, contact the maintainers through their GitHub profile. Include the affected version, environment, and reproduction steps. Give maintainers time to investigate before publishing technical details.
+Report suspected vulnerabilities privately. If private reporting is enabled, use [GitHub's vulnerability reporting form](https://github.com/Shroudtools/shroudforge/security/advisories/new). Otherwise, contact the maintainers through their GitHub profile. Include the affected version, environment, and reproduction steps. Give maintainers time to investigate before publishing technical details.

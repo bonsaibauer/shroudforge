@@ -5,7 +5,7 @@ import { FeatureBanner } from '../../ui-resources/show-feature-banner'
 
 const EXPECTED_UPDATER_PATH = 'shroudforge/shroudforge-updater.exe'
 const LATEST_RELEASE_URL =
-  'https://github.com/bonsaibauer/shroudforge/releases/latest'
+  'https://github.com/Shroudtools/shroudforge/releases/latest'
 
 export function UpdaterAvailability({
   updaterAvailable,

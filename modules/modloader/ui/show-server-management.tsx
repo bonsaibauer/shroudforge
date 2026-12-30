@@ -15,7 +15,7 @@ import type {
 } from './ui-snapshot'
 import shroudEditHammer from '../../../assets/shroudedit-hammer.png'
 
-const SHROUDFORGE_REPOSITORY = 'https://github.com/bonsaibauer/shroudforge'
+const SHROUDFORGE_REPOSITORY = 'https://github.com/Shroudtools/shroudforge'
 
 const permissionColumns: Array<{
   key: keyof ServerPermissionValues

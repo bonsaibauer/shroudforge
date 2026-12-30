@@ -191,7 +191,7 @@ shroudforge.log.info(greeting)
 
 The first argument is the exact key from `extended.mod.json`. The second is a fallback used if that key has no value. Keep its type the same as the setting's `value`. The `runtime` permission belongs in `mod.json` for a mod using the ShroudForge runtime API.
 
-When a player changes the text, the Modloader saves it at `settings.greeting.value` in the same `extended.mod.json`. The loader passes the saved value to the running runtime mod. Read it inside a lifecycle or action callback each time the mod needs the current value; a local variable created once at module load will keep the old value. The [starter mod](https://github.com/bonsaibauer/shroudforge/tree/HEAD/docs/examples/starter-mod) shows this pattern with `shroudforge.settings.get`, `shroudforge.ui.on_action`, and a matching action ID.
+When a player changes the text, the Modloader saves it at `settings.greeting.value` in the same `extended.mod.json`. The loader passes the saved value to the running runtime mod. Read it inside a lifecycle or action callback each time the mod needs the current value; a local variable created once at module load will keep the old value. The [starter mod](https://github.com/Shroudtools/shroudforge/tree/HEAD/docs/examples/starter-mod) shows this pattern with `shroudforge.settings.get`, `shroudforge.ui.on_action`, and a matching action ID.
 
 The [extension schema](../../modules/modloader/manifest/extended.mod.schema.json) defines the JSON fields. The loader also checks relationships such as group references and whether a default value matches its choices.
 

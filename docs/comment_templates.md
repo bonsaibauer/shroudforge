@@ -7,7 +7,7 @@ I'm currently receiving so many messages and bug reports that it's becoming quit
 
 That's why I'd really appreciate it if you could [b]report your issue directly on GitHub[/b]:
 
-👉 [url=https://github.com/bonsaibauer/shroudforge/issues/new?template=bug_report.yml][b]Report an Issue on GitHub[/b][/url]
+👉 [url=https://github.com/Shroudtools/shroudforge/issues/new?template=bug_report.yml][b]Report an Issue on GitHub[/b][/url]
 
 This way, your report won't get lost, I can keep everything organized in one place, and I'll be able to work through all the issues one by one.
 

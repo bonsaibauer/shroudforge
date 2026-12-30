@@ -6,7 +6,7 @@ Der API-Katalog und die Spieldaten für die Hauptwebsite werden aus `modules/mod
 
 ## Releasequelle und lokaler Build
 
-Die GitHub Releases von `bonsaibauer/shroudforge` sind die Datenquelle. Der Build übernimmt die veröffentlichten Releaseinformationen und verlinkt Downloads direkt auf die GitHub-Assets. Ein Browserbesuch löst keinen GitHub-API-Aufruf aus. Tokens gelangen nicht in die veröffentlichten Dateien.
+Die GitHub Releases von `Shroudtools/shroudforge` sind die Datenquelle. Der Build übernimmt die veröffentlichten Releaseinformationen und verlinkt Downloads direkt auf die GitHub-Assets. Ein Browserbesuch löst keinen GitHub-API-Aufruf aus. Tokens gelangen nicht in die veröffentlichten Dateien.
 
 Node.js 24 verwenden. Aus dem Repositoryverzeichnis wird die Website einschließlich Ausgabeprüfung so erzeugt:
 
@@ -36,7 +36,7 @@ Die Webvarianten von Hammer und Favicon unter `public/assets/` sind aus `assets/
 
 ## Beispielpaket für die API-Beispiele
 
-`website/examples/survival/` enthält eine eingecheckte Kopie des aktuellen Pakets aus `bonsaibauer/shroudforge-mods`, Ordner `survival`. Der Websiteworkflow checkt nur `bonsaibauer/shroudforge` aus. Deshalb liest der Build die Mod-ID und Setting-Schlüssel aus dieser Kopie, statt einen früheren Modpfad oder ein zweites Repository vorauszusetzen. Der Build gleicht diese Schlüssel mit dem Live-Capture und den Auswahloptionen im API-Playground ab. Wenn sich die Survival-Settings ändern, müssen Kopie, Capture und API-Beispiel gemeinsam aktualisiert werden.
+`website/examples/survival/` enthält eine eingecheckte Kopie des aktuellen Pakets aus `bonsaibauer/shroudforge-mods`, Ordner `survival`. Der Websiteworkflow checkt nur `Shroudtools/shroudforge` aus. Deshalb liest der Build die Mod-ID und Setting-Schlüssel aus dieser Kopie, statt einen früheren Modpfad oder ein zweites Repository vorauszusetzen. Der Build gleicht diese Schlüssel mit dem Live-Capture und den Auswahloptionen im API-Playground ab. Wenn sich die Survival-Settings ändern, müssen Kopie, Capture und API-Beispiel gemeinsam aktualisiert werden.
 
 ## Versionierte SDK-Schemas
 
@@ -103,15 +103,15 @@ Referenzen: [Google zum Websitenamen](https://developers.google.com/search/docs/
 
 1. `shroudforge.net` als aktive Zone im vorgesehenen Cloudflare-Account einrichten. Die Domain muss diesem Account gehören. Einen bereits vorhandenen Dienst auf dieser Domain vor dem ersten Deploy bewusst ablösen. Ein kollidierender CNAME muss vor dem Anlegen der Custom Domain aufgelöst werden.
 2. Im Cloudflare-Dashboard unter den API-Tokens ein Token mit der Vorlage **Edit Cloudflare Workers** anlegen und auf den vorgesehenen Account sowie die Zone `shroudforge.net` begrenzen. Die Vorlage muss das Veröffentlichen des Workers und Verwalten seiner Domainzuordnung erlauben. Die Account-ID aus der Accountübersicht übernehmen.
-3. In `bonsaibauer/shroudforge` unter **Settings → Secrets and variables → Actions → Repository secrets** die Secrets `CF_API_TOKEN` und `CF_ACCOUNT_ID` anlegen. Der Workflow verwendet den vorhandenen `GITHUB_TOKEN` mit `contents: read` für den Releaseabruf.
+3. In `Shroudtools/shroudforge` unter **Settings → Secrets and variables → Actions → Repository secrets** die Secrets `CF_API_TOKEN` und `CF_ACCOUNT_ID` anlegen. Der Workflow verwendet den vorhandenen `GITHUB_TOKEN` mit `contents: read` für den Releaseabruf.
 4. Die Websiteänderungen einschließlich der Workflowdateien in den Versions-Branch aufnehmen. Für die manuelle Startschaltfläche muss `website-deploy.yml` zusätzlich im Default-Branch vorhanden sein. Ein Dev-Prerelease mit diesen Änderungen veröffentlicht zuerst die Devseite. Der erste manuelle Stable-Build mit diesen Änderungen veröffentlicht die Hauptdomain.
 5. Nach erfolgreichem `publish` erzeugt Wrangler den zum Kanal gehörenden Worker und dessen Custom Domain aus `website/wrangler.jsonc`. Cloudflare verwaltet die DNS-Zuordnung und das Zertifikat. Beide Hostnamen gehören zur Zone `shroudforge.net`. Ein gewünschter Redirect von `www.shroudforge.net` auf die Hauptdomain kann separat als Cloudflare-Redirectregel eingerichtet werden.
 
 Alternativ lassen sich die beiden Repository-Secrets mit der GitHub CLI interaktiv setzen. Die Befehle fragen die Werte ab, ohne sie als Kommandozeilenargument zu speichern:
 
 ```powershell
-gh secret set CF_API_TOKEN --repo bonsaibauer/shroudforge
-gh secret set CF_ACCOUNT_ID --repo bonsaibauer/shroudforge
+gh secret set CF_API_TOKEN --repo Shroudtools/shroudforge
+gh secret set CF_ACCOUNT_ID --repo Shroudtools/shroudforge
 ```
 
 Ein zusätzliches Cloudflare-Git-Deployment ist nicht erforderlich. Das Deployment übernimmt GitHub Actions mit der eingecheckten Wrangler-Konfiguration.
@@ -125,8 +125,8 @@ Nach dem ersten Release mit Websitecode unter **Actions → Deploy ShroudForge d
 Auch per GitHub CLI kann der Default-Branch-Workflow gestartet werden:
 
 ```powershell
-gh workflow run website-deploy.yml --repo bonsaibauer/shroudforge -f channel=stable
-gh workflow run website-deploy.yml --repo bonsaibauer/shroudforge -f channel=development
+gh workflow run website-deploy.yml --repo Shroudtools/shroudforge -f channel=stable
+gh workflow run website-deploy.yml --repo Shroudtools/shroudforge -f channel=development
 ```
 
 Vor dem ersten Release mit passendem Websitecode und passender Zielkonfiguration bricht der Rebuild mit einem Hinweis ab. Stable-Websiteänderungen werden durch einen neuen manuell gestarteten Stable-Build freigegeben, Dev-Websiteänderungen durch einen veröffentlichten Dev-Prerelease. Es gibt für diese Website keine zusätzlichen `dev`- oder `prod`-Branches und keine aus ShroudEdit übernommene PR-Freigabekette.
