@@ -23,11 +23,5 @@ pub(crate) fn save_language(root: &Path, locale: &str) -> Result<(), String> {
 }
 
 pub(crate) fn is_valid_locale(locale: &str) -> bool {
-    (2..=35).contains(&locale.len())
-        && !locale.starts_with('-')
-        && !locale.ends_with('-')
-        && !locale.contains("--")
-        && locale
-            .bytes()
-            .all(|character| character.is_ascii_alphanumeric() || character == b'-')
+    shroudforge_loader_config::locale::is_valid_locale_setting(locale)
 }

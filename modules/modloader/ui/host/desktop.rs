@@ -194,10 +194,10 @@ impl DesktopSession {
             && !matches!(&command, Command::SaveSetting(scope, _, key, _, _, _)
                 if scope == "general" && key == "zoomPercent")
         {
-            let locale = shroudforge_loader_config::config::read_loader(root)?["general"]["locale"]
-                .as_str()
-                .unwrap_or("en-GB")
-                .to_owned();
+            let config = shroudforge_loader_config::config::read_loader(root)?;
+            let locale = shroudforge_loader_config::locale::resolve_ui_locale(
+                config["general"]["locale"].as_str(),
+            );
             if let Some(remote_command) = super::remote_ui_command::build(&command, &locale) {
                 let before = self.snapshot()?;
                 let peer = before["remoteServerPeer"].as_str();

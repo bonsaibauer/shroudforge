@@ -828,6 +828,7 @@
   "mod.install.succeeded": "मोड स्थापना पूरा",
   "mod.install.queued": "मॉड इंस्टॉलेशन स्वतंत्र अद्यतनकर्ता में queued",
   "settings.language": "भाषा",
+  "settings.language.system": "सिस्टम भाषा का उपयोग करें",
   "settings.language.hint": "भाषा, कोड और एसवीजी ध्वज को प्रत्येक क्राउदीन अनुवाद से सीधे लोड किया जाता है।.",
   "settings.modules": "मॉड्यूल",
   "settings.modules.sentry.title": "सुधार के आँकड़े",

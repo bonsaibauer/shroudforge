@@ -828,6 +828,7 @@
   "mod.install.succeeded": "Mod-installatie voltooid",
   "mod.install.queued": "Mod-installatie in wachtrij in onafhankelijke updater",
   "settings.language": "Taal",
+  "settings.language.system": "Systeemtaal gebruiken",
   "settings.language.hint": "Taal, code en SVG-vlag worden rechtstreeks vanuit elke Crowdin-vertaling geladen.",
   "settings.modules": "Modules",
   "settings.modules.sentry.title": "Verbeterstatistieken",

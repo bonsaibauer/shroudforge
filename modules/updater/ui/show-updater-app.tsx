@@ -33,6 +33,7 @@ type UpdaterSnapshot = {
   modpackUpdates?: ModpackUpdate[]
   modpackCheckResult?: ModUpdateCheckResult | null
   locale?: string
+  localeSetting?: string
   updatesEnabled?: boolean
 }
 
@@ -66,7 +67,7 @@ export function UpdaterApp() {
   useEffect(() => {
     const updaterWindow = window as UpdaterWindow
     updaterWindow.__shroudforgeUpdaterSnapshot = (next) => {
-      if (next.locale) setLocale(next.locale)
+      if (next.locale) setLocale(next.locale, next.localeSetting)
       setSnapshot(next)
     }
     updaterWindow.__shroudforgeUpdaterResult = (result) => {

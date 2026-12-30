@@ -125,11 +125,12 @@ fn refresh(
     opening: u64,
 ) -> RefreshedSnapshot {
     let central = read_central_config(root);
-    let locale = central
-        .pointer("/general/locale")
-        .and_then(serde_json::Value::as_str)
-        .unwrap_or("en-GB");
-    let mods = read_mods(root, locale);
+    let locale = shroudforge_loader_config::locale::resolve_ui_locale(
+        central
+            .pointer("/general/locale")
+            .and_then(serde_json::Value::as_str),
+    );
+    let mods = read_mods(root, &locale);
     let notification_mods: Vec<_> = mods
         .iter()
         .map(|item| shroudforge_news::ModNotification {

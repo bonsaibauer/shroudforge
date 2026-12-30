@@ -828,6 +828,7 @@
   "mod.install.succeeded": "Installation du mod terminée",
   "mod.install.queued": "L’installation du mod est en attente dans le programme de mise à jour distinct.",
   "settings.language": "Langue",
+  "settings.language.system": "Utiliser la langue du système",
   "settings.language.hint": "La langue, le code et le drapeau SVG sont chargés directement depuis chaque traduction Crowdin.",
   "settings.modules": "Modules",
   "settings.modules.sentry.title": "Statistiques d’amélioration",

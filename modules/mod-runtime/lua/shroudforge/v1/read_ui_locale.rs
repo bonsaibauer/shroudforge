@@ -1,13 +1,13 @@
 use std::path::Path;
 
-/// Language the player chose for ShroudForge (`general.locale`, such as "en",
-/// "de" or "fr"), so mods can speak it; "en" when the setting is unreadable.
+/// Effective ShroudForge locale, including automatic system-language selection.
 pub(crate) fn read_ui_locale(game_dir: &Path) -> String {
-    shroudforge_loader_config::config::read_loader(game_dir)
-        .ok()
-        .and_then(|config| config["general"]["locale"].as_str().map(str::to_owned))
-        .filter(|locale| !locale.is_empty())
-        .unwrap_or_else(|| "en".to_owned())
+    let config = shroudforge_loader_config::config::read_loader(game_dir).ok();
+    shroudforge_loader_config::locale::resolve_ui_locale(
+        config
+            .as_ref()
+            .and_then(|config| config["general"]["locale"].as_str()),
+    )
 }
 
 #[cfg(test)]
@@ -33,14 +33,22 @@ mod tests {
         // Without a saved choice, the loader default applies.
         let unset = game_dir(br#"{"schemaVersion":1}"#);
         let default = shroudforge_loader_config::config::read_loader_defaults().unwrap();
-        assert_eq!(read_ui_locale(&unset), default["general"]["locale"].as_str().unwrap());
+        assert_eq!(
+            read_ui_locale(&unset),
+            shroudforge_loader_config::locale::resolve_ui_locale(
+                default["general"]["locale"].as_str()
+            )
+        );
         fs::remove_dir_all(unset).unwrap();
     }
 
     #[test]
     fn falls_back_to_english_when_the_config_is_unreadable() {
         let broken = game_dir(b"not json");
-        assert_eq!(read_ui_locale(&broken), "en");
+        assert_eq!(
+            read_ui_locale(&broken),
+            shroudforge_loader_config::locale::resolve_ui_locale(None)
+        );
         fs::remove_dir_all(broken).unwrap();
     }
 }

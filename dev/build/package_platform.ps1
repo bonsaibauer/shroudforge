@@ -47,11 +47,40 @@ try {
         cargo build --locked --release --bin shroudforgectl -p shroudforge-cli --timings
     }
     $overrides = Join-Path $root 'build/platform-config.json'
-    $config = @{version = $Version}
+    $config = @{version = $Version; bundle = @{}}
     if (!$IsWindows) {
         $icons = Join-Path $root 'build/platform-icons'
         npx --yes "@tauri-apps/cli@2.13.1" icon "$root/assets/shroudedit-hammer.png" --output $icons
-        $config.bundle = @{icon = @('../../../build/platform-icons/32x32.png', '../../../build/platform-icons/128x128.png', '../../../build/platform-icons/128x128@2x.png', '../../../build/platform-icons/icon.icns')}
+        $config.bundle.icon = @('../../../build/platform-icons/32x32.png', '../../../build/platform-icons/128x128.png', '../../../build/platform-icons/128x128@2x.png', '../../../build/platform-icons/icon.icns')
+    }
+    if ($IsWindows) {
+        $localeSettings = Get-Content -Raw -LiteralPath (Join-Path $root 'modules/ui-resources/project.inlang/settings.json') | ConvertFrom-Json
+        $nsisNames = @{
+            de = 'German'
+            en = 'English'
+            es = 'Spanish'
+            fr = 'French'
+            hi = 'Hindi'
+            it = 'Italian'
+            ja = 'Japanese'
+            nl = 'Dutch'
+            pl = 'Polish'
+            sv = 'Swedish'
+            zh = 'SimpChinese'
+        }
+        $languages = [System.Collections.Generic.List[string]]::new()
+        $languages.Add('English')
+        foreach ($locale in $localeSettings.locales) {
+            $language = $nsisNames[$locale.Split('-')[0]]
+            if ($language -and !$languages.Contains($language)) { $languages.Add($language) }
+        }
+        $config.bundle.windows = @{
+            nsis = @{
+                languages = $languages.ToArray()
+                displayLanguageSelector = $false
+                customLanguageFiles = @{ Hindi = '../../../assets/installer/languages/Hindi.nsh' }
+            }
+        }
     }
     $config | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $overrides -Encoding utf8
     if ($MacTarget) {

@@ -828,6 +828,7 @@
   "mod.install.succeeded": "Mod installation färdig",
   "mod.install.queued": "Mod installation köas i den oberoende uppdateraren",
   "settings.language": "Språkspråk",
+  "settings.language.system": "Använd systemspråk",
   "settings.language.hint": "Språk, kod och SVG flagga laddas direkt från varje Crowdin översättning.",
   "settings.modules": "Moduler",
   "settings.modules.sentry.title": "Förbättringsstatistik",

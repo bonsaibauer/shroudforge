@@ -567,7 +567,12 @@ fn read_snapshot(
         "modpackCheckResult": config.pointer("/modules/updates/modpacks/lastCheckResult").cloned(),
         "modCheckRunning": mod_check_running.lock().is_ok_and(|value| *value),
         "updatesEnabled": config.pointer("/modules/updates/enabled").and_then(serde_json::Value::as_bool).unwrap_or(false),
-        "locale": config.pointer("/general/locale").and_then(serde_json::Value::as_str).unwrap_or("de")
+        "locale": shroudforge_loader_config::locale::resolve_ui_locale(
+            config.pointer("/general/locale").and_then(serde_json::Value::as_str),
+        ),
+        "localeSetting": shroudforge_loader_config::locale::normalized_locale_setting(
+            config.pointer("/general/locale").and_then(serde_json::Value::as_str),
+        )
     })
 }
 

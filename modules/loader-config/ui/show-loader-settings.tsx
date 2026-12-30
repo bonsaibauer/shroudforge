@@ -36,7 +36,7 @@ export function SettingsPage({
   serverAdminAuthenticated: boolean
   initialTab?: 'general' | 'themes'
 }) {
-  const { t, locale, locales, setLocale } = useI18n()
+  const { t, locale, localeSelection, locales, setLocale } = useI18n()
   const { setZoomPercent } = usePageZoom()
   const [tab, setTab] = useState<string>(initialTab)
   const [messageNameDraft, setMessageNameDraft] = useState(
@@ -57,10 +57,10 @@ export function SettingsPage({
   const save = () => postRequest('save-settings', { settings })
   const reload = () => {
     setSettings(data.settings)
-    if (data.locale) setLocale(data.locale as Locale)
+    if (data.locale) setLocale(data.locale as Locale, data.localeSetting)
     postRequest('reload-settings')
   }
-  const chooseLocale = (next: Locale) => {
+  const chooseLocale = (next: Locale | 'system') => {
     setLocale(next)
     postRequest('save-language', { locale: next })
   }
@@ -226,9 +226,10 @@ export function SettingsPage({
               <span className="language-select">
                 <Flag value={currentLocale.flag} />
                 <select
-                  value={locale}
+                  value={localeSelection}
                   onChange={(event) => chooseLocale(event.target.value)}
                 >
+                  <option value="system">{t('settings.language.system')}</option>
                   {locales.map((option) => (
                     <option key={option.locale} value={option.locale}>
                       {option.name} ({option.code})

@@ -6,7 +6,7 @@
     "entries": [{ "id": "default", "name": "Default" }]
   },
   "general": {
-    "locale": "en-GB",
+    "locale": "system",
     "showNativeModMenu": true,
     "discordRichPresence": true,
     "zoomPercent": 100,

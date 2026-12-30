@@ -121,6 +121,7 @@ export type Snapshot = {
   settings: Settings
   catalog?: Catalog
   locale: string
+  localeSetting: string
 }
 
 export type ServerView = {
@@ -258,6 +259,7 @@ export const empty: Snapshot = {
   readNoticeIds: [],
   readNoticeIdsServer: [],
   locale: 'en-GB',
+  localeSetting: 'system',
   release: {
     currentVersion: '',
     updaterAvailable: false,

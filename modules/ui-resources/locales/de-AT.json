@@ -828,6 +828,7 @@
   "mod.install.succeeded": "Mod-Installation abgeschlossen",
   "mod.install.queued": "Mod-Installation an den unabhängigen Updater weitergeben",
   "settings.language": "Sprach",
+  "settings.language.system": "Systemsprache verwenden",
   "settings.language.hint": "Sprach, Kürzel und SVG-Flagge kumman direkt aus da jeweiligen Crowdin-Übersetzung.",
   "settings.modules": "Module",
   "settings.modules.sentry.title": "Verbesserungsstatistik",

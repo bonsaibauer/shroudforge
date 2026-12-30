@@ -5,10 +5,10 @@ import { Flag } from './show-flag'
 import { Icon } from './show-icon'
 
 export function LanguageMenu() {
-  const { locale, locales, setLocale } = useI18n()
+  const { locale, localeSelection, locales, setLocale, t } = useI18n()
   const [open, setOpen] = useState(false)
   const current = locales.find((option) => option.locale === locale)!
-  const choose = (next: Locale) => {
+  const choose = (next: Locale | 'system') => {
     setLocale(next)
     postRequest('save-language', { locale: next })
     setOpen(false)
@@ -22,8 +22,18 @@ export function LanguageMenu() {
       </button>
       {open && (
         <div className="language-popover">
+          <button
+            aria-pressed={localeSelection === 'system'}
+            onClick={() => choose('system')}
+          >
+            <span>{t('settings.language.system')}</span>
+          </button>
           {locales.map((option) => (
-            <button key={option.locale} onClick={() => choose(option.locale)}>
+            <button
+              key={option.locale}
+              aria-pressed={localeSelection === option.locale}
+              onClick={() => choose(option.locale)}
+            >
               <Flag value={option.flag} />
               <span>{option.name}</span>
             </button>

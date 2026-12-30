@@ -8,6 +8,7 @@ import React, {
 import enGB from './locales/en-GB.json'
 
 export type Locale = string
+export type LocaleSelection = Locale | 'system'
 export type TranslationKey = keyof typeof enGB
 export type LocaleOption = {
   locale: Locale
@@ -19,8 +20,9 @@ type Parameters = Record<string, string | number>
 type Catalog = Record<TranslationKey, string>
 type I18nValue = {
   locale: Locale
+  localeSelection: LocaleSelection
   locales: LocaleOption[]
-  setLocale(locale: Locale): void
+  setLocale(locale: LocaleSelection, selection?: LocaleSelection): void
   t(key: TranslationKey, parameters?: Parameters, locale?: Locale): string
 }
 
@@ -51,37 +53,67 @@ const locales = Object.entries(catalogs)
   .sort((left, right) => left.name.localeCompare(right.name))
 const I18nContext = createContext<I18nValue | null>(null)
 
-function resolveLocale(locale: string | null): Locale {
-  const requested = locale === 'en' && catalogs['en-GB'] ? 'en-GB' : locale
-  return requested && catalogs[requested] ? requested : defaultLocale
+function canonicalCatalogLocale(locale: string | null | undefined): Locale | undefined {
+  if (!locale) return undefined
+  const normalized = locale.replaceAll('_', '-').toLowerCase()
+  if (normalized === 'en' && catalogs['en-GB']) return 'en-GB'
+  return Object.keys(catalogs).find((candidate) => candidate.toLowerCase() === normalized)
 }
 
-function storedLocale(): Locale {
+function systemLocale(): Locale {
+  const preferred = navigator.languages?.length
+    ? navigator.languages
+    : [navigator.language]
+  for (const candidate of preferred) {
+    const exact = canonicalCatalogLocale(candidate)
+    if (exact) return exact
+    const language = candidate.replaceAll('_', '-').split('-')[0].toLowerCase()
+    const base = canonicalCatalogLocale(language)
+    if (base) return base
+  }
+  return defaultLocale
+}
+
+function resolveLocale(selection: LocaleSelection): Locale {
+  if (selection === 'system') return systemLocale()
+  return canonicalCatalogLocale(selection) ?? defaultLocale
+}
+
+function normalizedSelection(selection: string | null | undefined): LocaleSelection {
+  if (selection === 'system') return 'system'
+  return canonicalCatalogLocale(selection) ?? 'system'
+}
+
+function storedLocaleSelection(): LocaleSelection {
   try {
-    return resolveLocale(window.localStorage.getItem('sf-language'))
+    return normalizedSelection(window.localStorage.getItem('sf-language'))
   } catch {
-    return defaultLocale
+    return 'system'
   }
 }
 
-function saveLocale(locale: Locale) {
+function saveLocale(selection: LocaleSelection) {
   try {
-    window.localStorage.setItem('sf-language', locale)
+    window.localStorage.setItem('sf-language', selection)
   } catch {
     /* Opaque WebView origins may not expose storage. */
   }
 }
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [locale, updateLocale] = useState<Locale>(storedLocale)
+  const [localeSelection, updateLocaleSelection] = useState<LocaleSelection>(storedLocaleSelection)
+  const [locale, updateLocale] = useState<Locale>(() => resolveLocale(storedLocaleSelection()))
   const value = useMemo<I18nValue>(
     () => ({
       locale,
+      localeSelection,
       locales,
-      setLocale(next) {
+      setLocale(next, selection = next) {
+        const selected = normalizedSelection(selection)
         const resolved = resolveLocale(next)
         updateLocale(resolved)
-        saveLocale(resolved)
+        updateLocaleSelection(selected)
+        saveLocale(selected)
       },
       t(key, parameters = {}, targetLocale = locale) {
         const template =
@@ -93,7 +125,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
         )
       },
     }),
-    [locale],
+    [locale, localeSelection],
   )
 
   useEffect(() => {

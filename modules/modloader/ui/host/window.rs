@@ -987,11 +987,12 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                         None
                     };
                     if let Some(request_id) = remote_request {
-                        let locale = read_central_config(&arguments.root)
-                            .pointer("/general/locale")
-                            .and_then(serde_json::Value::as_str)
-                            .unwrap_or("en-GB")
-                            .to_owned();
+                        let config = read_central_config(&arguments.root);
+                        let locale = shroudforge_loader_config::locale::resolve_ui_locale(
+                            config
+                                .pointer("/general/locale")
+                                .and_then(serde_json::Value::as_str),
+                        );
                         let Some(remote_command) = super::remote_ui_command::build(&command, &locale) else {
                             report_command_result(
                                 &arguments.root, &webview, &request_id, "Modloader", "Server action",

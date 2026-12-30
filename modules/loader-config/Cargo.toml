@@ -11,6 +11,7 @@ path = "lib.rs"
 [dependencies]
 shroudforge-hotkeys.workspace = true
 serde_json.workspace = true
+sys-locale = "0.3.2"
 jsonschema = { version = "0.33", default-features = false }
 fs2 = "0.4"
 sha2 = "0.10"

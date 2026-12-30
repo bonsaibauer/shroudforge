@@ -5,7 +5,6 @@ use super::read_release_status::read_release_status;
 use super::read_runtime_profiles::active_runtime_profile;
 use super::read_runtime_profiles::runtime_profile_ids;
 use super::read_storage_paths::storage_paths;
-use super::save_language::is_valid_locale;
 use super::ui_snapshot_types::ModInfo;
 use super::ui_snapshot_types::Snapshot;
 use super::ui_snapshot_types::SnapshotSettings;
@@ -44,12 +43,12 @@ pub(crate) fn read_ui_snapshot(
         .and_then(|v| v.as_str())
         .unwrap_or("INFO")
         .to_owned();
-    let locale = central
-        .pointer("/general/locale")
-        .and_then(|value| value.as_str())
-        .filter(|locale| is_valid_locale(locale))
-        .unwrap_or("en-GB")
-        .to_owned();
+    let locale_setting = shroudforge_loader_config::locale::normalized_locale_setting(
+        central
+            .pointer("/general/locale")
+            .and_then(|value| value.as_str()),
+    );
+    let locale = shroudforge_loader_config::locale::resolve_ui_locale(Some(&locale_setting));
     let export_enabled = central
         .pointer("/exports/enabled")
         .and_then(serde_json::Value::as_bool)
@@ -289,6 +288,7 @@ pub(crate) fn read_ui_snapshot(
             .map(|value| value.clone())
             .unwrap_or_else(|_| default_catalog_state()),
         locale,
+        locale_setting,
     };
     (snapshot, resolved_username)
 }

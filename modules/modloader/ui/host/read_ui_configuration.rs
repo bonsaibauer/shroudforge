@@ -32,10 +32,11 @@ pub(crate) fn load_user_config(root: &Path) -> UserConfig {
     let value = read_central_config(root);
     UserConfig {
         update_provider: value.pointer("/catalog/provider").cloned(),
-        locale: value
-            .pointer("/general/locale")
-            .and_then(|value| value.as_str())
-            .map(str::to_owned),
+        locale: Some(shroudforge_loader_config::locale::resolve_ui_locale(
+            value
+                .pointer("/general/locale")
+                .and_then(|value| value.as_str()),
+        )),
     }
 }
 

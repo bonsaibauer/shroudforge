@@ -122,6 +122,7 @@ pub(crate) struct Snapshot {
     pub(crate) settings: SnapshotSettings,
     pub(crate) catalog: serde_json::Value,
     pub(crate) locale: String,
+    pub(crate) locale_setting: String,
 }
 
 #[derive(Serialize)]

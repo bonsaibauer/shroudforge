@@ -828,6 +828,7 @@
   "mod.install.succeeded": "Mod のインストール完了",
   "mod.install.queued": "独立した updater でキューイングされた Mod インストール",
   "settings.language": "用語集",
+  "settings.language.system": "システム言語を使用",
   "settings.language.hint": "言語、コード、SVG フラグは、各クラウド翻訳から直接読み込まれます.",
   "settings.modules": "モジュール",
   "settings.modules.sentry.title": "改善統計",

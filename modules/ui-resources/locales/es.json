@@ -828,6 +828,7 @@
   "mod.install.succeeded": "Se instaló el mod",
   "mod.install.queued": "La instalación del mod está en la cola del actualizador independiente",
   "settings.language": "Idioma",
+  "settings.language.system": "Usar idioma del sistema",
   "settings.language.hint": "El idioma, el código y la bandera SVG se cargan directamente de cada traducción de Crowdin.",
   "settings.modules": "Módulos",
   "settings.modules.sentry.title": "Estadísticas de mejora",

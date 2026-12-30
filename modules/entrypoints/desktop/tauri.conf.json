@@ -24,7 +24,28 @@
   },
   "bundle": {
     "active": true,
+    "shortDescription": "ShroudForge Modloader",
     "icon": ["../../../assets/shroudforge.ico", "../../../assets/shroudedit-hammer.png"],
-    "windows": { "nsis": { "installMode": "currentUser", "installerHooks": "installer.nsh" } }
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "installer.nsh",
+        "installerIcon": "../../../assets/shroudforge.ico",
+        "uninstallerIcon": "../../../assets/shroudforge.ico",
+        "headerImage": "../../../assets/installer/nsis-header.bmp",
+        "uninstallerHeaderImage": "../../../assets/installer/nsis-header.bmp",
+        "sidebarImage": "../../../assets/installer/nsis-sidebar.bmp",
+        "languages": ["English"],
+        "displayLanguageSelector": false,
+        "customLanguageFiles": {
+          "Hindi": "../../../assets/installer/languages/Hindi.nsh"
+        }
+      }
+    },
+    "macOS": {
+      "dmg": {
+        "background": "../../../assets/installer/dmg-background.png"
+      }
+    }
   }
 }

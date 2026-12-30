@@ -13,7 +13,7 @@ type UiUpdateActions = {
   setData: SetValue<Snapshot>
   setSettings: SetValue<Settings>
   setRead: SetValue<Record<'client' | 'server', string[]>>
-  setLocale(locale: string): void
+  setLocale(locale: string, selection?: string): void
   setPage: SetValue<PageId>
   setSelectedMod: SetValue<string | null>
   notifyCommandResult(result: CommandResult): void
@@ -72,7 +72,7 @@ export function useUiUpdates({
       const visible = Boolean(snapshot.windows?.modloaderUi?.visible)
       if (!localeHydrated.current && snapshot.locale) {
         localeHydrated.current = true
-        setLocale(snapshot.locale)
+        setLocale(snapshot.locale, snapshot.localeSetting)
         setPage(validStart ? start : 'news')
       } else if (
         start &&
