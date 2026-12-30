@@ -45,6 +45,12 @@ fn runtime_exports_do_not_restore_prepared_assets_during_startup() {
     std::fs::write(root.join("enshrouded.exe"), b"test executable identity").unwrap();
     std::fs::write(root.join("enshrouded.kfc"), b"already prepared recipe data").unwrap();
     std::fs::write(root.join("enshrouded.kfc.bak"), b"original recipe data").unwrap();
+    std::fs::write(root.join("enshrouded.kfc_resources"), b"prepared resources").unwrap();
+    std::fs::write(
+        root.join("enshrouded.kfc_resources.bak"),
+        b"original resources",
+    )
+    .unwrap();
     shroudforge_loader_config::config::initialize_loader_config(&root).unwrap();
     let environment = shroudforge_package::ModEnvironment::load(root.to_str().unwrap()).unwrap();
     assert_eq!(
@@ -61,17 +67,56 @@ fn runtime_exports_do_not_restore_prepared_assets_during_startup() {
             "schemaVersion": 1, "status": "applied", "target": "enshrouded", "fingerprint": fingerprint,
             "phase": "prepare", "completedAt": 1, "mods": [{"id":"production","version":"1.0.0"}]
         })).unwrap();
-    assert!(!export_pass_needed(&root, "enshrouded").unwrap());
+    // Without the record of the pass the files are not known to be prepared.
+    assert!(!already_applied(&root, "enshrouded").unwrap());
+    // What the pass used in the export folder (recorded while exports are on, as here).
+    let touches = shroudforge_game_assets::prepared_stamp::ExportTouches::default();
+    touches.path("map.json");
+    let exports = shroudforge_loader_config::paths::export_dir(&root);
+    let record = || {
+        let stamp = shroudforge_game_assets::prepared_stamp::record(
+            &root,
+            "enshrouded",
+            &shroudforge_game_assets::prepared_stamp::PassInputs {
+                fingerprint: &fingerprint,
+                exports_enabled: true,
+                exporters: Some(&exports),
+            },
+            &touches,
+        )
+        .unwrap();
+        let mut applied = shroudforge_loader_config::config::read_document(
+            &root,
+            shroudforge_game_assets::documents::APPLIED,
+        )
+        .unwrap();
+        applied["preparedFiles"] = stamp;
+        shroudforge_loader_config::config::write_document(
+            &root,
+            shroudforge_game_assets::documents::APPLIED,
+            &applied,
+        )
+        .unwrap();
+    };
+    record();
+    assert!(already_applied(&root, "enshrouded").unwrap());
     run_startup(&root).unwrap();
     assert_eq!(
         std::fs::read(root.join("enshrouded.kfc")).unwrap(),
         b"already prepared recipe data"
     );
-    // A real pregame exporter must still request its export pass.
-    std::fs::write(
-        root.join("mods/editor/mod.json"),
-        r#"{"id":"editor","name":"editor","version":"1.0.0","capabilities":["export"]}"#,
-    )
-    .unwrap();
-    assert!(export_pass_needed(&root, "enshrouded").unwrap());
+    // The game's file replaced after the pass (another loader, Steam's file check).
+    std::fs::write(root.join("enshrouded.kfc"), b"vanilla recipe data").unwrap();
+    assert!(!already_applied(&root, "enshrouded").unwrap());
+    std::fs::write(root.join("enshrouded.kfc"), b"already prepared recipe data").unwrap();
+    record();
+    assert!(already_applied(&root, "enshrouded").unwrap());
+    // The pass is skipped only while what it used in the export folder is as it left it.
+    std::fs::create_dir_all(&exports).unwrap();
+    std::fs::write(exports.join("map.json"), b"{}").unwrap();
+    assert!(!already_applied(&root, "enshrouded").unwrap());
+    record();
+    assert!(already_applied(&root, "enshrouded").unwrap());
+    std::fs::remove_file(exports.join("map.json")).unwrap();
+    assert!(!already_applied(&root, "enshrouded").unwrap());
 }

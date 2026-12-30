@@ -2,42 +2,8 @@ use super::format_report;
 use crate::LoaderError;
 use std::path::Path;
 
-pub(super) fn export_pass_needed(
-    game_directory: &Path,
-    file_name: &str,
-) -> Result<bool, LoaderError> {
-    let config = shroudforge_loader_config::config::read_loader(game_directory)
-        .map_err(LoaderError::Pregame)?;
-    if !config
-        .pointer("/exports/enabled")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false)
-    {
-        return Ok(false);
-    }
-    let root = game_directory.to_str().ok_or_else(|| {
-        LoaderError::Environment(format!(
-            "game directory is not valid UTF-8: {}",
-            game_directory.display()
-        ))
-    })?;
-    let environment = shroudforge_package::ModEnvironment::load(root)
-        .map_err(|report| LoaderError::Environment(format_report(&report)))?;
-    Ok(environment
-        .plan(
-            file_name == "enshrouded_server",
-            shroudforge_api::API_VERSION,
-        )
-        .iter()
-        .any(|item| {
-            item.info().requires_pregame()
-                && item
-                    .info()
-                    .capabilities
-                    .contains(&shroudforge_package::Capability::Export)
-        }))
-}
-
+/// Reuse the last pass only while the existing applied fingerprint and its embedded
+/// game-file/export evidence still match. An export capability alone does not force a rewrite.
 pub(super) fn already_applied(game_directory: &Path, file_name: &str) -> Result<bool, LoaderError> {
     let game_utf8 = game_directory.to_str().ok_or_else(|| {
         LoaderError::Environment(format!(
@@ -72,8 +38,29 @@ pub(super) fn already_applied(game_directory: &Path, file_name: &str) -> Result<
         shroudforge_api::API_VERSION,
     )
     .map_err(LoaderError::Pregame)?;
-    Ok(shroudforge_package::prepared::matches(
-        game_directory,
-        &fingerprint,
-    ))
+    if !shroudforge_package::prepared::matches(game_directory, &fingerprint) {
+        return Ok(false);
+    }
+    let exports_enabled = shroudforge_loader_config::config::read_loader(game_directory)
+        .map_err(LoaderError::Pregame)?
+        .pointer("/exports/enabled")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    let exports = shroudforge_loader_config::paths::export_dir(game_directory);
+    // While exports are on, any pregame package may have used the export API (it checks the switch,
+    // not the `export` capability), so the record's export part is compared then, as the pass
+    // records it (apply_asset_mods.rs).
+    let inputs = shroudforge_game_assets::prepared_stamp::PassInputs {
+        fingerprint: &fingerprint,
+        exports_enabled,
+        exporters: exports_enabled.then_some(exports.as_path()),
+    };
+    match shroudforge_game_assets::prepared_stamp::current(game_directory, file_name, &inputs) {
+        Ok(()) => Ok(true),
+        Err(reason) => {
+            tracing::info!(target: "shroudforge::startup", target = file_name, %reason,
+                "Startup asset mods are applied again");
+            Ok(false)
+        }
+    }
 }
