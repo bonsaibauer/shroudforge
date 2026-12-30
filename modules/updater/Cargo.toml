@@ -26,7 +26,7 @@ serde_json.workspace = true
 semver.workspace = true
 jsonschema = { version = "0.33", default-features = false }
 shroudforge-package.workspace = true
-shroudforge-schematics.workspace = true
+shroudforge-blueprints.workspace = true
 shroudforge-window-management.workspace = true
 shroudforge-release-feed.workspace = true
 shroudforge-ui-resources.workspace = true

@@ -374,7 +374,7 @@
         },
         {
           "id": "refreshBlueprintLibrary",
-          "label": "Refresh Schematics library",
+          "label": "Refresh blueprints library",
           "style": "secondary"
         }
       ]

@@ -4,7 +4,7 @@ import type { Snapshot } from './ui-snapshot'
 import type { DesktopTargets } from './desktop'
 import { canLeaveSaveEditor } from '../../save-editor/ui/editor/kiln/pending'
 
-export type ClientProfileState = { active: string; revision: number; entries: { id: string; name: string }[] }
+export type ClientProfileState = { active: string; revision: number; entries: { id: string; name: string; vanillaClient?: boolean }[] }
 type Invoke = <T>(name: string, args?: Record<string, unknown>) => Promise<T>
 
 export function ClientProfiles({ targets, snapshot, invoke, children }: {
@@ -24,12 +24,12 @@ export function ClientProfiles({ targets, snapshot, invoke, children }: {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const active = targets.entries[targets.index]
   const disabled = busy || snapshot.gameRunning === true || snapshot.updateQueue?.run?.state === 'running'
-  const change = async (action: string, profile = selected) => {
+  const change = async (action: string, profile = selected, profileName = name) => {
     if (disabled) return
     if (action === 'select' && profile !== profiles.active && !canLeaveSaveEditor()) return
     setBusy(true)
     try {
-      await invoke<Snapshot>('client_profile', { id: active.id, action, profile, name })
+      await invoke<Snapshot>('client_profile', { id: active.id, action, profile, name: profileName })
       if (!mounted.current) return
       await targets.choose(active.id, true)
       setDialog(false)
@@ -49,20 +49,21 @@ export function ClientProfiles({ targets, snapshot, invoke, children }: {
       const { action, profile, installationId } = (event as CustomEvent).detail
       if (installationId !== snapshot.installationId || disabled) return
       if (action === 'manage') manage()
-      else if (action === 'select' && profiles.entries.some(entry => entry.id === profile)) void change('select', profile)
+      else if (['select', 'create', 'copy', 'rename', 'delete', 'mode'].includes(action) && profiles.entries.some(entry => entry.id === profile)) {
+        void change(action, profile, typeof (event as CustomEvent).detail.name === 'string' ? (event as CustomEvent).detail.name : '')
+      } else if (['create', 'copy'].includes(action)) {
+        void change(action, profiles.active, typeof (event as CustomEvent).detail.name === 'string' ? (event as CustomEvent).detail.name : '')
+      }
     }
     window.addEventListener('shroudforge-client-profile-action', request)
     return () => window.removeEventListener('shroudforge-client-profile-action', request)
   }, [snapshot.installationId, profiles, disabled, name, children])
   return <>
     {children ? children(
-      <label className="play-profile-picker">
-        <span>{t('play.profileSelect')}</span>
-        <select className="installation-picker" value={profiles.active} disabled={disabled}
-          onChange={event => void change('select', event.currentTarget.value)}>
-          {profiles.entries.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-        </select>
-      </label>,
+      <button type="button" className="button" disabled={disabled || profiles.entries.length >= 64}
+        onClick={() => void change('create', profiles.active, `Profil ${profiles.entries.length + 1}`)}>
+        {t('clientProfiles.new')}
+      </button>,
     ) : <select className="installation-picker" value={`profile:${profiles.active}`} aria-label={t('clientProfiles.title')}
       title={active.root} onChange={event => {
         const value = event.target.value

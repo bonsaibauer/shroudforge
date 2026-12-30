@@ -102,7 +102,7 @@ fn prepare_item(
             )?;
             Ok(PreparedItem::Complete)
         }
-        Some("mod" | "modpack" | "schematic") => {
+        Some("mod" | "modpack" | "blueprint") => {
             let payload = &item["payload"];
             let provider = serde_json::from_value(payload["provider"].clone())
                 .map_err(|error| format!("invalid provider settings: {error}"))?;
@@ -156,7 +156,7 @@ fn prepare_item(
                     )
                     .map(PreparedItem::Pack)
                 }
-                _ => crate::install_catalog_schematic::install_schematic_from_catalog(
+                _ => crate::install_catalog_blueprint::install_blueprint_from_catalog(
                     root, &provider, project_id, version, id,
                 )
                 .map(|_| PreparedItem::Complete),
@@ -280,7 +280,7 @@ pub(crate) fn run_with_transfer<'a>(
                     "server-transfer"
                 } else {
                     match item["kind"].as_str() {
-                        Some("mod" | "modpack" | "schematic") => "mod-package",
+                        Some("mod" | "modpack" | "blueprint") => "mod-package",
                         Some("system" | "installer") => "system-installation",
                         Some("maintenance") => "updater-maintenance",
                         _ => "update-queue",
@@ -409,7 +409,7 @@ pub(crate) fn run_with_transfer<'a>(
                 Err(error) => {
                     let phase = match item["kind"].as_str() {
                         Some("maintenance") => "migration",
-                        Some("schematic") => "download-install",
+                        Some("blueprint") => "download-install",
                         Some("installer") if item["operation"] == "uninstall" => "uninstall",
                         Some("mod" | "modpack") if prepared.contains_key(id) => "install",
                         Some("mod" | "modpack") => "download-prepare",

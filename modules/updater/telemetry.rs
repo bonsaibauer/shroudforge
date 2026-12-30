@@ -36,7 +36,7 @@ pub(crate) fn report_queue_item_failure(
     let (component, code) = match item["kind"].as_str() {
         Some("mod") => ("mod-package-updater", "mod_package_update_failed"),
         Some("modpack") => ("modpack-updater", "modpack_update_failed"),
-        Some("schematic") => ("schematic-updater", "schematic_update_failed"),
+        Some("blueprint") => ("blueprint-updater", "blueprint_update_failed"),
         Some("system") => ("system-updater", "shroudforge_update_failed"),
         Some("installer") if matches!(operation, "install-latest" | "migrate-legacy") => {
             ("system-updater", "shroudforge_install_failed")
@@ -68,9 +68,9 @@ pub(crate) fn report_request_failure(
             "check",
         ),
         "check-mod-updates" => ("mod-update-check", "mod_update_check_failed", "check"),
-        "check-schematic-updates" => (
-            "schematic-update-check",
-            "schematic_update_check_failed",
+        "check-blueprint-updates" => (
+            "blueprint-update-check",
+            "blueprint_update_check_failed",
             "check",
         ),
         "check-modpack-updates" => (
@@ -79,16 +79,16 @@ pub(crate) fn report_request_failure(
             "check",
         ),
         "update-mod" => ("mod-package-updater", "mod_update_request_failed", "queue"),
-        "update-schematic" => (
-            "schematic-updater",
-            "schematic_update_request_failed",
+        "update-blueprint" => (
+            "blueprint-updater",
+            "blueprint_update_request_failed",
             "queue",
         ),
         "update-modpack" => ("modpack-updater", "modpack_update_request_failed", "queue"),
         "install-mod" | "install-mods" => match request["contentType"].as_str() {
-            Some("schematic") => (
-                "schematic-updater",
-                "schematic_install_request_failed",
+            Some("blueprint") => (
+                "blueprint-updater",
+                "blueprint_install_request_failed",
                 "queue",
             ),
             Some("modpack") => ("modpack-updater", "modpack_install_request_failed", "queue"),
@@ -119,7 +119,7 @@ pub(crate) fn report_request_result(root: &Path, command: &str, result: &serde_j
     }
     let (component, code) = match command {
         "check-mod-updates" => ("mod-update-check", "mod_update_check_failed"),
-        "check-schematic-updates" => ("schematic-update-check", "schematic_update_check_failed"),
+        "check-blueprint-updates" => ("blueprint-update-check", "blueprint_update_check_failed"),
         "check-modpack-updates" => ("modpack-update-check", "modpack_update_check_failed"),
         _ => return,
     };

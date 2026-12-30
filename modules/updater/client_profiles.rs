@@ -17,10 +17,12 @@ pub fn change_client_profile(
     if !shroudforge_loader_config::desktop::managed_client(root) {
         return Err("Update the client runtime before managing client profiles".into());
     }
-    shroudforge_loader_config::client_profiles::change(root, action, id, name, |entry, source| {
+    shroudforge_loader_config::client_profiles::change(root, action, id, name, |entry, source, copy_from| {
         let profile = entry["id"].as_str().ok_or("Missing client profile ID")?;
         match action {
-            "copy" => crate::mod_installation::catalog::copy_profile_catalog(root, profile),
+            "copy" => crate::mod_installation::catalog::copy_profile_catalog_from(
+                root, copy_from.ok_or("Missing source client profile")?, profile,
+            ),
             "delete" => {
                 let metadata = serde_json::json!({"profile":entry,
                     "catalog":crate::mod_installation::catalog::read_profile_catalog(root, profile)});

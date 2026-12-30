@@ -4,7 +4,7 @@ use crate::headless_check_system_updates;
 enum UpdateKind {
     System,
     Mods,
-    Schematics,
+    Blueprints,
     Modpacks,
 }
 
@@ -42,9 +42,9 @@ fn update_check_delay(root: &std::path::Path, kind: UpdateKind) -> std::time::Du
             .as_ref()
             .and_then(|value| value.pointer("/modules/updates/mods/lastCheckAt"))
             .and_then(serde_json::Value::as_u64),
-        UpdateKind::Schematics => settings
+        UpdateKind::Blueprints => settings
             .as_ref()
-            .and_then(|value| value.pointer("/modules/updates/schematics/lastCheckAt"))
+            .and_then(|value| value.pointer("/modules/updates/blueprints/lastCheckAt"))
             .and_then(serde_json::Value::as_u64),
         UpdateKind::Modpacks => settings
             .as_ref()
@@ -76,7 +76,7 @@ pub fn server_update_checks_due(root: &std::path::Path) -> (bool, bool) {
 pub(crate) fn mod_update_check_delay(root: &std::path::Path) -> std::time::Duration {
     [
         UpdateKind::Mods,
-        UpdateKind::Schematics,
+        UpdateKind::Blueprints,
         UpdateKind::Modpacks,
     ]
     .into_iter()
@@ -88,7 +88,7 @@ pub(crate) fn mod_update_check_delay(root: &std::path::Path) -> std::time::Durat
 pub(crate) fn check_due_mod_updates(root: &std::path::Path) -> std::time::Instant {
     for (kind, name) in [
         (UpdateKind::Mods, "mod"),
-        (UpdateKind::Schematics, "schematic"),
+        (UpdateKind::Blueprints, "blueprint"),
         (UpdateKind::Modpacks, "modpack"),
     ] {
         if !update_check_delay(root, kind).is_zero() {

@@ -204,21 +204,33 @@ impl DesktopSession {
                 let before = self.snapshot()?;
                 let peer = before["remoteServerPeer"].as_str();
                 if before["remoteServerState"] != "connected" || peer.is_none() {
-                    return Err("The game is not connected to a ShroudForge server over Steam P2P".into());
+                    return Err(
+                        "The game is not connected to a ShroudForge server over Steam P2P".into(),
+                    );
                 }
                 let response = super::remote_ui_command::submit(root, &remote_command.payload)?;
                 let after = self.snapshot()?;
-                if after["remoteServerState"] != "connected" || after["remoteServerPeer"].as_str() != peer {
+                if after["remoteServerState"] != "connected"
+                    || after["remoteServerPeer"].as_str() != peer
+                {
                     return Err("The connected game server changed during the request".into());
                 }
                 if remote_command.action == "Assess server hotkey" {
-                    let mut assessment = response["assessment"].as_object().cloned().unwrap_or_default();
+                    let mut assessment = response["assessment"]
+                        .as_object()
+                        .cloned()
+                        .unwrap_or_default();
                     assessment.entry("allowed").or_insert(Value::Bool(false));
-                    assessment.insert("requestId".into(), remote_command.payload["requestId"].clone());
+                    assessment.insert(
+                        "requestId".into(),
+                        remote_command.payload["requestId"].clone(),
+                    );
                     let mut event = json!({"assessment":assessment});
                     if response["success"] != true {
-                        event["error"] = response["message"].as_str()
-                            .unwrap_or("Server hotkey assessment failed").into();
+                        event["error"] = response["message"]
+                            .as_str()
+                            .unwrap_or("Server hotkey assessment failed")
+                            .into();
                     }
                     return Ok(DesktopAction::Event(event));
                 }
@@ -243,13 +255,17 @@ impl DesktopSession {
                 return Ok(DesktopAction::Event(event));
             }
             if let Command::SaveSetting(scope, module, key, value, _, request_id) = &command {
-                if scope != "module" || module.as_deref() == Some("modloaderUi") && key == "remoteTarget" {
+                if scope != "module"
+                    || module.as_deref() == Some("modloaderUi") && key == "remoteTarget"
+                {
                     return Err("This setting is unavailable for the Steam P2P server view".into());
                 }
                 let before = self.snapshot()?;
                 let peer = before["remoteServerPeer"].as_str();
                 if before["remoteServerState"] != "connected" || peer.is_none() {
-                    return Err("The game is not connected to a ShroudForge server over Steam P2P".into());
+                    return Err(
+                        "The game is not connected to a ShroudForge server over Steam P2P".into(),
+                    );
                 }
                 super::remote_ui_command::save_remote_setting(
                     root,
@@ -261,15 +277,27 @@ impl DesktopSession {
                     request_id,
                 )?;
                 let after = self.snapshot()?;
-                if after["remoteServerState"] != "connected" || after["remoteServerPeer"].as_str() != peer {
+                if after["remoteServerState"] != "connected"
+                    || after["remoteServerPeer"].as_str() != peer
+                {
                     return Err("The connected game server changed during the request".into());
                 }
-                return Ok(DesktopAction::Event(json!({"reply":{"message":"settings.saved","batchKey":"settings"}})));
+                return Ok(DesktopAction::Event(
+                    json!({"reply":{"message":"settings.saved","batchKey":"settings"}}),
+                ));
             }
-            if !matches!(&command,
-                Command::Hide(..) | Command::Drag(..) | Command::MinimizeWindow
-                    | Command::ToggleMaximizeWindow | Command::Refresh(..) | Command::UiReady
-                    | Command::UiLog(..) | Command::UiError(..) | Command::OpenUrl(..)) {
+            if !matches!(
+                &command,
+                Command::Hide(..)
+                    | Command::Drag(..)
+                    | Command::MinimizeWindow
+                    | Command::ToggleMaximizeWindow
+                    | Command::Refresh(..)
+                    | Command::UiReady
+                    | Command::UiLog(..)
+                    | Command::UiError(..)
+                    | Command::OpenUrl(..)
+            ) {
                 return Err("This action is unavailable for the Steam P2P server view".into());
             }
         }
@@ -308,17 +336,24 @@ impl DesktopSession {
         }
         match command {
             Command::ManageSaves(action, value, _) => {
-                if self.runtime_p2p || self.remote.is_some() { return Err("Choose a local installation to manage save files".into()); }
+                if self.runtime_p2p || self.remote.is_some() {
+                    return Err("Choose a local installation to manage save files".into());
+                }
                 match action.as_str() {
-                    "pick-file" | "save-dialog" => return Ok(DesktopAction::SaveDialog(action == "save-dialog", value)),
+                    "pick-file" | "save-dialog" => {
+                        return Ok(DesktopAction::SaveDialog(action == "save-dialog", value));
+                    }
                     "editor_open_backups" => {
                         let directory = shroudforge_save_editor::backups_directory(root);
                         std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
                         return Ok(DesktopAction::OpenFolder(directory));
                     }
                     "open-folder" => {
-                        let path = PathBuf::from(value["path"].as_str().ok_or("Missing save folder")?);
-                        if !path.is_dir() { return Err("The save folder does not exist".into()); }
+                        let path =
+                            PathBuf::from(value["path"].as_str().ok_or("Missing save folder")?);
+                        if !path.is_dir() {
+                            return Err("The save folder does not exist".into());
+                        }
                         return Ok(DesktopAction::OpenFolder(path));
                     }
                     _ => return Ok(DesktopAction::SaveRequest(action, value)),
@@ -380,9 +415,13 @@ impl DesktopSession {
                 shroudforge_package::queue_mod_action(root, &id, &action)?;
                 reply["message"] = "mod.actionQueued".into();
             }
-            Command::ManageSchematic(action, id, value, _) => {
-                super::manage_schematic::manage_schematic(root, &action, &id, &value)?;
-                reply["message"] = "schematics.updated".into();
+            Command::Manageblueprint(action, id, value, _) => {
+                super::manage_blueprint::manage_blueprint(root, &action, &id, &value)?;
+                reply["message"] = "blueprints.updated".into();
+            }
+            Command::ImportLocalPackage(kind, value, _) => {
+                super::import_package::import_package(root, &kind, &value)?;
+                reply["message"] = "mod.install.succeeded".into();
             }
             Command::AssessHotkey(target, id) => {
                 let (payload, error) = super::hotkey_result::hotkey_result(
@@ -472,7 +511,7 @@ impl DesktopSession {
                             | "install-mod"
                             | "install-mods"
                             | "update-mod"
-                            | "update-schematic"
+                            | "update-blueprint"
                             | "update-modpack"
                     ) {
                         obj.insert(

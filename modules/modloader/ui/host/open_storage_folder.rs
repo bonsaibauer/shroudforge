@@ -5,14 +5,14 @@ use std::path::Path;
 pub(crate) fn prepare_storage_path(root: &Path, key: &str) -> Result<std::path::PathBuf, String> {
     let path = match key {
         "backups" => shroudforge_loader_config::paths::backups_dir(root),
-        "schematics" => shroudforge_schematics::schematic_library::ensure_library_directory(root)?,
+        "blueprints" => shroudforge_blueprints::blueprint_library::ensure_library_directory(root)?,
         "diagnostic-jobs" => shroudforge_loader_config::paths::diagnostic_jobs_dir(root),
         "diagnostic-exports" => {
             shroudforge_loader_config::paths::export_dir(root).join("diagnostics")
         }
         _ => storage_path(root, key)?,
     };
-    if key != "schematics" {
+    if key != "blueprints" {
         fs::create_dir_all(&path).map_err(|error| error.to_string())?;
     }
     Ok(path)

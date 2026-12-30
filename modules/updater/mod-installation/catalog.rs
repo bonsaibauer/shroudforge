@@ -879,7 +879,7 @@ pub fn fetch_catalog(
     }
     let query = search.query.trim().chars().take(100).collect::<String>();
     let project_type = match search.project_type.as_str() {
-        "schematic" => "schematic",
+        "blueprint" => "blueprint",
         "modpack" => "modpack",
         "server" => "server",
         _ => "mod",
@@ -1314,7 +1314,7 @@ fn fetch_catalog_api_options(
     client: &reqwest::blocking::Client,
     provider: &CatalogProviderConfig,
 ) -> (CatalogApiOptions, bool) {
-    const DISCOVER_TYPES: [&str; 4] = ["mod", "schematic", "modpack", "server"];
+    const DISCOVER_TYPES: [&str; 4] = ["mod", "blueprint", "modpack", "server"];
     let base = provider.base_url.trim_end_matches('/');
     let category_values = client
         .get(format!("{base}/v2/tag/category"))
@@ -1347,7 +1347,7 @@ fn fetch_catalog_api_options(
                 .get("project_type")
                 .and_then(serde_json::Value::as_str)?;
             let name = value.get("name").and_then(serde_json::Value::as_str)?;
-            if !matches!(project_type, "mod" | "schematic" | "modpack" | "server")
+            if !matches!(project_type, "mod" | "blueprint" | "modpack" | "server")
                 || matches!(name.to_ascii_lowercase().as_str(), "eml" | "shroudforge")
             {
                 return None;
@@ -1670,7 +1670,7 @@ pub fn fetch_catalog_project(
         "versionsCount": advertised_versions,
         "versions": versions,
         "dependencies": dependencies,
-        "schematic": project.get("schematic").cloned().unwrap_or(serde_json::Value::Null),
+        "blueprint": project.get("blueprint").cloned().unwrap_or(serde_json::Value::Null),
         "enshroudedMod": project.get("enshrouded_mod").cloned().unwrap_or(serde_json::Value::Null),
         "enshroudedServer": project.get("enshrouded_server").cloned().unwrap_or(serde_json::Value::Null),
         "installedModId": installed_mod_id,
@@ -1764,11 +1764,11 @@ pub fn installed_catalog_versions(root: &Path) -> HashMap<String, String> {
     for (project_id, pack) in installed_catalog_packs(root) {
         versions.insert(project_id, pack.version_id);
     }
-    if let Ok(schematics) = shroudforge_schematics::schematic_library::list(root) {
-        for schematic in schematics {
-            if schematic.source == "shroudedit" {
+    if let Ok(blueprints) = shroudforge_blueprints::blueprint_library::list(root) {
+        for blueprint in blueprints {
+            if blueprint.source == "shroudedit" {
                 if let (Some(project_id), Some(version_id)) =
-                    (schematic.project_id, schematic.version_id)
+                    (blueprint.project_id, blueprint.version_id)
                 {
                     versions.insert(project_id, version_id);
                 }
@@ -1808,8 +1808,12 @@ fn update_catalog_install_registry(
     })
 }
 
-pub(crate) fn copy_profile_catalog(root: &Path, profile: &str) -> Result<(), String> {
-    let registry = read_catalog_install_registry(root);
+pub(crate) fn copy_profile_catalog_from(
+    root: &Path,
+    source_profile: &str,
+    profile: &str,
+) -> Result<(), String> {
+    let registry = read_profile_catalog(root, source_profile);
     shroudforge_loader_config::config::update_state_section(root, "catalog", |stored| {
         let mut all = stored.cloned().unwrap_or_else(empty_install_registry);
         all["profiles"][profile] = registry;
@@ -1968,7 +1972,7 @@ mod tests {
 
     #[test]
     fn catalog_category_filters_are_applied_to_each_discover_project_type() {
-        for project_type in ["mod", "modpack", "schematic", "server"] {
+        for project_type in ["mod", "modpack", "blueprint", "server"] {
             let facets =
                 catalog_search_facets_for_type(project_type, &[], &["technology".into()], &[], &[]);
             assert!(

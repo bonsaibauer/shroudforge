@@ -1,5 +1,5 @@
 use crate::{manage_backups, message, now, read_save_slots, text};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use shroudforge_loader_config::{config, savegame_sets as sets};
 use std::{
     fs,

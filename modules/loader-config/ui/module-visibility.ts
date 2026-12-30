@@ -19,7 +19,7 @@ export const TARGET_UI_MODULES = [
   'debugConsole',
   'worldEditor',
   'modloaderUi',
-  'schematics',
+  'blueprints',
   'wiki',
   'network',
   'runtimeDiagnostics',

@@ -15,16 +15,16 @@ pub mod ktx2;
 pub mod mesh;
 
 use super::blob::{Decoder, Value};
-use super::kfc::{ContentHash, Kfc, fnv1a32, guid_text};
+use super::kfc::{fnv1a32, guid_text, ContentHash, Kfc};
 use super::looks::id_of;
-use super::refl::{K_STATIC_ARRAY, K_STRUCT, TypeDb};
+use super::refl::{TypeDb, K_STATIC_ARRAY, K_STRUCT};
 use super::texture::{self, Format};
 use super::work::{run_parallel, write_file};
-use super::{GameSource, SourceInfo, clean_leftovers, refuse_inside_game, swap_in, write_source};
+use super::{clean_leftovers, refuse_inside_game, swap_in, write_source, GameSource, SourceInfo};
 use crate::art::Progress;
 use crate::art::{Error, ErrorCode, Result};
 use anim::{DefaultPose, M4};
-use serde_json::{Map, Value as Json, json};
+use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Mutex;
@@ -991,13 +991,12 @@ fn build(
     lists.insert("beards".into(), json!(style_ids("beardItems")));
     lists.insert(
         "voices".into(),
-        json!(
-            ui.get("voices")
-                .items()
-                .iter()
-                .map(|v| id8(&v.get("voice").guid().unwrap_or([0; 16])))
-                .collect::<Vec<_>>()
-        ),
+        json!(ui
+            .get("voices")
+            .items()
+            .iter()
+            .map(|v| id8(&v.get("voice").guid().unwrap_or([0; 16])))
+            .collect::<Vec<_>>()),
     );
 
     let mut views = Map::new();

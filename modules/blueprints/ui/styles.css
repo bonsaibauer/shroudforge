@@ -1,20 +1,20 @@
-.schematic-cover-input {
+.blueprint-cover-input {
   display: none;
 }
 
-.schematic-library-actions {
+.blueprint-library-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
 }
 
-.schematic-grid {
+.blueprint-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
   gap: 1rem;
 }
 
-.schematic-card {
+.blueprint-card {
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
@@ -22,7 +22,7 @@
   background: var(--surface-raised, rgba(255, 255, 255, 0.025));
 }
 
-.schematic-cover {
+.blueprint-cover {
   display: grid;
   height: 150px;
   place-items: center;
@@ -34,26 +34,26 @@
   letter-spacing: 0.12em;
 }
 
-.schematic-cover img {
+.blueprint-cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.schematic-card-content {
+.blueprint-card-content {
   display: grid;
   gap: 0.55rem;
   padding: 0.9rem;
 }
 
-.schematic-card-content h3 {
+.blueprint-card-content h3 {
   overflow: hidden;
   margin: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.schematic-origin {
+.blueprint-origin {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem 0.55rem;
@@ -62,32 +62,32 @@
   font-size: 0.8rem;
 }
 
-.schematic-origin small {
+.blueprint-origin small {
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.schematic-invalid {
+.blueprint-invalid {
   margin: 0;
   color: var(--danger, #f08484);
   font-size: 0.8rem;
 }
 
-.schematic-actions {
+.blueprint-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.25rem;
 }
 
-.schematic-actions .button {
+.blueprint-actions .button {
   min-height: 30px;
   padding: 0.25rem 0.55rem;
   font-size: 0.78rem;
 }
 
 @media (max-width: 600px) {
-  .schematic-grid {
+  .blueprint-grid {
     grid-template-columns: 1fr;
   }
 }

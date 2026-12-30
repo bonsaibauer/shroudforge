@@ -27,6 +27,7 @@ import { PlayPage } from './show-play'
 export function Page({
   id,
   launchControls,
+  setupMenu,
   discoverHomeRequest,
   discoverNotice,
   toolsNavigation,
@@ -53,6 +54,7 @@ export function Page({
   openInstalled,
   openDiscover,
   playOptions,
+  playNotices,
   updatesVisible,
   compatibilityTab,
   setCompatibilityTab,
@@ -61,13 +63,12 @@ export function Page({
   serverAdminAuthenticated,
   themeTarget,
   selectedTheme,
-  christmasEnabled,
-  onChristmasChange,
   onThemeChange,
   onThemeTargetChange,
 }: {
   id: PageId
   launchControls: ReactNode
+  setupMenu?: boolean
   discoverHomeRequest: number
   discoverNotice?: ReactNode
   toolsNavigation?: ReactNode
@@ -94,16 +95,15 @@ export function Page({
   openInstalled?: () => void
   openDiscover?: (projectId?: string) => void
   playOptions: ReactNode
+  playNotices?: ReactNode
   updatesVisible: boolean
   compatibilityTab: CompatibilityTab
   setCompatibilityTab(tab: CompatibilityTab): void
-  installedTab: 'mods' | 'schematics' | 'modpacks'
-  setInstalledTab(tab: 'mods' | 'schematics' | 'modpacks'): void
+  installedTab: 'mods' | 'blueprints' | 'modpacks'
+  setInstalledTab(tab: 'mods' | 'blueprints' | 'modpacks'): void
   serverAdminAuthenticated: boolean
   themeTarget: ThemeTarget
   selectedTheme: ThemeId
-  christmasEnabled: boolean
-  onChristmasChange(enabled: boolean): void
   onThemeChange(theme: ThemeId): void
   onThemeTargetChange(target: ThemeTarget): void
 }) {
@@ -111,7 +111,7 @@ export function Page({
   const wikiModuleSettings = data.uiVanilla ? { ...wikiPreferences, enabled: false } : wikiPreferences
   if (id === 'editor' || id === 'saves') return <SaveTools page={id} snapshot={data} />
   if (id === 'play')
-    return <PlayPage catalog={data.catalog} profilePicker={profilePicker} playOptions={playOptions} launchControls={launchControls}
+    return <PlayPage catalog={data.catalog} profilePicker={profilePicker} playOptions={playOptions} notices={playNotices} launchControls={launchControls} setupMenu={setupMenu}
       catalogEnabled={data.release.updaterAvailable === true && data.settings.modulePreferences?.updates?.enabled === true}
       onUpdaterCommand={onUpdaterCommand}
       openInstalled={openInstalled} openDiscover={openDiscover} openUpdates={updatesVisible ? openUpdates : undefined} />
@@ -141,7 +141,7 @@ export function Page({
         installedPacks={data.modpacks}
         queue={data.updateQueue}
         modUpdates={(data.settings.modulePreferences?.updates?.mods?.latestUpdates || []) as ModUpdate[]}
-        schematicUpdates={data.settings.modulePreferences?.updates?.schematics?.latestUpdates || []}
+        BlueprintUpdates={data.settings.modulePreferences?.updates?.blueprints?.latestUpdates || []}
         modpackUpdates={data.settings.modulePreferences?.updates?.modpacks?.latestUpdates || []}
         gameVersion={data.gameVersion}
         onCommand={onUpdaterCommand}
@@ -153,9 +153,9 @@ export function Page({
         mods={data.mods}
         modpacks={data.modpacks}
         removable={data.mode !== 'SERVER'}
-        schematics={data.schematics}
-        schematicConversionMode={settings.modulePreferences?.schematics?.conversionMode ?? 'automatic'}
-        schematicsEnabled={settings.modulePreferences?.schematics?.enabled ?? data.schematicsEnabled}
+        blueprints={data.blueprints}
+        blueprintConversionMode={settings.modulePreferences?.blueprints?.conversionMode ?? 'automatic'}
+        blueprintsEnabled={settings.modulePreferences?.blueprints?.enabled ?? data.blueprintsEnabled}
         select={selectMod}
         tab={installedTab}
         setTab={setInstalledTab}
@@ -175,8 +175,8 @@ export function Page({
             data.settings.modulePreferences?.updates?.mods?.latestUpdates,
           modCheckResult:
             data.settings.modulePreferences?.updates?.mods?.lastCheckResult,
-          schematicUpdates: data.settings.modulePreferences?.updates?.schematics?.latestUpdates,
-          schematicCheckResult: data.settings.modulePreferences?.updates?.schematics?.lastCheckResult,
+          BlueprintUpdates: data.settings.modulePreferences?.updates?.blueprints?.latestUpdates,
+          blueprintCheckResult: data.settings.modulePreferences?.updates?.blueprints?.lastCheckResult,
           modpackUpdates: data.settings.modulePreferences?.updates?.modpacks?.latestUpdates,
           modpackCheckResult: data.settings.modulePreferences?.updates?.modpacks?.lastCheckResult,
         }}
@@ -263,8 +263,6 @@ export function Page({
         <ThemesSettings
           target={themeTarget}
           selected={selectedTheme}
-          christmasEnabled={christmasEnabled}
-          onChristmasChange={onChristmasChange}
           onTargetChange={onThemeTargetChange}
           onThemeChange={onThemeChange}
         />

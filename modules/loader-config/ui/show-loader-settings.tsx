@@ -378,14 +378,14 @@ export function SettingsPage({
             />
             <p className="hint">{t('settings.exports.hint')}</p>
             <SettingsRow
-              label={t('settings.exports.schematicsPath')}
-              detail={t('settings.exports.schematicsPathHint')}
+              label={t('settings.exports.blueprintsPath')}
+              detail={t('settings.exports.blueprintsPathHint')}
               control={
                 <div className="storage-path-row">
-                  <input value={data.schematicsPath} readOnly title={data.schematicsPath} />
+                  <input value={data.blueprintsPath} readOnly title={data.blueprintsPath} />
                   <button
                     className="button ghost"
-                    onClick={() => postRequest('open-path', { key: 'schematics' })}
+                    onClick={() => postRequest('open-path', { key: 'blueprints' })}
                   >
                     {t('settings.paths.open')}
                   </button>

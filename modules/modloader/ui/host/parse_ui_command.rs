@@ -149,7 +149,8 @@ pub(crate) enum Command {
     SetWindowVisibility(String, bool, String),
     SaveLanguage(String, String),
     RunModAction(String, String, String),
-    ManageSchematic(String, String, serde_json::Value, String),
+    Manageblueprint(String, String, serde_json::Value, String),
+    ImportLocalPackage(String, serde_json::Value, String),
     ManageSaves(String, serde_json::Value, String),
     UpdaterRequest(String, String, String, serde_json::Value),
     SetNewsRead(Vec<String>, bool, bool, String),
@@ -166,11 +167,19 @@ pub(crate) fn parse_ui_command(value: UiCommand, desktop: bool, server: bool) ->
     Some(match value.command.as_str() {
         "manage-saves" => {
             let action = value.action?;
-            if !matches!(action.as_str(), "pick-file" | "save-dialog" | "open-folder" | "editor_open_backups")
-                && !action.starts_with("editor_") && !action.starts_with("saves_") { return None; }
-            if value.value.to_string().len() > 96 * 1024 * 1024 { return None; }
+            if !matches!(
+                action.as_str(),
+                "pick-file" | "save-dialog" | "open-folder" | "editor_open_backups"
+            ) && !action.starts_with("editor_")
+                && !action.starts_with("saves_")
+            {
+                return None;
+            }
+            if value.value.to_string().len() > 96 * 1024 * 1024 {
+                return None;
+            }
             Command::ManageSaves(action, value.value, value.request_id.unwrap_or_default())
-        },
+        }
         "diagnostics" => Command::Diagnostics(
             value.action.unwrap_or_default(),
             value.job_id,
@@ -307,20 +316,32 @@ pub(crate) fn parse_ui_command(value: UiCommand, desktop: bool, server: bool) ->
             }
             _ => return None,
         },
-        "manage-schematic" => match (value.action, value.id) {
+        "manage-blueprint" => match (value.action, value.id) {
             (Some(action), Some(id))
                 if matches!(
                     action.as_str(),
                     "import" | "rename" | "duplicate" | "delete" | "set-cover" | "undo-cover"
-                ) && shroudforge_schematics::schematic_library::valid_name(&id)
+                ) && shroudforge_blueprints::blueprint_library::valid_name(&id)
                     && value.value.to_string().len() <= 96 * 1024 * 1024 =>
             {
-                Command::ManageSchematic(
+                Command::Manageblueprint(
                     action,
                     id,
                     value.value,
                     value.request_id.unwrap_or_default(),
                 )
+            }
+            _ => return None,
+        },
+        "import-package" => match value.action {
+            Some(kind)
+                if matches!(kind.as_str(), "mod" | "modpack")
+                    && value
+                        .value
+                        .as_str()
+                        .is_some_and(|data| data.len() <= 128 * 1024 * 1024) =>
+            {
+                Command::ImportLocalPackage(kind, value.value, value.request_id.unwrap_or_default())
             }
             _ => return None,
         },
@@ -358,10 +379,10 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
             "check-mod-updates",
             "ShroudEdit mods".into(),
         ),
-        "check-schematic-updates" => (
-            "check-schematic-updates",
-            "check-schematic-updates",
-            "ShroudEdit schematics".into(),
+        "check-blueprint-updates" => (
+            "check-blueprint-updates",
+            "check-blueprint-updates",
+            "ShroudEdit blueprints".into(),
         ),
         "check-modpack-updates" => (
             "check-modpack-updates",
@@ -439,7 +460,7 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
             )
         }
         "update-mod" => ("update-mod", "update-mod", value.mod_id.clone()?),
-        "update-schematic" | "update-modpack" => (
+        "update-blueprint" | "update-modpack" => (
             value.command.as_str(),
             value.command.as_str(),
             value.project_id.clone()?,
@@ -454,11 +475,11 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
                     | "recycle-bin-restore"
                     | "recycle-bin-delete"
                     | "recycle-bin-empty"
-                    | "convert-schematic"
-                    | "convert-automatic-schematics"
+                    | "convert-blueprint"
+                    | "convert-automatic-blueprints"
             ) || (matches!(
                 action,
-                "recycle-bin-restore" | "recycle-bin-delete" | "convert-schematic"
+                "recycle-bin-restore" | "recycle-bin-delete" | "convert-blueprint"
             ) && value.id.is_none())
             {
                 return None;
@@ -473,7 +494,7 @@ fn parse_updater_request(value: &UiCommand, desktop: bool, server: bool) -> Opti
         "check-updates"
         | "check-all-updates"
         | "check-mod-updates"
-        | "check-schematic-updates"
+        | "check-blueprint-updates"
         | "check-modpack-updates" => request["manual"] = true.into(),
         "stage-update" => request["waitForGame"] = value.wait_for_game.unwrap_or(!desktop).into(),
         "start-update-queue" => {

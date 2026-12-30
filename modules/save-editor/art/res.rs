@@ -10,8 +10,8 @@
 //! - `UiFontResource` 16 B, layout 0xb3965140: `fonts: BlobArray<TtfFontResource>` +0, `languageGroups` +8;
 //!   `TtfFontResource` 32 B: `fontFileData: ResourceContentReference` +0 (an OTF/TTF file as one content blob).
 
-use super::kfc::{ContentHash, Kfc, ResourceKey, fnv1a32, i32_at, u32_at};
-use super::refl::{K_BLOB_ARRAY, TypeDb};
+use super::kfc::{fnv1a32, i32_at, u32_at, ContentHash, Kfc, ResourceKey};
+use super::refl::{TypeDb, K_BLOB_ARRAY};
 use super::texture::Format;
 use crate::art::{Error, ErrorCode, Result};
 use serde::{Deserialize, Serialize};

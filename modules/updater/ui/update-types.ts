@@ -28,7 +28,7 @@ export type Release = {
 
 export type UpdateQueueItem = {
   id: string
-  kind: 'system' | 'mod' | 'schematic' | 'modpack' | 'maintenance' | 'installer'
+  kind: 'system' | 'mod' | 'blueprint' | 'modpack' | 'maintenance' | 'installer'
   operation?: string
   title: string
   version?: string
@@ -98,7 +98,7 @@ export type UpdateQueue = {
 export type CatalogItem = {
   id: string
   slug: string
-  projectType: 'mod' | 'schematic' | 'modpack' | 'server'
+  projectType: 'mod' | 'blueprint' | 'modpack' | 'server'
   projectTypes: string[]
   name: string
   summary: string
@@ -169,7 +169,7 @@ export type CatalogProject = {
   versionsCount: number
   versions: CatalogProjectVersion[]
   dependencies: Array<{ id: string; name: string; summary: string }>
-  schematic?: Record<string, unknown> | null
+  blueprint?: Record<string, unknown> | null
   enshroudedMod?: Record<string, unknown> | null
   enshroudedServer?: CatalogEnshroudedServer | null
   serverAccessPasswords?: CatalogServerAccessPassword[]
@@ -269,7 +269,7 @@ export type ModUpdateCheckResult = {
   errors?: string[]
 }
 
-export type SchematicUpdate = {
+export type BlueprintUpdate = {
   projectId: string
   name: string
   currentVersionId: string
@@ -301,8 +301,8 @@ export type UpdaterViewData = {
   modUpdates?: ModUpdate[]
   modCheckResult?: ModUpdateCheckResult | null
   modCheckRunning?: boolean
-  schematicUpdates?: SchematicUpdate[]
-  schematicCheckResult?: ModUpdateCheckResult | null
+  BlueprintUpdates?: BlueprintUpdate[]
+  blueprintCheckResult?: ModUpdateCheckResult | null
   modpackUpdates?: ModpackUpdate[]
   modpackCheckResult?: ModUpdateCheckResult | null
 }

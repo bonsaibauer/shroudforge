@@ -6,7 +6,7 @@ import type {
   CatalogItem,
   ModUpdate,
   ModpackUpdate,
-  SchematicUpdate,
+  BlueprintUpdate,
   UpdaterCommand,
 } from './update-types'
 import { catalogInstallAction } from './catalog-install-action'
@@ -29,7 +29,7 @@ import './discover.css'
 
 type SearchFilters = {
   query: string
-  projectType: 'mod' | 'schematic' | 'modpack' | 'server'
+  projectType: 'mod' | 'blueprint' | 'modpack' | 'server'
   loader: string[]
   category: string[]
   gameVersion: string[]
@@ -58,9 +58,9 @@ const emptyCatalog: Catalog = {
 function filtersFromUrl(catalog?: Catalog): SearchFilters {
   const params = new URLSearchParams(window.location.search)
   const requestedType = params.get('type')
-  const projectType = ['mod', 'schematic', 'modpack', 'server'].includes(requestedType || '')
+  const projectType = ['mod', 'blueprint', 'modpack', 'server'].includes(requestedType || '')
     ? (requestedType as SearchFilters['projectType'])
-    : (['mod', 'schematic', 'modpack', 'server'].includes(catalog?.projectType || '')
+    : (['mod', 'blueprint', 'modpack', 'server'].includes(catalog?.projectType || '')
         ? catalog?.projectType as SearchFilters['projectType']
         : 'mod')
   return {
@@ -77,7 +77,7 @@ function filtersFromUrl(catalog?: Catalog): SearchFilters {
 
 const discoverProjectTypes = [
   { value: 'mod', labelKey: 'discover.type.mods', singularKey: 'discover.type.mod' },
-  { value: 'schematic', labelKey: 'discover.type.schematics', singularKey: 'discover.type.schematic' },
+  { value: 'blueprint', labelKey: 'discover.type.blueprints', singularKey: 'discover.type.blueprint' },
   { value: 'modpack', labelKey: 'discover.type.modpacks', singularKey: 'discover.type.modpack' },
   { value: 'server', labelKey: 'discover.type.servers', singularKey: 'discover.type.server' },
 ] as const
@@ -179,7 +179,7 @@ export function Discover({
   installedPacks,
   queue,
   modUpdates,
-  schematicUpdates,
+  BlueprintUpdates,
   modpackUpdates,
   gameVersion,
   onCommand,
@@ -194,7 +194,7 @@ export function Discover({
   installedPacks: Snapshot['modpacks']
   queue: Snapshot['updateQueue']
   modUpdates: ModUpdate[]
-  schematicUpdates: SchematicUpdate[]
+  BlueprintUpdates: BlueprintUpdate[]
   modpackUpdates: ModpackUpdate[]
   gameVersion: string
   onCommand: UpdaterCommand
@@ -239,7 +239,7 @@ export function Discover({
   const detailProjectType = detail?.projectTypes.includes(filters.projectType)
     ? filters.projectType
     : detail?.projectTypes.find((type): type is SearchFilters['projectType'] =>
-      type === 'mod' || type === 'modpack' || type === 'schematic' || type === 'server') || filters.projectType
+      type === 'mod' || type === 'modpack' || type === 'blueprint' || type === 'server') || filters.projectType
   const installedById = new Map(installedMods.map((mod) => [mod.id, mod]))
   const preview = pendingPack && catalog.packPreview?.id === pendingPack.slug && catalog.packPreview?.catalogVersionId === pendingPack.versionId ? catalog.packPreview : null
   const previewMemberId = (item: { id?: string; path?: string }) => item.id || item.path?.split('/').at(-1) || ''
@@ -259,7 +259,7 @@ export function Discover({
     }
   }, [preview, catalog.packPreviewState, installedPacks, pendingPack])
   const updateByProjectId = new Map(modUpdates.map((update) => [update.projectId, update]))
-  const schematicUpdateByProjectId = new Map(schematicUpdates.map((update) => [update.projectId, update]))
+  const BlueprintUpdateByProjectId = new Map(BlueprintUpdates.map((update) => [update.projectId, update]))
   const modpackUpdateByProjectId = new Map(modpackUpdates.map((update) => [update.projectId, update]))
   const availableUpdate = (projectType: string, projectId: string, modId?: string,
     installedVersionId?: string | null, installedVersionNumber?: string | null) => {
@@ -269,13 +269,13 @@ export function Discover({
         || (update?.currentVersion && installedVersionNumber && update.currentVersion !== installedVersionNumber)
         ? undefined : update
     }
-    const update = projectType === 'schematic'
-      ? schematicUpdateByProjectId.get(projectId)
+    const update = projectType === 'blueprint'
+      ? BlueprintUpdateByProjectId.get(projectId)
       : projectType === 'modpack' ? modpackUpdateByProjectId.get(projectId) : undefined
     return update?.currentVersionId === installedVersionId ? update : undefined
   }
-  const blockedUpdate = (projectType: string, update: ModUpdate | SchematicUpdate | ModpackUpdate | undefined) =>
-    (projectType === 'schematic' && Boolean((update as SchematicUpdate | undefined)?.modified))
+  const blockedUpdate = (projectType: string, update: ModUpdate | BlueprintUpdate | ModpackUpdate | undefined) =>
+    (projectType === 'blueprint' && Boolean((update as BlueprintUpdate | undefined)?.modified))
     || (projectType === 'modpack' && Boolean(update) && (update as ModpackUpdate).canUpdate !== true)
   const detailInstalledMod = detailProjectType === 'mod' && detail
     ? installedById.get(detail.installedModId || detail.slug) : undefined
@@ -284,7 +284,7 @@ export function Discover({
 
   useEffect(() => {
     const completed = (queue?.items || [])
-      .filter((item) => item.state === 'complete' && ['mod', 'modpack', 'schematic'].includes(item.kind)
+      .filter((item) => item.state === 'complete' && ['mod', 'modpack', 'blueprint'].includes(item.kind)
         && item.payload?.projectId)
       .map((item) => `${item.id}:${item.payload?.versionId || ''}`)
     if (completedCatalogItems.current === null) {
@@ -575,7 +575,7 @@ export function Discover({
     if (action === 'installed' || action === 'unavailable') return
     if (action === 'update' && blockedUpdate(detailProjectType, update)) return
     if (action === 'update' && detailProjectType !== 'mod') {
-      onCommand(detailProjectType === 'schematic' ? 'update-schematic' : 'update-modpack', {
+      onCommand(detailProjectType === 'blueprint' ? 'update-blueprint' : 'update-modpack', {
         projectId: detail.id, title: detail.name, versionId, start: true,
       })
       return
@@ -970,7 +970,7 @@ export function Discover({
                               contentType: 'mod',
                             })
                           } else if (action === 'update' && item.projectType !== 'mod') {
-                            onCommand(item.projectType === 'schematic' ? 'update-schematic' : 'update-modpack', {
+                            onCommand(item.projectType === 'blueprint' ? 'update-blueprint' : 'update-modpack', {
                               projectId: item.id, title: item.name, versionId: item.latestVersionId, start: true,
                             })
                           } else if (item.projectType === 'modpack' && item.latestVersionId) {
@@ -990,8 +990,8 @@ export function Discover({
                           ? t('mod.installed')
                           : action === 'update'
                             ? t('updates.mods.available')
-                            : item.projectType === 'schematic'
-                          ? t('schematics.import')
+                            : item.projectType === 'blueprint'
+                          ? t('blueprints.import')
                           : item.projectType === 'modpack'
                             ? t('discover.detail.installPack')
                             : t('common.install')}

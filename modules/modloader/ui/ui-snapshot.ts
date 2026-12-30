@@ -11,8 +11,8 @@ import { DEFAULT_UI_TARGET_SETTINGS } from '../../loader-config/ui/module-visibi
 import type { ModInfo } from './mod-types'
 import type { DiagnosticStatus } from '../../runtime-diagnostics/ui/diagnostic-status'
 import type { Notice } from '../../notifications/ui/notification-types'
-import type { SchematicInfo } from '../../schematics/ui/schematic-types'
-export type { SchematicInfo } from '../../schematics/ui/schematic-types'
+import type { BlueprintInfo } from '../../blueprints/ui/blueprint-types'
+export type { BlueprintInfo } from '../../blueprints/ui/blueprint-types'
 
 export type RuntimeProblemCode =
   | 'profile-unavailable'
@@ -94,9 +94,9 @@ export type Snapshot = {
     version: string
     mods: Array<{ id: string; source: string; optional: boolean; selected: boolean; installed: boolean }>
   }>
-  schematics: SchematicInfo[]
-  schematicsPath: string
-  schematicsEnabled: boolean
+  blueprints: BlueprintInfo[]
+  blueprintsPath: string
+  blueprintsEnabled: boolean
   hotkeyConflicts: Array<{
     firstId: string
     secondId: string
@@ -254,9 +254,9 @@ export const empty: Snapshot = {
   version: '',
   mods: [],
   modpacks: [],
-  schematics: [],
-  schematicsPath: '',
-  schematicsEnabled: true,
+  blueprints: [],
+  blueprintsPath: '',
+  blueprintsEnabled: true,
   hotkeyConflicts: [],
   activity: [],
   notices: [],

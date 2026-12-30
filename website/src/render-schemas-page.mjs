@@ -102,7 +102,7 @@ export function renderSchemasPage({ config, siteUrl, generatedAt, schemaVersions
 				</article></div>
 			</section>
 			<section class="schema-reference panel" aria-labelledby="blueprint-reference-title">
-				<header class="tool-section-heading"><div><span class="eyebrow">FILE FORMAT REFERENCE</span><h2 id="blueprint-reference-title">Blueprints and schematics</h2><p>Format 8 is current. Format 7 remains documented for local conversion.</p></div><label class="preview-version-picker schema-version-picker"><span>Blueprint version</span><select data-blueprint-version aria-label="Blueprint version">${blueprintVersions.map(version => `<option value="${escapeHtml(version)}" ${version === blueprintVersions[0] ? 'selected' : ''}>${escapeHtml(version)}</option>`).join('')}</select></label></header>
+				<header class="tool-section-heading"><div><span class="eyebrow">FILE FORMAT REFERENCE</span><h2 id="blueprint-reference-title">Blueprints and blueprints</h2><p>Format 8 is current. Format 7 remains documented for local conversion.</p></div><label class="preview-version-picker schema-version-picker"><span>Blueprint version</span><select data-blueprint-version aria-label="Blueprint version">${blueprintVersions.map(version => `<option value="${escapeHtml(version)}" ${version === blueprintVersions[0] ? 'selected' : ''}>${escapeHtml(version)}</option>`).join('')}</select></label></header>
 				<div class="schema-manifest-example"><span>Blueprint specification URL</span><code class="schema-url-value" data-blueprint-url>${escapeHtml(blueprintSchemaUrl)}</code></div>
 				${blueprintVersions.map(version => {
 					const url = new URL(blueprintSchemaPath(version), siteUrl).href

@@ -99,7 +99,7 @@ pub fn check_catalog_content_updates(
     manual: bool,
 ) -> Result<Value, String> {
     let _profile = shroudforge_loader_config::client_profiles::acquire(root, false)?;
-    if !matches!(content_type, "schematic" | "modpack") {
+    if !matches!(content_type, "blueprint" | "modpack") {
         return Err("unsupported ShroudEdit update check type".into());
     }
     let _check_lock = ModUpdateCheckLock::try_acquire(root)?
@@ -142,8 +142,8 @@ pub fn check_catalog_content_updates(
     let mut updates = Vec::new();
     let mut errors = Vec::new();
     let mut checked = 0usize;
-    if content_type == "schematic" {
-        for installed in shroudforge_schematics::schematic_library::catalog_installations(root)? {
+    if content_type == "blueprint" {
+        for installed in shroudforge_blueprints::blueprint_library::catalog_installations(root)? {
             match newer_version(
                 root,
                 &client,
@@ -220,8 +220,8 @@ pub fn check_catalog_content_updates(
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    let section = if content_type == "schematic" {
-        "schematics"
+    let section = if content_type == "blueprint" {
+        "blueprints"
     } else {
         "modpacks"
     };
@@ -238,7 +238,7 @@ pub fn check_catalog_content_updates(
         Ok(())
     })?;
     let mut queued = 0usize;
-    if queue_updates && content_type == "schematic" {
+    if queue_updates && content_type == "blueprint" {
         let provider_value = serde_json::to_value(&provider).map_err(|error| error.to_string())?;
         for update in &updates {
             if update["modified"] == true {

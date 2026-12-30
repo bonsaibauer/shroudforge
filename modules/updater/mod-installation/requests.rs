@@ -11,7 +11,7 @@ pub fn prepare_mod_install_queue_item(
     if !crate::update_check::updates_enabled(root) {
         return Err(crate::UPDATE_MODULE_DISABLED_MESSAGE.into());
     }
-    if !matches!(content_type, "mod" | "schematic" | "modpack") {
+    if !matches!(content_type, "mod" | "blueprint" | "modpack") {
         return Err("unsupported ShroudEdit content type for installation".into());
     }
     if project_id.is_empty()
@@ -90,7 +90,7 @@ pub(crate) fn request_catalog_content_update_if_needed(
     if !crate::update_check::updates_enabled(root) {
         return Err(crate::UPDATE_MODULE_DISABLED_MESSAGE.into());
     }
-    if !matches!(content_type, "schematic" | "modpack") {
+    if !matches!(content_type, "blueprint" | "modpack") {
         return Err("unsupported ShroudEdit content update type".into());
     }
     validate_version_id(Some(project_id))?;
@@ -101,8 +101,8 @@ pub(crate) fn request_catalog_content_update_if_needed(
     {
         return Err(crate::mod_installation::catalog::already_installed_message(content_type));
     }
-    let section = if content_type == "schematic" {
-        "schematics"
+    let section = if content_type == "blueprint" {
+        "blueprints"
     } else {
         "modpacks"
     };
@@ -121,8 +121,8 @@ pub(crate) fn request_catalog_content_update_if_needed(
     {
         return Err("The installed ShroudEdit version changed. Check for updates again.".into());
     }
-    if content_type == "schematic" && update["modified"] == true {
-        return Err("The local schematic was modified and cannot be replaced automatically".into());
+    if content_type == "blueprint" && update["modified"] == true {
+        return Err("The local blueprint was modified and cannot be replaced automatically".into());
     }
     if content_type == "modpack" && update["canUpdate"] != true {
         return Err("The modpack update has conflicting or changed pins".into());

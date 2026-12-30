@@ -65,22 +65,19 @@ pub fn run_parallel<T: Sync>(
         for _ in 0..threads(threads_opt).min(n.max(1)) {
             let tx = tx.clone();
             let (next, stop) = (&next, &stop);
-            s.spawn(move || {
-                loop {
-                    if stop.load(Ordering::Relaxed) {
-                        break;
-                    }
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(item) = items.get(i) else { break };
-                    let m = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(item)))
-                    {
-                        Ok(Ok((g, b))) => Msg::Done(g, b),
-                        Ok(Err(e)) => Msg::Failed(format!("{}: {}", label(item), e.message)),
-                        Err(_) => Msg::Failed(format!("{}: decoder panic", label(item))),
-                    };
-                    if tx.send(m).is_err() {
-                        break;
-                    }
+            s.spawn(move || loop {
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some(item) = items.get(i) else { break };
+                let m = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(item))) {
+                    Ok(Ok((g, b))) => Msg::Done(g, b),
+                    Ok(Err(e)) => Msg::Failed(format!("{}: {}", label(item), e.message)),
+                    Err(_) => Msg::Failed(format!("{}: decoder panic", label(item))),
+                };
+                if tx.send(m).is_err() {
+                    break;
                 }
             });
         }

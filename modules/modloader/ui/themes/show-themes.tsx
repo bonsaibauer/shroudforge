@@ -1,55 +1,25 @@
-import type React from 'react'
 import { useI18n } from '../../../ui-resources/i18n'
 import { Icon } from '../../../ui-resources/show-icon'
 import { Segmented } from '../../../ui-resources/choose-segment'
-import type { ThemeId, ThemeTarget } from './theme-types'
+import { themeIds, type ThemeId, type ThemeTarget } from './theme-types'
 import './styles.css'
 
-const clientThemes: ThemeId[] = ['standard', 'flameborn', 'embervale']
-const serverThemes: ThemeId[] = ['standard', 'frostwing', 'embervale']
-
 function ThemePreview({ theme }: { theme: ThemeId }) {
-  if (theme === 'standard') return <span className="theme-preview theme-preview-standard" aria-hidden="true" />
-  if (theme === 'embervale') return <span className="theme-preview theme-preview-embervale" aria-hidden="true">
-    <span className="theme-preview-embervale-rail"><i /><i /><i /><i /></span>
-  </span>
-  const particles = Array.from({ length: 18 }, (_, index) => index)
-  return (
-    <span className={`theme-preview theme-preview-${theme}`} aria-hidden="true">
-      <span className="theme-preview-glow" />
-      {particles.map((index) => (
-        <span
-          className="theme-preview-particle"
-          key={index}
-          style={{
-            '--particle-x': `${(index * 47 + 11) % 100}%`,
-            '--particle-delay': `${-(index % 9) * 0.42}s`,
-            '--particle-duration': `${3.8 + (index % 5) * 0.6}s`,
-            '--particle-size': `${2 + (index % 3)}px`,
-          } as React.CSSProperties}
-        />
-      ))}
-    </span>
-  )
+  return <span className={`theme-preview theme-preview-${theme}`} aria-hidden="true" />
 }
 
 export function ThemesSettings({
   target,
   selected,
-  christmasEnabled,
-  onChristmasChange,
   onTargetChange,
   onThemeChange,
 }: {
   target: ThemeTarget
   selected: ThemeId
-  christmasEnabled: boolean
-  onChristmasChange(enabled: boolean): void
   onTargetChange(target: ThemeTarget): void
   onThemeChange(theme: ThemeId): void
 }) {
   const { t } = useI18n()
-  const availableThemes = target === 'client' ? clientThemes : serverThemes
   return (
     <div className={`themes-page themes-page-${target}`}>
       <p className="hint">{t('themes.description')}</p>
@@ -71,7 +41,7 @@ export function ThemesSettings({
         <span className="themes-current-badge"><Icon name="category-sparkworks" /> {target === 'client' ? t('themes.clientSet') : t('themes.serverSet')}</span>
       </div>
       <div className="themes-grid">
-        {availableThemes.map((theme) => {
+        {themeIds.map((theme) => {
           const labelKey = `themes.${theme}` as const
           const descriptionKey = `themes.${theme}Description` as const
           const active = selected === theme
@@ -95,18 +65,6 @@ export function ThemesSettings({
           )
         })}
       </div>
-      <label className="themes-christmas-setting">
-        <span>
-          <strong>{t('themes.christmas')}</strong>
-          <small>{t('themes.christmasDescription')}</small>
-        </span>
-        <input
-          className="settings-checkbox"
-          type="checkbox"
-          checked={christmasEnabled}
-          onChange={(event) => onChristmasChange(event.currentTarget.checked)}
-        />
-      </label>
     </div>
   )
 }

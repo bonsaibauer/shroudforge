@@ -170,12 +170,7 @@ export default function SavesPage() {
   const firstPath = rawFiles.data?.[0]?.path ?? slotRows[0]?.primaryPath;
   const dir = firstPath?.replace(/[\\/][^\\/]+$/, "");
   const ps = profileSaves.data;
-  const psProfileName = ps?.activeProfileName?.trim() || ps?.activeProfileId || "";
-  const modePillLabel = ps
-    ? ps.isolated
-      ? t("profileSaves.pillIsolated", { name: psProfileName })
-      : t("profileSaves.pillShared")
-    : "";
+  const psProfileName = ps?.activeProfileName?.trim() || ps?.activeProfileId || t("clientProfiles.title");
 
   const scrollToBackups = () => {
     setTab('backups');
@@ -191,18 +186,9 @@ export default function SavesPage() {
       <PageHeader
         title={t("saves.title")}
         sub={t("saves.sub", { count: rawFiles.data?.length ?? 0 })}
-        meta={ps && (
-          <span
-            className={ps.isolated ? "k-pill k-tone-gold" : "k-pill k-tone-info"}
-            data-testid="saves-profile-mode-pill"
-            title={modePillLabel}
-            style={{ maxWidth: "100%", minWidth: 0 }}
-          >
-            <span className="k-ellipsis">{modePillLabel}</span>
-          </span>
-        )}
         actions={
           <>
+            <Button disabled aria-label={t("clientProfiles.title")} title={t("clientProfiles.title")}>{psProfileName}</Button>
             <Button data-testid="saves-header-backups-jump" onClick={scrollToBackups}>
               {backups.data !== undefined
                 ? t("saves.backupsCount", { count: backups.data.length })
@@ -258,13 +244,13 @@ export default function SavesPage() {
           />
         )}
         {oldCopies.data?.map((c) => (
-          <div key={c.folder} data-testid="saves-old-copies" className="k-row k-muted" style={{ gap: 8, flexWrap: "wrap", padding: "10px 8px" }}>
-            <span>{t("saves.oldCopies", { count: c.count })}</span>
-            <span className="k-row" style={{ gap: 8, minWidth: 0 }}>
-              <span className="k-mono" style={{ overflowWrap: "anywhere", minWidth: 0 }}>{c.folder}</span>
+          <section key={c.folder} data-testid="saves-old-copies" className="sf-save-old-copies">
+            <p className="sf-save-old-copies-description">{t("saves.oldCopies", { count: c.count })}</p>
+            <div className="sf-save-old-copies-location">
+              <span className="sf-save-old-copies-path k-mono">{c.folder}</span>
               <Button size="s" onClick={() => api.appOpenPath(c.folder).catch((e) => toast.error(e))}>{t("saves.oldCopiesOpen")}</Button>
-            </span>
-          </div>
+            </div>
+          </section>
         ))}
       </Card>}
       {tab === 'archives' && <SaveArchivesCard gameId={game.id} />}
@@ -274,9 +260,9 @@ export default function SavesPage() {
       {tab === 'files' && <Card
         flush
         title={t("saves.files")}
-        sub={rawFiles.data?.[0]?.steamId ? t("saves.steamUser", { id: rawFiles.data[0].steamId }) : undefined}
         actions={dir && <Button size="s" onClick={() => api.appOpenPath(dir).catch((e) => toast.error(e))}>{t("saves.openFolder")}</Button>}
       >
+        {rawFiles.data?.[0]?.steamId && <p className="sf-save-files-steam-user hint">{t("saves.steamUser", { id: rawFiles.data[0].steamId })}</p>}
         {rawFiles.error ? <EmptyState title={t("saves.unavailable")} hint={errorText(rawFiles.error)} /> : (
           <Table aria-label={t("saves.files")} columns={fileCols} rows={rawFiles.data ?? []} rowKey={(s) => s.path} rowHeight={42} empty={<EmptyState title={t("saves.none")} />} />
         )}

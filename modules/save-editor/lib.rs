@@ -2,6 +2,7 @@
 //! are supplied by loader-config, shared by every caller.
 mod art;
 mod manage_backups;
+mod player_storage;
 mod read_editor_art;
 mod read_save_slots;
 mod scan_world_envelope;
@@ -217,9 +218,11 @@ pub fn execute(
             manage_backups::editor_backups(root, &selected_save(text(value, "target")?)?)
         }
         "editor_restore_backup" => manage_backups::restore_editor(root, value, running),
-        "editor_storage_read" => Ok(Value::Null),
-        "editor_return_storage" | "editor_look_write" => Err(
-            "This operation requires the character's Kiln mod data and its matching runtime".into(),
+        "editor_storage_read" => player_storage::read(root, value),
+        "editor_return_storage" => player_storage::return_items(root, value, running),
+        "editor_look_write" => Err(
+            "This operation requires the character's ShroudForge data and its matching runtime"
+                .into(),
         ),
         "saves_list" => read_save_slots::raw(&locations),
         "saves_slots" => read_save_slots::logical(&locations),

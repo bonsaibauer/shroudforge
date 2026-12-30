@@ -31,13 +31,13 @@ export function Updates({
   const queue = data.updateQueue || { items: [] }
   const fileServer = data.release.fileServer === true
   const checking =
-    ['all', 'mods', 'schematics', 'modpacks'].includes(tab)
+    ['all', 'mods', 'blueprints', 'modpacks'].includes(tab)
       ? data.modCheckRunning === true
       : data.release.state === 'checking'
   const checkCommand = fileServer ? 'check-updates' : {
     all: 'check-all-updates',
     mods: 'check-mod-updates',
-    schematics: 'check-schematic-updates',
+    blueprints: 'check-blueprint-updates',
     modpacks: 'check-modpack-updates',
   }[tab] || 'check-updates'
   const updaterAvailable = data.release.updaterAvailable === true
@@ -98,7 +98,7 @@ export function Updates({
           ['system', t('updates.system')],
           ['mods', t('updates.mods')],
           ...(!fileServer ? [
-            ['schematics', t('updates.schematics')],
+            ['blueprints', t('updates.blueprints')],
             ['modpacks', t('updates.modpacks')],
           ] as [string, string][] : []),
           ['history', t('updates.history')],
@@ -112,7 +112,7 @@ export function Updates({
       {tab !== 'history' && <>
         <UpdateCheckStatus checks={[
           { tab: 'mods', label: t('updates.mods'), result: data.modCheckResult },
-          { tab: 'schematics', label: t('updates.schematics'), result: data.schematicCheckResult },
+          { tab: 'blueprints', label: t('updates.blueprints'), result: data.blueprintCheckResult },
           { tab: 'modpacks', label: t('updates.modpacks'), result: data.modpackCheckResult },
         ].filter((check) => tab === 'all' || tab === 'system' || tab === check.tab)} />
       </>}

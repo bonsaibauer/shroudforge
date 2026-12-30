@@ -8,18 +8,18 @@ use std::{
     time::Duration,
 };
 
-struct TemporarySchematic {
+struct Temporaryblueprint {
     path: PathBuf,
     file: Option<File>,
 }
 
-impl TemporarySchematic {
+impl Temporaryblueprint {
     fn create(path: PathBuf) -> Result<Self, String> {
         let file = OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&path)
-            .map_err(|error| format!("Could not create schematic download: {error}"))?;
+            .map_err(|error| format!("Could not create blueprint download: {error}"))?;
         Ok(Self {
             path,
             file: Some(file),
@@ -27,40 +27,40 @@ impl TemporarySchematic {
     }
 
     fn file_mut(&mut self) -> &mut File {
-        self.file.as_mut().expect("schematic download is open")
+        self.file.as_mut().expect("blueprint download is open")
     }
 
     fn close(&mut self) -> Result<(), String> {
         if let Some(file) = self.file.take() {
             file.sync_all()
-                .map_err(|error| format!("Could not flush downloaded schematic: {error}"))?;
+                .map_err(|error| format!("Could not flush downloaded blueprint: {error}"))?;
         }
         Ok(())
     }
 }
 
-impl Drop for TemporarySchematic {
+impl Drop for Temporaryblueprint {
     fn drop(&mut self) {
         self.file.take();
         let _ = fs::remove_file(&self.path);
     }
 }
 
-pub fn install_schematic_from_catalog(
+pub fn install_blueprint_from_catalog(
     root: &Path,
     provider: &CatalogProviderConfig,
     project_id: &str,
     selected_version_id: Option<&str>,
     queue_item_id: &str,
 ) -> Result<Vec<String>, String> {
-    shroudforge_schematics::require_enabled(root)?;
+    shroudforge_blueprints::require_enabled(root)?;
     if provider.kind != "shroudedit" {
         return Err("unsupported catalog provider".into());
     }
     if !valid_api_id(project_id) {
         return Err("invalid ShroudEdit project ID".into());
     }
-    let version_id = selected_version_id.ok_or("select a schematic version to import")?;
+    let version_id = selected_version_id.ok_or("select a blueprint version to import")?;
     if !valid_api_id(version_id) {
         return Err("invalid ShroudEdit version ID".into());
     }
@@ -69,7 +69,7 @@ pub fn install_schematic_from_catalog(
         .timeout(Duration::from_secs(30))
         .connect_timeout(Duration::from_secs(10))
         .user_agent(format!(
-            "ShroudForge/{} (schematic-importer)",
+            "ShroudForge/{} (blueprint-importer)",
             env!("CARGO_PKG_VERSION")
         ))
         .build()
@@ -96,22 +96,22 @@ pub fn install_schematic_from_catalog(
     if returned_id != Some(project_id) {
         return Err("ShroudEdit project response did not match the selected project".into());
     }
-    let is_schematic = project
+    let is_blueprint = project
         .get("project_types")
         .and_then(serde_json::Value::as_array)
         .is_some_and(|types| {
             types
                 .iter()
-                .any(|value| value.as_str() == Some("schematic"))
+                .any(|value| value.as_str() == Some("blueprint"))
         });
-    if !is_schematic {
-        return Err("The selected ShroudEdit project is not a schematic".into());
+    if !is_blueprint {
+        return Err("The selected ShroudEdit project is not a blueprint".into());
     }
 
     let version_response = client
         .get(format!("{base}/v3/version/{version_id}"))
         .send()
-        .map_err(|error| format!("Could not load schematic version metadata: {error}"))?;
+        .map_err(|error| format!("Could not load blueprint version metadata: {error}"))?;
     crate::check_update_cancelled(root)?;
     if !version_response.status().is_success() {
         return Err(format!(
@@ -123,7 +123,7 @@ pub fn install_schematic_from_catalog(
         .json()
         .map_err(|error| format!("Invalid ShroudEdit version response: {error}"))?;
     if version.id != version_id || version.project_id != project_id {
-        return Err("Schematic version does not belong to the selected project".into());
+        return Err("blueprint version does not belong to the selected project".into());
     }
     crate::set_update_item_state::record_catalog_version(
         root,
@@ -143,32 +143,32 @@ pub fn install_schematic_from_catalog(
                 .iter()
                 .find(|file| file.filename.to_ascii_lowercase().ends_with(".sfbp"))
         })
-        .ok_or("This version has no .sfbp schematic file")?;
+        .ok_or("This version has no .sfbp blueprint file")?;
     if !file.url.starts_with("https://")
         || file.size == 0
-        || file.size > shroudforge_schematics::validate_schematic_v8::MAX_BYTES as u64
+        || file.size > shroudforge_blueprints::validate_blueprint_v8::MAX_BYTES as u64
     {
-        return Err("Schematic file URL or size is invalid".into());
+        return Err("blueprint file URL or size is invalid".into());
     }
     let mut hasher = ModHashVerifier::new(&file.hashes)?;
     let download_client = reqwest::Client::builder()
         .timeout(Duration::from_secs(60))
         .connect_timeout(Duration::from_secs(15))
         .user_agent(format!(
-            "ShroudForge/{} (schematic-importer)",
+            "ShroudForge/{} (blueprint-importer)",
             env!("CARGO_PKG_VERSION")
         ))
         .build()
         .map_err(|error| error.to_string())?;
-    let staging_dir = shroudforge_loader_config::paths::updates_dir(root).join("schematic-staging");
+    let staging_dir = shroudforge_loader_config::paths::updates_dir(root).join("blueprint-staging");
     fs::create_dir_all(&staging_dir)
-        .map_err(|error| format!("Could not prepare schematic download staging: {error}"))?;
+        .map_err(|error| format!("Could not prepare blueprint download staging: {error}"))?;
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let temporary = staging_dir.join(format!("schematic-{}-{stamp}.download", std::process::id()));
-    let mut download = TemporarySchematic::create(temporary)?;
+    let temporary = staging_dir.join(format!("blueprint-{}-{stamp}.download", std::process::id()));
+    let mut download = Temporaryblueprint::create(temporary)?;
     crate::set_active_queue_item_state(
         root,
         queue_item_id,
@@ -179,7 +179,7 @@ pub fn install_schematic_from_catalog(
         root,
         Some(queue_item_id),
         download_client.get(&file.url),
-        shroudforge_schematics::validate_schematic_v8::MAX_BYTES as u64,
+        shroudforge_blueprints::validate_blueprint_v8::MAX_BYTES as u64,
         Duration::from_secs(30),
         "Blueprint download",
         "Blueprint exceeds 256 MiB",
@@ -195,7 +195,7 @@ pub fn install_schematic_from_catalog(
     )?;
     crate::check_update_cancelled(root)?;
     if downloaded_bytes != file.size {
-        return Err("Downloaded schematic size does not match ShroudEdit version metadata".into());
+        return Err("Downloaded blueprint size does not match ShroudEdit version metadata".into());
     }
     download.close()?;
     hasher.verify()?;
@@ -212,8 +212,8 @@ pub fn install_schematic_from_catalog(
         .and_then(serde_json::Value::as_str)
         .unwrap_or(project_id);
     let downloaded_bytes = fs::read(&download.path)
-        .map_err(|error| format!("Could not read verified schematic download: {error}"))?;
-    let name = shroudforge_schematics::schematic_library::import_catalog_data(
+        .map_err(|error| format!("Could not read verified blueprint download: {error}"))?;
+    let name = shroudforge_blueprints::blueprint_library::import_catalog_data(
         root,
         &downloaded_bytes,
         project_id,

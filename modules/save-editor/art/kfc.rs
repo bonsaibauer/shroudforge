@@ -1,6 +1,6 @@
 //! Kiln extraction contract using the repository's existing read-only KFC parser.
 use super::{Error, ErrorCode, Result};
-use ::kfc::{
+use kfc::{
     container::{KFCFile, KFCReader},
     guid::ContentHash as ParserHash,
 };

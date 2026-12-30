@@ -1,18 +1,16 @@
-export type ThemeId = 'standard' | 'flameborn' | 'frostwing' | 'embervale'
-export type AnimatedThemeId = Extract<ThemeId, 'flameborn' | 'frostwing'>
+// Register new themes here, then add their locale strings, CSS preset and config validation.
+export const themeIds = ['embervale'] as const
+export type ThemeId = (typeof themeIds)[number]
 export type ThemeTarget = 'client' | 'server'
+
+export function isThemeId(value: unknown): value is ThemeId {
+  return typeof value === 'string' && (themeIds as readonly string[]).includes(value)
+}
 
 export function themeForTarget(
   preferences: Record<string, unknown> | undefined,
   target: ThemeTarget,
 ): ThemeId {
   const value = preferences?.[target === 'client' ? 'clientTheme' : 'serverTheme']
-  if (value === 'embervale') return value
-  if (target === 'client')
-    return value === 'standard' || value === 'flameborn' ? value : 'flameborn'
-  return value === 'standard' || value === 'frostwing' ? value : 'frostwing'
-}
-
-export function isAnimatedTheme(value: unknown): value is AnimatedThemeId {
-  return value === 'flameborn' || value === 'frostwing'
+  return isThemeId(value) ? value : themeIds[0]
 }

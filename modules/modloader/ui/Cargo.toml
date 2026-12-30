@@ -20,7 +20,7 @@ shroudforge-ui-resources.workspace = true
 shroudforge-release-feed.workspace = true
 shroudforge-player-name.workspace = true
 shroudforge-runtime-diagnostics = { path = "../../runtime-diagnostics" }
-shroudforge-schematics.workspace = true
+shroudforge-blueprints.workspace = true
 shroudforge-save-editor = { path = "../../save-editor" }
 semver.workspace = true
 serde.workspace = true
@@ -28,6 +28,7 @@ serde_json.workspace = true
 sha2 = "0.10"
 base64 = "0.22"
 shroudforge-package.workspace = true
+shroudforge-updater = { path = "../../updater" }
 shroudforge-window-management.workspace = true
 shroudforge-steam-networking = { path = "../../transport" }
 

@@ -4,6 +4,7 @@ import { useI18n } from '../../ui-resources/i18n'
 import { canLeaveSaveEditor } from '../../save-editor/ui/editor/kiln/pending'
 import type { PageId, Snapshot } from './ui-snapshot'
 import { ClientProfiles } from './client-profiles'
+import { themeForTarget } from './themes/theme-types'
 import type { CommandResult } from '../../notifications/ui/notification-types'
 
 type Entry = { id: string; root: string; server: boolean; name?: string; profile?: Profile }
@@ -16,6 +17,7 @@ export const isDesktop = !!invoke
 export type DesktopTargets = {
   session: number
   runtimeP2p: boolean
+  busy: boolean
   openingPage?: PageId
   entries: Entry[]
   index: number
@@ -57,6 +59,11 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
     try {
       const initial = await invoke<Snapshot>('select_installation', { id, p2p })
       if (initial.installationId !== id) throw new Error(t('desktop.choose'))
+      window.__shroudforgeStartScreen?.configure(
+        initial.settings.reducedMotion,
+        undefined,
+        themeForTarget(initial.settings.modulePreferences?.themes, p2p || initial.installationTarget === 'server' ? 'server' : 'client'),
+      )
       const current = ++generation.current
       last.current[Number(initial.installationTarget === 'server')] = id
       let revision = 0
@@ -191,7 +198,7 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
     return () => { disposed = true; window.clearInterval(timer) }
   }, [profile])
   const targets: DesktopTargets = {
-    session, runtimeP2p, openingPage, index, entries, change,
+    session, runtimeP2p, openingPage, index, entries, busy, change,
     choose: (id, activate) => choose(id, activate, false,
       entries.find(entry => entry.id === id)?.server ? 'server-management' : 'play'),
     chooseRuntime: () => {
@@ -210,18 +217,7 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
     status: selected?.profile ? statuses[profileKey(selected.profile)] : undefined,
   }
   return <>
-    {index < 0 ? busy ? null : <main className="shell">
-      <div className="overlay"><div className="modal server-admin-modal">
-        <header><h2>ShroudForge</h2></header><div className="modal-body">
-        <p>{t('desktop.choose')}</p>
-        {entries.map(entry => <button key={entry.id} disabled={busy} className="button" onClick={() => choose(entry.id)}>{entry.root}</button>)}
-        <div className="inline-actions">
-          <button className="button" disabled={busy} onClick={() => load(true)}>{t('updater.root.choose')}</button>
-          <button className="button" disabled={busy} onClick={() => setRemote(true)}>{t('nav.serverManagement')}</button>
-          <button className="button ghost" onClick={() => window.close()}>{t('common.close')}</button>
-        </div>
-      </div></div></div>
-    </main> : <DesktopContext.Provider value={targets}>{children(targets)}</DesktopContext.Provider>}
+    <DesktopContext.Provider value={targets}>{children(targets)}</DesktopContext.Provider>
     {remote && invoke && <ServerConnection invoke={invoke} operation={serverOperation} catalog={catalog} ids={ids} initial={remote === true ? undefined : remote}
       onStatus={(profile, status) => setStatuses(current => ({ ...current, [profileKey(profile)]: status }))}
       saved={id => { setRemote(false); void load(false, id) }} close={() => { setRemote(false); setServerOperation(undefined) }} />}
@@ -236,7 +232,7 @@ export function DesktopClientProfiles({ targets, snapshot, children }: {
   snapshot: Snapshot
   children: (profilePicker?: ReactNode) => ReactNode
 }) {
-  if (!invoke || !targets || targets.runtimeP2p || targets.entries[targets.index]?.server) return children()
+  if (!invoke || !targets || targets.index < 0 || targets.runtimeP2p || targets.entries[targets.index]?.server) return children()
   return <ClientProfiles targets={targets} snapshot={snapshot} invoke={invoke}>{children}</ClientProfiles>
 }
 

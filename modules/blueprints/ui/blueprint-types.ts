@@ -1,4 +1,4 @@
-export type SchematicInfo = {
+export type BlueprintInfo = {
   name: string
   image: string | null
   source: 'local' | 'shroudedit' | string

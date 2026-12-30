@@ -4,7 +4,7 @@ pub use crate::install_catalog_mod::{
     ServerModPackage, install_catalog_content, install_mod_from_catalog,
     install_modpack_from_catalog, verify_catalog_dependencies, with_server_catalog_packages,
 };
-pub use crate::install_catalog_schematic::install_schematic_from_catalog;
+pub use crate::install_catalog_blueprint::install_blueprint_from_catalog;
 pub use crate::mod_package::{
     ApiVersion, ApiVersionFile, MAX_ARCHIVE_ENTRIES, MAX_EXTRACTED_BYTES, MAX_MOD_BYTES,
     ResolveContentPlan, ResolvedContent,

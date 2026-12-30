@@ -117,7 +117,7 @@ impl Format {
 
 /// Decode through the repository's existing texture codec.
 pub fn decode(fmt: Format, w: u32, h: u32, data: &[u8]) -> Result<Rgba> {
-    use ::kfc::content::image::{PixelFormat, decode};
+    use kfc::content::image::{decode, PixelFormat};
     let pixel = match fmt {
         Format::Rgba8 => PixelFormat::R8G8B8A8_unorm,
         Format::Bgra8 => PixelFormat::B8G8R8A8_unorm,

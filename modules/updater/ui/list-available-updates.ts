@@ -2,7 +2,7 @@ import type { TranslationKey } from '../../ui-resources/i18n'
 import type { AvailableUpdate } from './show-update-queue'
 import type { UpdateQueue, UpdateQueueItem, UpdaterViewData } from './update-types'
 
-type AvailableData = Pick<UpdaterViewData, 'release' | 'modUpdates' | 'schematicUpdates' | 'modpackUpdates'>
+type AvailableData = Pick<UpdaterViewData, 'release' | 'modUpdates' | 'BlueprintUpdates' | 'modpackUpdates'>
 
 export function listAvailableUpdates(data: AvailableData, t: (key: TranslationKey) => string): AvailableUpdate[] {
   const available: AvailableUpdate[] = []
@@ -18,11 +18,11 @@ export function listAvailableUpdates(data: AvailableData, t: (key: TranslationKe
       version: `${update.currentVersion || ''} → ${update.latestVersion || update.latestVersionId}`, selected: false, state: 'available', payload: { versionId: update.latestVersionId } },
     command: 'update-mod', payload: { modId: update.modId, title: update.name || update.modId, versionId: update.latestVersionId },
   })
-  for (const update of data.schematicUpdates || []) available.push({
-    item: { id: `schematic-update:${update.projectId}`, kind: 'schematic', title: update.name,
+  for (const update of data.BlueprintUpdates || []) available.push({
+    item: { id: `blueprint-update:${update.projectId}`, kind: 'blueprint', title: update.name,
       version: `${update.currentVersionId} → ${update.latestVersion || update.latestVersionId}`, selected: false, state: 'available', payload: { versionId: update.latestVersionId } },
-    command: 'update-schematic', payload: { projectId: update.projectId, versionId: update.latestVersionId, title: update.name },
-    blocked: update.modified ? t('updates.schematics.modified') : undefined,
+    command: 'update-blueprint', payload: { projectId: update.projectId, versionId: update.latestVersionId, title: update.name },
+    blocked: update.modified ? t('updates.blueprints.modified') : undefined,
   })
   for (const update of data.modpackUpdates || []) available.push({
     item: { id: `modpack-update:${update.projectId}`, kind: 'modpack', title: update.name,

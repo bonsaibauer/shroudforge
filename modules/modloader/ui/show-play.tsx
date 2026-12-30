@@ -3,12 +3,23 @@ import { useI18n } from '../../ui-resources/i18n'
 import { Icon } from '../../ui-resources/show-icon'
 import type { Catalog, UpdaterCommand } from '../../updater/ui/update-types'
 import { CatalogIcon } from '../../updater/ui/show-catalog-icon'
+import type { ThemeId } from './themes/theme-types'
+import hammer from '../../../assets/shroudedit-hammer.png'
+
+export function PlayTransitionOverlay({ leaving, theme }: { leaving: boolean; theme: ThemeId }) {
+  return <div className={`play-transition-overlay${leaving ? ' is-leaving' : ''}`} data-theme={theme} aria-hidden="true">
+    <div className="play-transition-emblem"><img src={hammer} alt="" draggable={false} /></div>
+    <div className="play-transition-wordmark"><strong>ShroudForge</strong><small>Modloader</small></div>
+  </div>
+}
 
 export function PlayPage({
   catalog,
   profilePicker,
   playOptions,
+  notices,
   launchControls,
+  setupMenu = false,
   openInstalled,
   openDiscover,
   openUpdates,
@@ -18,7 +29,9 @@ export function PlayPage({
   catalog?: Catalog
   profilePicker?: ReactNode
   playOptions: ReactNode
+  notices?: ReactNode
   launchControls: ReactNode
+  setupMenu?: boolean
   openInstalled?: () => void
   openDiscover?: (projectId?: string) => void
   openUpdates?: () => void
@@ -47,14 +60,24 @@ export function PlayPage({
           </linearGradient>
         </defs>
       </svg>
-      <div className="play-hero">
+      <div className={`play-hero${setupMenu ? ' play-setup-hero' : ''}`}>
+        {notices}
         <header className="play-intro">
-          <p className="play-eyebrow">{t('play.eyebrow')}</p>
-          <h1>{t('play.title')}</h1>
-          <p className="play-subtitle">{t('play.subtitle')}</p>
+          {setupMenu ? <>
+            <div className="setup-menu-emblem"><img src={hammer} alt="" aria-hidden="true" /></div>
+            <p className="play-eyebrow">ShroudForge</p>
+            <h1>{t('desktop.choose')}</h1>
+            <p className="play-subtitle">{t('play.subtitle')}</p>
+          </> : <>
+            <p className="play-eyebrow">{t('play.eyebrow')}</p>
+            <h1>{t('play.title')}</h1>
+            <p className="play-subtitle">{t('play.subtitle')}</p>
+          </>}
         </header>
         <div className="play-actions">
-          <div className="play-start-card"><span className="play-runtime-title">Enshrouded</span>{launchControls}</div>
+          <div className={`play-start-card${setupMenu ? ' setup-menu-card' : ''}`}>
+            {!setupMenu && <span className="play-runtime-title">Enshrouded</span>}{launchControls}
+          </div>
           <button type="button" className="play-action" disabled={!openInstalled} onClick={openInstalled}>
             <Icon name="launcher-layers" />
             <span><strong>{t('play.manageMods')}</strong><small>{t('play.modsDescription')}</small></span>

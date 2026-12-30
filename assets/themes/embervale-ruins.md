@@ -16,6 +16,8 @@ The launch card uses a separate panorama, `embervale-launch-ruins.jpg`. It was r
 
 The market, vault, forge, watchtower, library and hall JPEGs are individual crops of the six-panel ImageGen artwork made for the Embervale showcase. The theme assigns these as right-aligned backgrounds with dark overlays for readability. Each route keeps the same shared layout and controls.
 
+The sidebar uses a portrait ImageGen companion to the original ruins illustration, with low-contrast distant arches and an open canopy in muted teal. The translucent overlay keeps the navigation legible above the scene. The start screen uses the existing wide ruins illustration and menu material.
+
 ## Brand export
 
 The active template uses the existing blue hammer from assets/shroudedit-hammer.png. embervale-brand.svg combines that original image with editable ivory serif text and the tracked MODLOADER caption. The application renders its wordmark as live text through the shared Brand component.

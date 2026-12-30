@@ -102,7 +102,7 @@ function renderCards(s){
     const isActive=blueprint.name===activeName;
     const card=document.createElement('article');
     card.className='card blueprint-card'+(isActive?' active':'')+(selectedPending===blueprint.name?' pending':'');
-    card.title='Click to select this schematic';
+    card.title='Click to select this blueprint';
     card.tabIndex=0;
     card.setAttribute('aria-pressed',String(isActive));
     const thumb=document.createElement('div');

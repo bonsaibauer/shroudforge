@@ -202,7 +202,7 @@ export function CatalogProjectPage({
   const projectIsServer = projectType === 'server' || project?.projectTypes.includes('server')
   const projectLinks = project ? safeLinks(project) : []
   const hasSidebar = projectLinks.length > 0 || !projectIsServer || Boolean(project?.dependencies.length)
-  const canInstall = projectType === 'mod' || projectType === 'schematic' || projectType === 'modpack'
+  const canInstall = projectType === 'mod' || projectType === 'blueprint' || projectType === 'modpack'
   const latestVersion = versions[0]
 
   const toggleVersionFilter = (key: 'gameVersion' | 'platform', value: string) => {
@@ -280,8 +280,8 @@ export function CatalogProjectPage({
       ? t('updates.mods.available')
       : action === 'change'
         ? t('discover.detail.updateVersion')
-        : projectType === 'schematic'
-          ? t('schematics.import')
+        : projectType === 'blueprint'
+          ? t('blueprints.import')
           : projectType === 'modpack'
             ? t('discover.detail.installPack')
             : t('common.install')
@@ -341,9 +341,9 @@ export function CatalogProjectPage({
               onJoin={(url) => onOpenLink(url)}
             />
           )}
-          {(projectType === 'schematic' || project.projectTypes.includes('schematic')) && project.schematic && (
-            <section className="discover-project-data" aria-label={t('discover.detail.schematicDetails')}>
-              {serverFields(project.schematic).map(([key, value]) => (
+          {(projectType === 'blueprint' || project.projectTypes.includes('blueprint')) && project.blueprint && (
+            <section className="discover-project-data" aria-label={t('discover.detail.blueprintDetails')}>
+              {serverFields(project.blueprint).map(([key, value]) => (
                 <div key={key}><span>{key.replaceAll('_', ' ')}</span><strong>{typeof value === 'object' ? JSON.stringify(value) : String(value)}</strong></div>
               ))}
             </section>

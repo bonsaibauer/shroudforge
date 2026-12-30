@@ -180,8 +180,8 @@ pub(crate) fn save_setting_to(
                 | "refreshIntervalMinutes"
         ),
         "worldEditor" => matches!(key, "enabled" | "toggleKey" | "refreshMilliseconds"),
-        "schematics" => matches!(key, "enabled" | "conversionMode"),
-        "themes" => matches!(key, "clientTheme" | "serverTheme" | "christmas"),
+        "blueprints" => matches!(key, "enabled" | "conversionMode"),
+        "themes" => matches!(key, "clientTheme" | "serverTheme"),
         "network" => matches!(key, "enabled" | "serverSteamId" | "allowedClientSteamIds"),
         "gameProfileDiscovery" => key == "enabled",
         "runtimeDiagnostics" => matches!(
@@ -215,24 +215,21 @@ pub(crate) fn save_setting_to(
             remote_config,
         );
     }
-    if module == "schematics"
+    if module == "blueprints"
         && key == "conversionMode"
         && !matches!(setting.as_str(), Some("manual" | "automatic"))
     {
-        return Err("schematic conversion mode must be manual or automatic".into());
+        return Err("blueprint conversion mode must be manual or automatic".into());
     }
     if matches!((module, key), ("themes", "clientTheme"))
-        && !matches!(setting.as_str(), Some("standard" | "flameborn" | "embervale"))
+        && !matches!(setting.as_str(), Some("embervale"))
     {
-        return Err("client theme must be standard, flameborn or embervale".into());
+        return Err("client theme must be embervale".into());
     }
     if matches!((module, key), ("themes", "serverTheme"))
-        && !matches!(setting.as_str(), Some("standard" | "frostwing" | "embervale"))
+        && !matches!(setting.as_str(), Some("embervale"))
     {
-        return Err("server theme must be standard, frostwing or embervale".into());
-    }
-    if matches!((module, key), ("themes", "christmas")) && !setting.is_boolean() {
-        return Err("christmas theme setting must be boolean".into());
+        return Err("server theme must be embervale".into());
     }
     if module == "updates"
         && key == "enabled"
@@ -416,19 +413,19 @@ mod tests {
     }
 
     #[test]
-    fn schematics_conversion_mode_accepts_manual_or_automatic_only() {
+    fn blueprints_conversion_mode_accepts_manual_or_automatic_only() {
         let root = tempfile::tempdir().unwrap();
         for mode in ["manual", "automatic"] {
             save_setting(
                 root.path(),
                 "module",
-                Some("schematics"),
+                Some("blueprints"),
                 "conversionMode",
                 &json!(mode),
             )
             .unwrap();
             let saved = shroudforge_loader_config::config::read_loader(root.path()).unwrap();
-            assert_eq!(saved["modules"]["schematics"]["conversionMode"], mode);
+            assert_eq!(saved["modules"]["blueprints"]["conversionMode"], mode);
         }
         let path = shroudforge_loader_config::paths::loader_config(root.path());
         let before = std::fs::read(&path).unwrap();
@@ -437,7 +434,7 @@ mod tests {
                 save_setting(
                     root.path(),
                     "module",
-                    Some("schematics"),
+                    Some("blueprints"),
                     "conversionMode",
                     &invalid,
                 )

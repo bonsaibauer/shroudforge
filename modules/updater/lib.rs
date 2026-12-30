@@ -28,12 +28,15 @@ pub use mod_installation_requests::*;
 mod download_response_body;
 pub mod installation;
 
-#[path = "mod-installation/install_catalog_schematic.rs"]
-mod install_catalog_schematic;
+#[path = "mod-installation/install_catalog_blueprint.rs"]
+mod install_catalog_blueprint;
 #[path = "mod-installation/install_modpack.rs"]
 mod install_modpack;
 #[path = "mod-installation/read_modpack.rs"]
 mod read_modpack;
+#[path = "mod-installation/local_package_import.rs"]
+mod local_package_import;
+pub use local_package_import::import_local_package;
 
 #[path = "windows/entry.rs"]
 mod windows_entry;
@@ -227,8 +230,8 @@ pub fn run_request(
             | "start-update-queue"
             | "cancel-update"
             | "recycle-game-asset-backups"
-            | "convert-schematic"
-            | "convert-automatic-schematics"
+            | "convert-blueprint"
+            | "convert-automatic-blueprints"
     ) && let Err(error) = updates_module_status(root)
     {
         let disabled = error == UPDATE_MODULE_DISABLED_MESSAGE;
@@ -290,7 +293,7 @@ pub fn run_request(
             for check in [
                 "check-system-update",
                 "check-mod-updates",
-                "check-schematic-updates",
+                "check-blueprint-updates",
                 "check-modpack-updates",
             ] {
                 if let Err(error) =
@@ -305,9 +308,9 @@ pub fn run_request(
                 Err(errors.join("; "))
             }
         }
-        "check-schematic-updates" | "check-modpack-updates" => {
-            let content_type = if command == "check-schematic-updates" {
-                "schematic"
+        "check-blueprint-updates" | "check-modpack-updates" => {
+            let content_type = if command == "check-blueprint-updates" {
+                "blueprint"
             } else {
                 "modpack"
             };
@@ -500,9 +503,9 @@ pub fn run_request(
                 serde_json::json!({"started":request["start"] == true,"successMessage":if request["start"] == true {"updates.queue.started"} else {"mod.update.queued"},"message":format!("Update accepted for {mod_id}.")}),
             )
         })(),
-        "update-schematic" | "update-modpack" => (|| {
-            let content_type = if command == "update-schematic" {
-                "schematic"
+        "update-blueprint" | "update-modpack" => (|| {
+            let content_type = if command == "update-blueprint" {
+                "blueprint"
             } else {
                 "modpack"
             };
@@ -661,13 +664,13 @@ pub fn run_request(
             recycle_bin::recycle_game_asset_backups(root, target)
                 .map(|entry| serde_json::json!({"entry":entry}))
         }
-        "convert-schematic" => {
+        "convert-blueprint" => {
             let name = request_string(request, "id")?;
-            recycle_bin::convert_schematic_to_latest(root, name).map(
-                |()| serde_json::json!({"converted":true,"successMessage":"schematics.updated"}),
+            recycle_bin::convert_blueprint_to_latest(root, name).map(
+                |()| serde_json::json!({"converted":true,"successMessage":"blueprints.updated"}),
             )
         }
-        "convert-automatic-schematics" => recycle_bin::convert_automatic_schematics(root)
+        "convert-automatic-blueprints" => recycle_bin::convert_automatic_blueprints(root)
             .map(|()| serde_json::json!({"converted":true})),
         "recycle-bin-list" => (|| {
             let entries = recycle_bin::list_entries(root)?;

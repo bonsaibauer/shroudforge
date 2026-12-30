@@ -1,8 +1,8 @@
 //! Kiln's editor display-name extraction using the migrated reflected resource views.
 use super::{
-    Error, ErrorCode, GameData, Result,
     blob::{Decoder, Value},
-    kfc::{ContentHash, fnv1a32, i32_at, u32_at},
+    kfc::{fnv1a32, i32_at, u32_at, ContentHash},
+    Error, ErrorCode, GameData, Result,
 };
 use serde::Serialize;
 use std::collections::BTreeMap;

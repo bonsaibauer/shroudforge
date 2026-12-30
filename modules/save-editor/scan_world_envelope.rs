@@ -45,7 +45,7 @@ const MAX_VOXEL_BLOB_BYTES: usize = 0x00A0_0000;
 const MAX_SCAN_DEPTH: usize = 8;
 const MAX_SCANNED_FILES: usize = 64;
 const VOXEL_V6_HEADER_BYTES: usize = 1 + 256 * 16; // version byte + 256 x 16B material GUIDs
-// Even a uniform chunk needs an 8-byte key and 64 one-byte descriptors.
+                                                   // Even a uniform chunk needs an 8-byte key and 64 one-byte descriptors.
 const MAX_CHUNKS_PER_BASE: usize = (MAX_VOXEL_BLOB_BYTES - VOXEL_V6_HEADER_BYTES) / (8 + 64);
 const MAX_UNIQUE_CHUNKS: usize = 262_144;
 const MAX_BRICK_PAYLOAD_LEN: usize = 2_048;

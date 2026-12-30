@@ -337,7 +337,7 @@ fn handle_command(
         }
         "check-all-updates"
         | "check-mod-updates"
-        | "check-schematic-updates"
+        | "check-blueprint-updates"
         | "check-modpack-updates" => {
             let check_command = command["command"]
                 .as_str()
@@ -422,7 +422,7 @@ fn updater_request(root: &Path, command: &serde_json::Value) -> serde_json::Valu
         "remove-update-queue-item" => {
             request["id"] = command["key"].clone();
         }
-        "search-catalog" | "install-mod" | "update-mod" | "update-schematic" | "update-modpack" => {
+        "search-catalog" | "install-mod" | "update-mod" | "update-blueprint" | "update-modpack" => {
             let config = shroudforge_loader_config::config::read_loader(root).unwrap_or_default();
             request["provider"] =
                 config
@@ -561,8 +561,8 @@ fn read_snapshot(
         ),
         "modUpdates": config.pointer("/modules/updates/mods/latestUpdates").cloned().unwrap_or_else(|| serde_json::json!([])),
         "modCheckResult": config.pointer("/modules/updates/mods/lastCheckResult").cloned(),
-        "schematicUpdates": config.pointer("/modules/updates/schematics/latestUpdates").cloned().unwrap_or_else(|| serde_json::json!([])),
-        "schematicCheckResult": config.pointer("/modules/updates/schematics/lastCheckResult").cloned(),
+        "BlueprintUpdates": config.pointer("/modules/updates/blueprints/latestUpdates").cloned().unwrap_or_else(|| serde_json::json!([])),
+        "blueprintCheckResult": config.pointer("/modules/updates/blueprints/lastCheckResult").cloned(),
         "modpackUpdates": config.pointer("/modules/updates/modpacks/latestUpdates").cloned().unwrap_or_else(|| serde_json::json!([])),
         "modpackCheckResult": config.pointer("/modules/updates/modpacks/lastCheckResult").cloned(),
         "modCheckRunning": mod_check_running.lock().is_ok_and(|value| *value),

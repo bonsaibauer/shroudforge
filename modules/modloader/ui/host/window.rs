@@ -405,6 +405,13 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
         env!("CARGO_MANIFEST_DIR"),
         "/../../../build/ui/modloader/index.html"
     ));
+    let startup_theme_key = if arguments.server
+        || announcement_config["modules"]["modloaderUi"]["remoteTarget"] == "server"
+    {
+        "serverTheme"
+    } else {
+        "clientTheme"
+    };
     let webview = shroudforge_ui_resources::with_embedded_document(
         WebViewBuilder::new_with_web_context(&mut web_context),
         html.as_bytes(),
@@ -416,6 +423,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
             "visible": arguments.desktop,
             "reducedMotion": announcement_config.pointer("/general/reducedMotion")
                 .and_then(serde_json::Value::as_bool).unwrap_or(false),
+            "theme": announcement_config["modules"]["themes"][startup_theme_key].as_str(),
         })
     ))
     .with_ipc_handler(handler)
@@ -764,7 +772,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                     if result.operation.starts_with("recycle-bin-")
                         || matches!(
                             result.operation.as_str(),
-                            "convert-schematic" | "convert-automatic-schematics"
+                            "convert-blueprint" | "convert-automatic-blueprints"
                         )
                     {
                         let unavailable = result.result.as_ref().err().is_some_and(|error| {
@@ -784,11 +792,11 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                                 "recycle-bin-empty" => {
                                     ("Empty recycle bin", "recycleBin.emptied")
                                 }
-                                "convert-schematic" => {
-                                    ("Convert schematic", "schematics.updated")
+                                "convert-blueprint" => {
+                                    ("Convert blueprint", "blueprints.updated")
                                 }
-                                "convert-automatic-schematics" => {
-                                    ("Convert schematics", "schematics.updated")
+                                "convert-automatic-blueprints" => {
+                                    ("Convert blueprints", "blueprints.updated")
                                 }
                                 _ => (
                                     "Load recycle bin",
@@ -1287,16 +1295,31 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             &webview,
                             &mut next_refresh,
                         ),
-                        Command::ManageSchematic(action, id, value, request_id) => {
-                            let result = super::manage_schematic::manage_schematic(&arguments.root, &action, &id, &value);
+                        Command::Manageblueprint(action, id, value, request_id) => {
+                            let result = super::manage_blueprint::manage_blueprint(&arguments.root, &action, &id, &value);
                             report_command_result(
                                 &arguments.root,
                                 &webview,
                                 &request_id,
-                                "Schematics",
+                                "blueprints",
                                 &action,
                                 result,
-                                "schematics.updated",
+                                "blueprints.updated",
+                                None,
+                                false,
+                            );
+                            next_refresh = Instant::now();
+                        }
+                        Command::ImportLocalPackage(kind, value, request_id) => {
+                            let result = super::import_package::import_package(&arguments.root, &kind, &value).map(|_| ());
+                            report_command_result(
+                                &arguments.root,
+                                &webview,
+                                &request_id,
+                                "installed",
+                                "import-package",
+                                result,
+                                "mod.install.succeeded",
                                 None,
                                 false,
                             );
@@ -1335,7 +1358,7 @@ pub(crate) fn run_with_arguments(arguments: Arguments) -> Result<(), Box<dyn std
                             }
                             if matches!(
                                 request["command"].as_str(),
-                                Some("search-catalog" | "load-catalog-project" | "preview-modpack" | "install-mod" | "install-mods" | "update-mod" | "update-schematic" | "update-modpack")
+                                Some("search-catalog" | "load-catalog-project" | "preview-modpack" | "install-mod" | "install-mods" | "update-mod" | "update-blueprint" | "update-modpack")
                             ) {
                                 request["provider"] = active_provider.clone();
                             }

@@ -19,7 +19,10 @@ pub fn snapshot(root: &Path) -> Result<Value, String> {
     Ok(
         json!({"active":profiles["active"], "revision":profiles["revision"],
         "entries":profiles["entries"].as_array().ok_or("Invalid client profiles")?.iter()
-            .map(|entry| json!({"id":entry["id"],"name":entry["name"]})).collect::<Vec<_>>() }),
+            .map(|entry| json!({"id":entry["id"],"name":entry["name"],
+                "vanillaClient":if entry["id"] == profiles["active"] {
+                    config["modules"]["modloaderUi"]["vanillaClient"].as_bool().unwrap_or(false)
+                } else { entry["settings"]["vanillaClient"].as_bool().unwrap_or(false) }})).collect::<Vec<_>>() }),
     )
 }
 
@@ -160,7 +163,7 @@ pub fn change(
     action: &str,
     id: &str,
     name: &str,
-    prepare: impl FnOnce(&Value, &Path) -> Result<(), String>,
+    prepare: impl FnOnce(&Value, &Path, Option<&str>) -> Result<(), String>,
 ) -> Result<(), String> {
     if !root.join("enshrouded.exe").is_file() {
         return Err("Client profiles require a client installation".into());
@@ -195,6 +198,7 @@ pub fn change(
         }
         match action {
             "create" | "copy" => {
+                let copy_source_id = id.to_owned();
                 if entries.len() >= 64 {
                     return Err("At most 64 client profiles are supported".into());
                 }
@@ -225,11 +229,15 @@ pub fn change(
                     .to_string_lossy()
                     .into_owned();
                 let mut selected = if action == "copy" {
-                    current
+                    entries.iter().find(|entry| entry["id"] == copy_source_id)
+                        .map(|entry| entry["settings"].clone())
+                        .ok_or("Unknown source client profile")?
                 } else {
                     settings(&crate::config::read_loader_defaults()?)
                 };
-                let source = crate::paths::mods_dir(root);
+                let source = selected["modsPath"].as_str()
+                    .and_then(|path| crate::paths::storage_path(root, path))
+                    .unwrap_or_else(|| crate::paths::mods_dir(root));
                 if base
                     .canonicalize()
                     .map_err(|error| error.to_string())?
@@ -244,14 +252,17 @@ pub fn change(
                         safe_tree(&source)?;
                     }
                     copy_tree(&source, &temporary.path().join("mods"))?;
+                    let source_saves = crate::client_profile_saves::store(root, &copy_source_id)?;
+                    safe_tree(&source_saves)?;
+                    copy_tree(&source_saves, &temporary.path().join("saves"))?;
                 } else {
                     fs::create_dir(temporary.path().join("mods"))
                         .map_err(|error| error.to_string())?;
+                    crate::client_profile_saves::prepare_new(root, temporary.path(), false)?;
                 }
                 selected["modsPath"] = format!("shroudforge/client-profiles/{id}/mods").into();
-                crate::client_profile_saves::prepare_new(root, temporary.path(), action == "copy")?;
                 entries.push(json!({"id":id,"name":name,"settings":selected}));
-                prepare(entries.last().unwrap(), temporary.path())?;
+                prepare(entries.last().unwrap(), temporary.path(), (action == "copy").then_some(copy_source_id.as_str()))?;
                 created = Some(temporary.keep());
             }
             "rename" => {
@@ -260,6 +271,21 @@ pub fn change(
                     .find(|entry| entry["id"] == id)
                     .ok_or("Unknown client profile")?;
                 entry["name"] = name.into();
+            }
+            "mode" => {
+                let vanilla = match name {
+                    "vanilla" => true,
+                    "mods" => false,
+                    _ => return Err("Unknown client profile game mode".into()),
+                };
+                let entry = entries
+                    .iter_mut()
+                    .find(|entry| entry["id"] == id)
+                    .ok_or("Unknown client profile")?;
+                entry["settings"]["vanillaClient"] = vanilla.into();
+                if id == active {
+                    apply(config, &entry["settings"].clone());
+                }
             }
             "select" => {
                 if id == active {
@@ -313,7 +339,7 @@ pub fn change(
                 if source.exists() {
                     owned_profile_directory(root, &source)?;
                     safe_tree(&source)?;
-                    prepare(&entries[index], &source)?;
+                    prepare(&entries[index], &source, None)?;
                     removed = Some(source);
                 }
                 entries.remove(index);
@@ -328,8 +354,10 @@ pub fn change(
                 return Err("Client profile settings changed. Try again.".into());
             }
             stored["clientProfiles"] = config["clientProfiles"].clone();
-            if action == "select" {
+            if action == "select" || (action == "mode" && id == active) {
                 apply(stored, &settings(config));
+            }
+            if action == "select" {
                 for name in [
                     "refreshMod",
                     "installMod",

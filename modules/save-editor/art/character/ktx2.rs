@@ -106,7 +106,7 @@ fn dfd(vk: u32) -> Vec<u8> {
     d.extend_from_slice(&(4 + size).to_le_bytes());
     d.extend_from_slice(&0u32.to_le_bytes()); // vendorId 0 (Khronos), descriptorType 0 (basic)
     d.extend_from_slice(&(2u32 | (size << 16)).to_le_bytes()); // versionNumber 2, descriptorBlockSize
-    // colorModel, colorPrimaries BT709, transferFunction (2 sRGB, 1 linear), flags (straight alpha)
+                                                               // colorModel, colorPrimaries BT709, transferFunction (2 sRGB, 1 linear), flags (straight alpha)
     d.extend_from_slice(&[model, 1, if srgb { 2 } else { 1 }, 0]);
     let dim = (bd - 1) as u8;
     d.extend_from_slice(&[dim, dim, 0, 0]);

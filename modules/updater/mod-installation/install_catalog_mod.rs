@@ -39,8 +39,8 @@ pub fn install_catalog_content(
             queue_item_id,
             optional_mods,
         ),
-        "schematic" if update_mod_id.is_none() => {
-            crate::install_catalog_schematic::install_schematic_from_catalog(
+        "blueprint" if update_mod_id.is_none() => {
+            crate::install_catalog_blueprint::install_blueprint_from_catalog(
                 root,
                 provider,
                 project_id,
@@ -48,7 +48,7 @@ pub fn install_catalog_content(
                 queue_item_id,
             )
         }
-        "modpack" | "schematic" => Err("only mod projects can be updated".into()),
+        "modpack" | "blueprint" => Err("only mod projects can be updated".into()),
         _ => Err("unsupported ShroudEdit content type for installation".into()),
     }
 }

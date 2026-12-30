@@ -10,7 +10,7 @@ import type {
   BackupManagement,
   ModUpdate,
   ModUpdateCheckResult,
-  SchematicUpdate,
+  BlueprintUpdate,
   ModpackUpdate,
   Release,
   UpdateQueue,
@@ -28,8 +28,8 @@ type UpdaterSnapshot = {
   modUpdates?: ModUpdate[]
   modCheckResult?: ModUpdateCheckResult | null
   modCheckRunning?: boolean
-  schematicUpdates?: SchematicUpdate[]
-  schematicCheckResult?: ModUpdateCheckResult | null
+  BlueprintUpdates?: BlueprintUpdate[]
+  blueprintCheckResult?: ModUpdateCheckResult | null
   modpackUpdates?: ModpackUpdate[]
   modpackCheckResult?: ModUpdateCheckResult | null
   locale?: string
@@ -91,8 +91,8 @@ export function UpdaterApp() {
     modUpdates: snapshot.modUpdates,
     modCheckResult: snapshot.modCheckResult,
     modCheckRunning: snapshot.modCheckRunning,
-    schematicUpdates: snapshot.schematicUpdates,
-    schematicCheckResult: snapshot.schematicCheckResult,
+    BlueprintUpdates: snapshot.BlueprintUpdates,
+    blueprintCheckResult: snapshot.blueprintCheckResult,
     modpackUpdates: snapshot.modpackUpdates,
     modpackCheckResult: snapshot.modpackCheckResult,
   }

@@ -576,7 +576,7 @@ mod append_tests {
         update_update_queue(root.path(), |queue| {
             queue["items"] = json!([
                 {"id":"first","kind":"mod","title":"First","state":"waitingForGame","selected":true,"runId":"existing"},
-                {"id":"second","kind":"schematic","title":"Second","state":"queued","selected":true}
+                {"id":"second","kind":"blueprint","title":"Second","state":"queued","selected":true}
             ]);
             queue["run"] = json!({"state":"running","runId":"existing","itemIds":["first"],"activeItemId":"first"});
             Ok(())

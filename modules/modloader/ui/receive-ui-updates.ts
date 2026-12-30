@@ -6,10 +6,12 @@ import { useI18n } from '../../ui-resources/i18n'
 import type { Dispatch, SetStateAction } from 'react'
 import { Snapshot, PageId, startPageOptions } from './ui-snapshot'
 import type { CommandResult } from '../../notifications/ui/notification-types'
+import { themeForTarget, type ThemeTarget } from './themes/theme-types'
 
 type SetValue<T> = Dispatch<SetStateAction<T>>
 type UiUpdateActions = {
   data: Snapshot
+  themeTarget: ThemeTarget
   openingPage?: PageId
   setData: SetValue<Snapshot>
   setSettings: SetValue<Settings>
@@ -22,6 +24,7 @@ type UiUpdateActions = {
 
 export function useUiUpdates({
   data,
+  themeTarget,
   openingPage,
   setData,
   setSettings,
@@ -46,6 +49,7 @@ export function useUiUpdates({
   }, [data])
 
   useEffect(() => {
+    const themes = data.settings.modulePreferences?.themes
     const reduce = renderedOpening === undefined
       ? window.__shroudforgeStartup?.reducedMotion ?? data.settings.reducedMotion
       : data.settings.reducedMotion
@@ -53,8 +57,8 @@ export function useUiUpdates({
       'hide': t('common.close'),
       'minimize-window': t('common.minimize'),
       'toggle-maximize-window': t('common.maximize'),
-    })
-  }, [data.settings.reducedMotion, renderedOpening, t])
+    }, themes && themeForTarget(themes, themeTarget))
+  }, [data.settings.modulePreferences?.themes, data.settings.reducedMotion, renderedOpening, themeTarget, t])
 
   useEffect(() => {
     if (renderedOpening === undefined) return

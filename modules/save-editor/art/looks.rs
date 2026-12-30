@@ -16,8 +16,8 @@
 //! own tiles. Sounds are FramelessQOA (decoded here, the codec of `tools/kfc/kfc/sound.py`, docs/re/audio.md) or
 //! uncompressed PCM.
 
-use super::kfc::{ContentHash, Kfc, fnv1a32, guid_text, i32_at, u16_at, u32_at};
-use super::refl::{K_BLOB_ARRAY, TypeDb};
+use super::kfc::{fnv1a32, guid_text, i32_at, u16_at, u32_at, ContentHash, Kfc};
+use super::refl::{TypeDb, K_BLOB_ARRAY};
 use super::res::UiTexture;
 use crate::art::{Error, ErrorCode, Result};
 use std::collections::HashMap;
@@ -589,11 +589,10 @@ mod tests {
             two.extend_from_slice(&data[i * 8..i * 8 + 8]);
         }
         let st = decode_qoa(&two, 45, 2).unwrap();
-        assert!(
-            st.chunks_exact(2)
-                .zip(want)
-                .all(|(p, w)| p[0] == w && p[1] == w)
-        );
+        assert!(st
+            .chunks_exact(2)
+            .zip(want)
+            .all(|(p, w)| p[0] == w && p[1] == w));
     }
 
     #[test]

@@ -16,6 +16,18 @@
   let watchdog = 0
   let frame = 0
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  // Desktop has not selected an installation on the first frame. Remember the
+  // last painted palette as a hint until the authoritative snapshot arrives.
+  const desktopThemeHint = 'shroudforge-start-screen-theme'
+  if (window.__shroudforgeStartup?.theme) {
+    screen.dataset.theme = window.__shroudforgeStartup.theme
+  } else if (window.__TAURI__) {
+    screen.dataset.theme = 'embervale'
+    try {
+      const savedTheme = window.localStorage.getItem(desktopThemeHint)
+      if (savedTheme === 'embervale') screen.dataset.theme = savedTheme
+    } catch { /* The unthemed surface is available without storage. */ }
+  }
   const post = (command, payload = {}) =>
     window.__TAURI__ ? window.__shroudforgeDesktopPost?.({ command, ...payload })
       : window.ipc?.postMessage(JSON.stringify({ command, ...payload }))
@@ -100,7 +112,13 @@
       root.inert = true
       root.setAttribute('aria-busy', 'true')
     },
-    configure(reduce, labels) {
+    configure(reduce, labels, theme) {
+      if (theme && theme !== screen.dataset.theme) {
+        screen.dataset.theme = theme
+        if (window.__TAURI__) {
+          try { window.localStorage.setItem(desktopThemeHint, theme) } catch { /* Display hint only. */ }
+        }
+      }
       screen.classList.toggle('start-screen-reduced', reduce)
       for (const button of screen.querySelectorAll('[data-start-command]')) {
         const label = labels?.[button.dataset.startCommand]

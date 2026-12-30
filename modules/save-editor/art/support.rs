@@ -1,5 +1,5 @@
 //! Host services used by the migrated Kiln artwork extraction.
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{de::DeserializeOwned, Serialize};
 use std::{fmt, path::Path};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

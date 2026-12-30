@@ -175,10 +175,10 @@ export function UpdateQueuePanel({
                   <span className="update-queue-heading">
                     <strong title={title}>{title}{item.prerelease && <em className="release-channel-chip">{t('updates.prerelease.badge')}</em>}</strong>
                     {version && <small className="update-queue-version">{previousVersion}{version}</small>}
-                    {(['mod', 'modpack', 'schematic'].includes(item.kind) || (item.kind === 'maintenance' && item.required)) && <span className="compatibility-status">
-                      {t(item.kind === 'maintenance' ? 'updates.queue.migration' : item.kind === 'mod' ? 'discover.type.mod' : item.kind === 'modpack' ? 'discover.type.modpack' : 'discover.type.schematic')}
+                    {(['mod', 'modpack', 'blueprint'].includes(item.kind) || (item.kind === 'maintenance' && item.required)) && <span className="compatibility-status">
+                      {t(item.kind === 'maintenance' ? 'updates.queue.migration' : item.kind === 'mod' ? 'discover.type.mod' : item.kind === 'modpack' ? 'discover.type.modpack' : 'discover.type.blueprint')}
                     </span>}
-                    <span className={`compatibility-status ${waiting ? 'restart-required' : failed ? 'error' : completed ? 'ok' : 'waiting'}`} role="status">
+                    <span className={`compatibility-status ${waiting ? 'restart-required' : failed ? 'error' : completed ? 'ok' : item.state === 'available' ? 'available' : 'waiting'}`} role="status">
                       <Icon name={waiting ? 'refresh' : failed ? 'warning' : completed ? 'check' : active ? 'download' : 'updates'} />
                       {t(failed ? 'updater.failed' : completed && ['installer', 'maintenance'].includes(item.kind) && item.operation !== 'install-latest'
                         ? 'updates.queue.state.complete' : waiting && serverTarget

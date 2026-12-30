@@ -107,7 +107,7 @@ export function AdvancedSettingsEditor({
     debugConsole: 'settings.modules.debugConsole.title',
     worldEditor: 'settings.modules.worldEditor.title',
     modloaderUi: 'settings.modules.modloaderUi.title',
-    schematics: 'settings.modules.schematics.title',
+    blueprints: 'settings.modules.blueprints.title',
     wiki: 'settings.modules.serverTargetVisibility.moduleWiki',
     network: 'settings.modules.network.title',
     runtimeDiagnostics: 'settings.modules.runtimeDiagnostics.title',
@@ -277,7 +277,7 @@ export function ModulePreferencesEditor({
     ...worldEditorSettingsFields,
     ['modloaderUi', 'toggleKey', 'settings.modules.field.hotkey'],
     ['modloaderUi', 'refreshMilliseconds', 'settings.modules.field.refresh'],
-    ['schematics', 'conversionMode', 'settings.modules.schematics.conversionMode', ['automatic', 'manual']],
+    ['blueprints', 'conversionMode', 'settings.modules.blueprints.conversionMode', ['automatic', 'manual']],
     ['wiki', 'itemsPerPage', 'wiki.itemsPerPage', WIKI_PAGE_SIZE_OPTIONS.map(String)],
     ['wiki', 'refreshIntervalMinutes', 'settings.modules.field.wikiRefreshMinutes'],
   ]
@@ -286,7 +286,7 @@ export function ModulePreferencesEditor({
     visible: boolean,
   ) => postRequest('set-window-visibility', { module, visible })
   const moduleEnabled = (module: string) =>
-    prefs[module]?.enabled ?? (module === 'debugConsole' || module === 'wiki' || module === 'schematics')
+    prefs[module]?.enabled ?? (module === 'debugConsole' || module === 'wiki' || module === 'blueprints')
   const serverTargetSelected = prefs.modloaderUi?.remoteTarget === 'server'
   const target = serverTargetSelected ? 'server' : 'client'
   const targetUi = resolveUiTargetSettings(settings.targetUi)
@@ -337,7 +337,7 @@ export function ModulePreferencesEditor({
         change={change}
       />}
       <div className="settings-module-list">
-        {(['debugConsole', 'worldEditor', 'modloaderUi', 'schematics', 'wiki', 'runtimeDiagnostics'] as const)
+        {(['debugConsole', 'worldEditor', 'modloaderUi', 'blueprints', 'wiki', 'runtimeDiagnostics'] as const)
           .filter(visibleInTarget)
           .map((module) => (
           <Card key={module} title={t(`settings.modules.${module}.title`)}>
@@ -379,9 +379,9 @@ export function ModulePreferencesEditor({
                   {t('settings.modules.debugConsole.popupHint')}
                 </p>
               )}
-              {module === 'schematics' && (
+              {module === 'blueprints' && (
                 <p className="hint settings-module-hint">
-                  {t('settings.modules.schematics.conversionModeHint')}
+                  {t('settings.modules.blueprints.conversionModeHint')}
                 </p>
               )}
               {fields
@@ -426,7 +426,7 @@ export function ModulePreferencesEditor({
                                   )
                                 : key === 'conversionMode'
                                   ? t(
-                                      `settings.modules.schematics.conversionMode.${option}` as TranslationKey,
+                                      `settings.modules.blueprints.conversionMode.${option}` as TranslationKey,
                                     )
                                 : option}
                             </option>

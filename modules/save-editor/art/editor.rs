@@ -17,7 +17,7 @@ use super::kfc::Kfc;
 use super::looks::LookJob;
 use super::res::{FontFile, UiTexture};
 use super::texture;
-use super::work::{RunReport, run_parallel, write_file};
+use super::work::{run_parallel, write_file, RunReport};
 use crate::art::Progress;
 use crate::art::{Error, ErrorCode, Result};
 use std::collections::{BTreeMap, HashSet};

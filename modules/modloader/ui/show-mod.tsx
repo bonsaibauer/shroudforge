@@ -49,7 +49,6 @@ export function ModPage({
   remoteTarget,
   update,
   updateQueued,
-  onEnableRequest,
 }: {
   mod: ModInfo
   status?: { state: string; code?: string; detail: string }
@@ -57,11 +56,10 @@ export function ModPage({
   remoteTarget: 'client' | 'server'
   update?: ModUpdate
   updateQueued?: boolean
-  onEnableRequest?(requestId: string | void): void
 }) {
   const { t } = useI18n()
   const { enabled, values, save, updateSetting, setEnabled } =
-    useModSettings(mod, onEnableRequest)
+    useModSettings(mod)
   const groupedKeys = new Set(mod.groups.flatMap((group) => group.settings))
   const groups = [
     ...mod.groups,

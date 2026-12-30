@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::validate_schematic_v8;
+use crate::validate_blueprint_v8;
 
 const V7_MARKER: &str = "SHROUDFORGE_WORLD_BLUEPRINT_V7";
 const V8_SCHEMA: &str = "https://shroudforge.net/schemas/sfbp/8/manifest.schema.json";
@@ -16,17 +16,17 @@ pub struct Inspection {
 
 pub fn inspect(bytes: &[u8]) -> Inspection {
     let format_version = detect_version(bytes);
-    if bytes.len() > validate_schematic_v8::MAX_BYTES {
+    if bytes.len() > validate_blueprint_v8::MAX_BYTES {
         return Inspection {
             format_version,
             valid: false,
             convertible: false,
-            validation_error: Some("Schematic exceeds the 256 MiB size limit".into()),
+            validation_error: Some("blueprint exceeds the 256 MiB size limit".into()),
         };
     }
 
     match format_version {
-        Some(8) => match validate_schematic_v8::validate(bytes) {
+        Some(8) => match validate_blueprint_v8::validate(bytes) {
             Ok(_) => Inspection {
                 format_version,
                 valid: true,
@@ -92,8 +92,8 @@ pub fn convert_v7_to_v8(bytes: &[u8]) -> Result<Vec<u8>, String> {
     if bytes.is_empty() {
         return Err("SFBP file is empty".into());
     }
-    if bytes.len() > validate_schematic_v8::MAX_BYTES {
-        return Err("Schematic exceeds the 256 MiB size limit".into());
+    if bytes.len() > validate_blueprint_v8::MAX_BYTES {
+        return Err("blueprint exceeds the 256 MiB size limit".into());
     }
     let text = std::str::from_utf8(bytes).map_err(|_| "SFBP v7 must be UTF-8 text")?;
     let lines: Vec<_> = text
@@ -191,7 +191,7 @@ pub fn convert_v7_to_v8(bytes: &[u8]) -> Result<Vec<u8>, String> {
 
     let encoded = serde_json::to_vec(&blueprint)
         .map_err(|error| format!("Could not encode SFBP v8: {error}"))?;
-    validate_schematic_v8::validate(&encoded)?;
+    validate_blueprint_v8::validate(&encoded)?;
     Ok(encoded)
 }
 
@@ -299,7 +299,7 @@ mod tests {
         assert_eq!(value["props"][0]["position"], json!([0.5, 0.5, 0.5]));
         assert_eq!(value["props"][0]["templateUuidHighHex"], "fedcba9876543210");
         assert_eq!(value["props"][0]["templateUuidLowHex"], "0123456789abcdef");
-        assert!(validate_schematic_v8::validate(&converted).is_ok());
+        assert!(validate_blueprint_v8::validate(&converted).is_ok());
     }
 
     #[test]
@@ -311,11 +311,11 @@ mod tests {
         assert_eq!(value["voxels"]["dimensions"], json!([1, 1, 1]));
         assert_eq!(value["voxels"]["cells"], json!([42]));
         assert_eq!(value["voxels"]["coverage"], json!([2]));
-        assert!(validate_schematic_v8::validate(&converted).is_ok());
+        assert!(validate_blueprint_v8::validate(&converted).is_ok());
     }
 
     #[test]
-    fn inspects_current_older_and_unrecognized_schematic_files() {
+    fn inspects_current_older_and_unrecognized_blueprint_files() {
         let older = inspect(V7_PROPS);
         assert_eq!(older.format_version, Some(7));
         assert!(older.convertible);

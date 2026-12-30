@@ -24,6 +24,7 @@ import { ModPage, NativeModPage } from './show-mod'
 import { useUiUpdates } from './receive-ui-updates'
 import { ServerAdminVisual, TopBar } from './show-top-bar'
 import { Page } from './show-page'
+import { PlayTransitionOverlay } from './show-play'
 import { UiErrorBoundary } from './show-ui-error'
 import { compatibilityNavigationStatus } from './show-compatibility'
 import type { CompatibilityTab } from './show-compatibility'
@@ -35,15 +36,14 @@ import type { TranslationKey } from '../../ui-resources/i18n'
 import { DEFAULT_WIKI_CATEGORY } from '../../wiki/mediawiki-api'
 import { createRoot } from 'react-dom/client'
 import flyingDragon from '../../../assets/branding/new/shroudforge-dragon-flight.svg'
-import { ThemeEffects } from './themes/theme-effects'
 import {
   SentryConsentDialog,
   saveSentrySettings,
   SENTRY_CONSENT_VERSION,
   type ShroudForgeWelcomeMod,
 } from './show-sentry-settings'
-import { isAnimatedTheme, themeForTarget } from './themes/theme-types'
-import type { AnimatedThemeId, ThemeId } from './themes/theme-types'
+import { themeForTarget } from './themes/theme-types'
+import type { ThemeId } from './themes/theme-types'
 import type { ModUpdate, UpdaterCommand } from '../../updater/ui/update-types'
 import './styles.css'
 import './launcher-design.css'
@@ -71,10 +71,46 @@ function runtimeProblemMessage(code: RuntimeProblemCode | undefined): Translatio
 export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const { t, setLocale } = useI18n()
   const [data, setData] = useState<Snapshot>(empty)
+  const [settings, setSettings] = useState<Settings>(empty.settings)
   const remoteFiles = targets?.entries[targets.index]?.profile
-  const [page, setPage] = useState<PageId>(targets?.openingPage ?? (remoteFiles || targets?.runtimeP2p || targets?.entries[targets.index]?.server ? 'server-management' : 'news'))
+  const [page, setPage] = useState<PageId>(targets?.openingPage ?? (remoteFiles || targets?.runtimeP2p || targets?.entries[targets.index]?.server ? 'server-management' : 'play'))
+  const [playTransition, setPlayTransition] = useState<'idle' | 'loading' | 'leaving'>('idle')
+  const [pageMotion, setPageMotion] = useState<'idle' | 'leaving' | 'entering'>('idle')
+  const pageRef = useRef(page)
+  pageRef.current = page
+  const pageMotionSequence = useRef(0)
+  const pageMotionTimers = useRef<number[]>([])
+  const transitionToPage = (next: PageId) => {
+    if (next === pageRef.current) return
+    pageRef.current = next
+    const sequence = ++pageMotionSequence.current
+    pageMotionTimers.current.forEach(timer => window.clearTimeout(timer))
+    pageMotionTimers.current = []
+    if (next === 'play') setPlayTransition('loading')
+    setPageMotion('leaving')
+    const leaveDuration = settings.reducedMotion ? 0 : 120
+    pageMotionTimers.current.push(window.setTimeout(() => {
+      if (sequence !== pageMotionSequence.current) return
+      setPage(next)
+      setPageMotion('entering')
+      pageMotionTimers.current.push(window.setTimeout(() => {
+        if (sequence === pageMotionSequence.current) setPageMotion('idle')
+      }, settings.reducedMotion ? 0 : 220))
+    }, leaveDuration))
+  }
+  useEffect(() => () => pageMotionTimers.current.forEach(timer => window.clearTimeout(timer)), [])
+  useEffect(() => {
+    if (playTransition !== 'loading') return
+    const timer = window.setTimeout(() => setPlayTransition('leaving'), settings.reducedMotion ? 80 : 1400)
+    return () => window.clearTimeout(timer)
+  }, [playTransition, settings.reducedMotion])
+  useEffect(() => {
+    if (playTransition !== 'leaving') return
+    const timer = window.setTimeout(() => setPlayTransition('idle'), settings.reducedMotion ? 0 : 240)
+    return () => window.clearTimeout(timer)
+  }, [playTransition, settings.reducedMotion])
   const [discoverHomeRequest, setDiscoverHomeRequest] = useState(0)
-  const [installedTab, setInstalledTab] = useState<'mods' | 'schematics' | 'modpacks'>('mods')
+  const [installedTab, setInstalledTab] = useState<'mods' | 'blueprints' | 'modpacks'>('mods')
   const [selectedMod, setSelectedMod] = useState<string | null>(null)
   useDeckNavigation(data.deckMode === true, () => {
     const modal = document.querySelector<HTMLElement>('[aria-modal="true"]')
@@ -86,7 +122,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const [wikiCategory, setWikiCategory] = useState(DEFAULT_WIKI_CATEGORY)
   const [compatibilityTab, setCompatibilityTab] = useState<CompatibilityTab>('mod-detection')
   const [dismissedBannerKey, setDismissedBannerKey] = useState<string | null>(null)
-  const [settings, setSettings] = useState<Settings>(empty.settings)
   const [remoteTarget, setRemoteTarget] = useState<'client' | 'server'>(targets?.runtimeP2p || targets?.entries[targets.index]?.server ? 'server' : 'client')
   const [serverView, setServerView] = useState<ServerView | null>(null)
   const [serverAdminAuthenticated, setServerAdminAuthenticated] = useState(false)
@@ -98,17 +133,11 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   const pendingServerLogin = useRef<string | null>(null)
   const lastRuntimePeer = useRef<string | null>(null)
   const pendingDragonRequest = useRef<string | null>(null)
-  const pendingThemeEffects = useRef(new Map<string, AnimatedThemeId>())
-  const pendingThemeSettings = useRef(new Map<string, { key: 'clientTheme' | 'serverTheme' | 'christmas'; value: ThemeId | boolean; previous: ThemeId | boolean }>())
-  const themeEffectSequence = useRef(0)
+  const pendingThemeSettings = useRef(new Map<string, { key: 'clientTheme' | 'serverTheme'; value: ThemeId; previous: ThemeId }>())
   const selectedTheme = themeForTarget(
     settings.modulePreferences?.themes as Record<string, unknown> | undefined,
     remoteTarget,
   )
-  const christmasEnabled = settings.modulePreferences?.themes?.christmas === true
-  const selectedThemeRef = useRef<ThemeId>(selectedTheme)
-  selectedThemeRef.current = selectedTheme
-  const [themeBurst, setThemeBurst] = useState<{ id: number; theme: AnimatedThemeId } | null>(null)
   const [dragonFlight, setDragonFlight] = useState(0)
   const [read, setRead] = useState<Record<'client' | 'server', string[]>>({
     client: [],
@@ -123,6 +152,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   useUpdateQueueToasts(data.updateQueue, notifyCommandResult)
   useUiUpdates({
     data,
+    themeTarget: remoteTarget,
     openingPage: targets?.openingPage,
     setData,
     setSettings,
@@ -184,14 +214,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
           })
         }
       }
-      const requestedEffect = result?.requestId
-        ? pendingThemeEffects.current.get(result.requestId)
-        : undefined
-      if (result?.requestId && requestedEffect) {
-        pendingThemeEffects.current.delete(result.requestId)
-        if (result.success)
-          setThemeBurst({ id: ++themeEffectSequence.current, theme: requestedEffect })
-      }
       if (result?.requestId === pendingServerLogin.current) {
         pendingServerLogin.current = null
         setServerAdminLoginPending(false)
@@ -229,16 +251,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     return () => window.clearTimeout(timeout)
   }, [dragonFlight])
 
-  useEffect(() => {
-    if (!themeBurst) return
-    const timeout = window.setTimeout(() => setThemeBurst(null), 4800)
-    return () => window.clearTimeout(timeout)
-  }, [themeBurst])
-
-  const rememberThemeEffectRequest = (requestId: string | void) => {
-    if (requestId && isAnimatedTheme(selectedThemeRef.current))
-      pendingThemeEffects.current.set(requestId, selectedThemeRef.current)
-  }
   const onUpdaterCommand: UpdaterCommand = (command, payload = {}) => {
     if (remoteFiles && command === 'install-mod' && typeof payload.projectId === 'string') {
       targets?.updateServer('plan-catalog', {
@@ -257,11 +269,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
       return
     }
     const requestId = postRequest(command, payload)
-    if (
-      (command === 'install-mod' && payload.contentType === 'mod') ||
-      command === 'install-selected-mods'
-    )
-      rememberThemeEffectRequest(requestId)
     return requestId
   }
   const changeTheme = (theme: ThemeId) => {
@@ -280,21 +287,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
       scope: 'module', module: 'themes', key, value: theme,
     })
     pendingThemeSettings.current.set(requestId, { key, value: theme, previous })
-  }
-  const changeChristmas = (enabled: boolean) => {
-    const previous = settings.modulePreferences?.themes?.christmas === true
-    if (enabled === previous) return
-    setSettings((current) => ({
-      ...current,
-      modulePreferences: {
-        ...current.modulePreferences,
-        themes: { ...(current.modulePreferences?.themes ?? {}), christmas: enabled },
-      },
-    }))
-    const requestId = postRequest('save-setting', {
-      scope: 'module', module: 'themes', key: 'christmas', value: enabled,
-    })
-    pendingThemeSettings.current.set(requestId, { key: 'christmas', value: enabled, previous })
   }
 
   useEffect(() => {
@@ -533,7 +525,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
   }
   useEffect(() => {
     if (!pageVisible(page)) {
-      setPage(firstVisiblePage(remoteTarget))
+      transitionToPage(firstVisiblePage(remoteTarget))
       setSelectedMod(null)
       setSelectedWikiArticle(null)
     } else if (!pageVisible('installed') && selectedMod) {
@@ -615,7 +607,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     const open = () => { if (pageVisible('updates')) navigate('updates') }
     const openEditor = () => {
       if (pageVisible('installed') && data.mods.some(mod => mod.id === 'world-editor')) {
-        setPage('installed')
+        transitionToPage('installed')
         setSelectedMod(data.mods.find(mod => mod.id === 'world-editor')?.instanceKey ?? 'world-editor')
       }
     }
@@ -638,10 +630,10 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     setServerAdminLoginError(null)
     if (nextPage && pageVisible(nextPage, target)) {
       setSelectedWikiArticle(null)
-      setPage(nextPage)
+      transitionToPage(nextPage)
     } else if (!pageVisible(page, target)) {
       setSelectedWikiArticle(null)
-      setPage(firstVisiblePage(target))
+      transitionToPage(firstVisiblePage(target))
     }
     postRequest('save-setting', {
       scope: 'module',
@@ -673,7 +665,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     } else {
       setSelectedWikiArticle(destination.articleId)
     }
-    setPage('wiki')
+    transitionToPage('wiki')
   }
   const navigate = (next: PageId) => {
     if (next === 'wiki') {
@@ -684,13 +676,13 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     if (next === 'discover') setDiscoverHomeRequest((current) => current + 1)
     setSelectedMod(null)
     setSelectedWikiArticle(null)
-    setPage(next)
+    transitionToPage(next)
   }
-  const changeInstalledTab = (tab: 'mods' | 'schematics' | 'modpacks') => {
+  const changeInstalledTab = (tab: 'mods' | 'blueprints' | 'modpacks') => {
     if (targets?.runtimeP2p && tab !== 'mods') return
     if (
-      tab === 'schematics' &&
-      !(settings.modulePreferences?.schematics?.enabled ?? data.schematicsEnabled)
+      tab === 'blueprints' &&
+      !(settings.modulePreferences?.blueprints?.enabled ?? data.blueprintsEnabled)
     ) return
     setInstalledTab(tab)
     if (tab !== 'mods') setSelectedMod(null)
@@ -705,16 +697,16 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     setDiscoverHomeRequest(0)
     setSelectedMod(null)
     setSelectedWikiArticle(null)
-    setPage('discover')
+    transitionToPage('discover')
   }
   useEffect(() => {
     if (
-      !(settings.modulePreferences?.schematics?.enabled ?? data.schematicsEnabled) &&
-      installedTab === 'schematics'
+      !(settings.modulePreferences?.blueprints?.enabled ?? data.blueprintsEnabled) &&
+      installedTab === 'blueprints'
     ) {
       setInstalledTab('mods')
     }
-  }, [data.schematicsEnabled, installedTab, settings.modulePreferences?.schematics?.enabled])
+  }, [data.blueprintsEnabled, installedTab, settings.modulePreferences?.blueprints?.enabled])
   const openWikiArticle = (articleId: string) =>
     navigateToWiki({ type: 'article', articleId })
   const openWikiHelpArticle = pageVisible('wiki', wikiTarget()) ? openWikiArticle : undefined
@@ -725,7 +717,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
     setSelectedMod(null)
     setSelectedWikiArticle(null)
     setCompatibilityTab(tab)
-    setPage('compatibility')
+    transitionToPage('compatibility')
   }
   const savePageZoom = (zoomPercent: number) => {
     setSettings((current) => ({ ...current, zoomPercent }))
@@ -743,7 +735,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
       if (activeData.mods.some((mod) => mod.id === action.target) && pageVisible('installed')) {
         setSelectedWikiArticle(null)
         setInstalledTab('mods')
-        setPage('installed')
+        transitionToPage('installed')
         setSelectedMod(activeData.mods.find((mod) => mod.id === action.target)?.instanceKey ?? action.target)
       } else navigate('installed')
     } else if (
@@ -776,10 +768,112 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
       onClick={() => selectGameMode(true)}>{t('vanilla.button')}</button>
   </div>
 
+  const runtimeNotices = (showVanillaBanner || showProfileDiscovery || showRuntimeBlocker) && <>
+    {showVanillaBanner && (
+      <FeatureBanner
+        variant="warning"
+        brand="ShroudForge"
+        title={t(vanillaSessionActive ? 'vanilla.banner.title' : 'vanilla.banner.pendingTitle')}
+        titleId="vanilla-mode-banner-title"
+        description={t(!vanillaSessionActive
+          ? 'vanilla.banner.pending'
+          : vanillaRequested || remoteTarget !== localTarget
+            ? 'vanilla.banner.select'
+            : 'vanilla.banner.restart', {
+          mode: t('vanilla.enable'),
+          target: t(localTarget === 'server'
+            ? 'settings.modules.serverTargetVisibility.serverTarget'
+            : 'settings.modules.serverTargetVisibility.clientTarget'),
+        })}
+        media={<Icon name="warning" />}
+        badge={t('vanilla.button')}
+        role="status"
+      />
+    )}
+    {showProfileDiscovery && (
+      <FeatureBanner
+        variant={profileBetaActive ? 'warning' : 'info'}
+        brand="ShroudForge"
+        title={t(profileWaitingForWorld
+          ? 'runtime.profileDiscovery.waitingWorldTitle'
+          : profileBetaActive
+            ? 'runtime.profileDiscovery.betaTitle'
+            : 'runtime.profileDiscovery.searchingTitle')}
+        titleId="runtime-profile-discovery-title"
+        description={profileWaitingForWorld
+          ? t('runtime.profileDiscovery.waitingWorldDescription')
+          : profileBetaActive
+            ? t('runtime.profileDiscovery.betaDescription')
+            : t('runtime.profileDiscovery.searchingDescription')}
+        media={<Icon name={profileBetaActive ? 'warning' : 'refresh'} />}
+        badge={t(profileWaitingForWorld
+          ? 'runtime.profileDiscovery.waitingWorldBadge'
+          : profileBetaActive
+            ? 'runtime.profileDiscovery.betaBadge'
+            : 'runtime.profileDiscovery.searchingBadge')}
+        role="status"
+        dismiss={bannerDismiss}
+      >
+        <div className="feature-banner-actions">
+          <button className="button ghost" onClick={() => openWikiArticle('game-profile-discovery')}>
+            {t('runtime.profileDiscovery.openGuide')}
+          </button>
+        </div>
+      </FeatureBanner>
+    )}
+    {showRuntimeBlocker && (
+      <FeatureBanner
+        variant="error"
+        brand="ShroudForge"
+        title={t('runtime.blocker.title')}
+        titleId="runtime-blocker-title"
+        description={t(runtimeProblemMessage(runtimeCheck?.code))}
+        media={<Icon name="warning" />}
+        badge={t('compatibility.status.error')}
+        role="alert"
+        dismiss={bannerDismiss}
+      >
+        <div className="feature-banner-actions runtime-blocker-actions">
+          <button
+            className="button ghost"
+            onClick={() => openCompatibility('engine')}
+          >
+            {t('common.details')}
+          </button>
+          {pageVisible('updates') && (
+            <button
+              className="button ghost"
+              onClick={() => {
+                navigate('updates')
+                window.setTimeout(() => postRequest('check-updates'), 2000)
+              }}
+            >
+              {activeData.release.updateAvailable && activeData.release.latestVersion
+                ? t('runtime.blocker.updateTo', {
+                    version: activeData.release.latestVersion,
+                  })
+                : t('runtime.blocker.checkUpdates')}
+            </button>
+          )}
+          <button
+            className="button ghost"
+            onClick={() =>
+              postRequest('open-url', {
+                url: 'https://github.com/bonsaibauer/shroudforge/issues/new?template=version_mismatch.yml',
+              })
+            }
+          >
+            {t('runtime.blocker.reportVersion')}
+          </button>
+        </div>
+      </FeatureBanner>
+    )}
+  </>
+
   return (
-    <main className={`shell launcher-shell${data.deckMode ? ' deck-mode' : ''} ${remoteTarget === 'server' ? 'server-target-active' : ''}${selectedTheme !== 'standard' ? ` theme-active-${selectedTheme}` : ''}`}>
+    <main className={`shell launcher-shell${data.deckMode ? ' deck-mode' : ''} ${remoteTarget === 'server' ? 'server-target-active' : ''} theme-active-${selectedTheme}`}>
+      {playTransition !== 'idle' && <PlayTransitionOverlay leaving={playTransition === 'leaving'} theme={selectedTheme} />}
       <DesktopClientProfiles targets={targets} snapshot={activeData}>{profilePicker => <>
-      <ThemeEffects theme={selectedTheme} burst={themeBurst} reducedMotion={settings.reducedMotion} />
       {dragonFlight > 0 && (
         <img key={dragonFlight} className="modded-dragon-flight"
           src={flyingDragon} alt="" aria-hidden="true" draggable={false} />
@@ -814,7 +908,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
         wikiAvailable={pageVisible('wiki', wikiTarget())}
         editorAvailable={!remoteFiles && activeData.installationTarget !== 'server'}
         onNavigate={navigate}
-        christmasEnabled={christmasEnabled}
         isWikiPage={page === 'wiki'}
       />
       <PageZoomProvider
@@ -861,7 +954,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                 badge={countAvailableUpdates({
                   release: activeData.release,
                   modUpdates: activeData.settings.modulePreferences?.updates?.mods?.latestUpdates,
-                  schematicUpdates: activeData.settings.modulePreferences?.updates?.schematics?.latestUpdates,
+                  BlueprintUpdates: activeData.settings.modulePreferences?.updates?.blueprints?.latestUpdates,
                   modpackUpdates: activeData.settings.modulePreferences?.updates?.modpacks?.latestUpdates,
                 }, activeData.updateQueue, t) || undefined}
                 active={!activeMod && page === 'updates'}
@@ -887,117 +980,19 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
               </div>
             </NavGroup>}
           </aside>
-          <section className="content" data-page={activeMod ? 'mod-detail' : page}>
-            {showVanillaBanner && (
-              <FeatureBanner
-                variant="warning"
-                brand="ShroudForge"
-                title={t(vanillaSessionActive ? 'vanilla.banner.title' : 'vanilla.banner.pendingTitle')}
-                titleId="vanilla-mode-banner-title"
-                description={t(!vanillaSessionActive
-                  ? 'vanilla.banner.pending'
-                  : vanillaRequested || remoteTarget !== localTarget
-                    ? 'vanilla.banner.select'
-                    : 'vanilla.banner.restart', {
-                  mode: t('vanilla.enable'),
-                  target: t(localTarget === 'server'
-                    ? 'settings.modules.serverTargetVisibility.serverTarget'
-                    : 'settings.modules.serverTargetVisibility.clientTarget'),
-                })}
-                media={<Icon name="warning" />}
-                badge={t('vanilla.button')}
-                role="status"
-              />
-            )}
-            {showProfileDiscovery && (
-              <FeatureBanner
-                variant={profileBetaActive ? 'warning' : 'info'}
-                brand="ShroudForge"
-                title={t(profileWaitingForWorld
-                  ? 'runtime.profileDiscovery.waitingWorldTitle'
-                  : profileBetaActive
-                    ? 'runtime.profileDiscovery.betaTitle'
-                    : 'runtime.profileDiscovery.searchingTitle')}
-                titleId="runtime-profile-discovery-title"
-                description={profileWaitingForWorld
-                  ? t('runtime.profileDiscovery.waitingWorldDescription')
-                  : profileBetaActive
-                    ? t('runtime.profileDiscovery.betaDescription')
-                    : t('runtime.profileDiscovery.searchingDescription')}
-                media={<Icon name={profileBetaActive ? 'warning' : 'refresh'} />}
-                badge={t(profileWaitingForWorld
-                  ? 'runtime.profileDiscovery.waitingWorldBadge'
-                  : profileBetaActive
-                    ? 'runtime.profileDiscovery.betaBadge'
-                    : 'runtime.profileDiscovery.searchingBadge')}
-                role="status"
-                dismiss={bannerDismiss}
-              >
-                <div className="feature-banner-actions">
-                  <button className="button ghost" onClick={() => openWikiArticle('game-profile-discovery')}>
-                    {t('runtime.profileDiscovery.openGuide')}
-                  </button>
-                </div>
-              </FeatureBanner>
-            )}
-            {showRuntimeBlocker && (
-              <FeatureBanner
-                variant="error"
-                brand="ShroudForge"
-                title={t('runtime.blocker.title')}
-                titleId="runtime-blocker-title"
-                description={t(runtimeProblemMessage(runtimeCheck?.code))}
-                media={<Icon name="warning" />}
-                badge={t('compatibility.status.error')}
-                role="alert"
-                dismiss={bannerDismiss}
-              >
-                <div className="feature-banner-actions runtime-blocker-actions">
-                  <button
-                    className="button ghost"
-                    onClick={() => openCompatibility('engine')}
-                  >
-                    {t('common.details')}
-                  </button>
-                  {pageVisible('updates') && (
-                    <button
-                      className="button ghost"
-                      onClick={() => {
-                        navigate('updates')
-                        window.setTimeout(() => postRequest('check-updates'), 2000)
-                      }}
-                    >
-                      {activeData.release.updateAvailable && activeData.release.latestVersion
-                        ? t('runtime.blocker.updateTo', {
-                            version: activeData.release.latestVersion,
-                          })
-                        : t('runtime.blocker.checkUpdates')}
-                    </button>
-                  )}
-                  <button
-                    className="button ghost"
-                    onClick={() =>
-                      postRequest('open-url', {
-                        url: 'https://github.com/bonsaibauer/shroudforge/issues/new?template=version_mismatch.yml',
-                      })
-                    }
-                  >
-                    {t('runtime.blocker.reportVersion')}
-                  </button>
-                </div>
-              </FeatureBanner>
-            )}
+          <section className="content" data-page={activeMod ? 'mod-detail' : page} data-page-transition={pageMotion}>
+            {(page !== 'play' || activeMod) && runtimeNotices}
             {activeMod ? (
               <>
                 {page === 'installed' && !targets?.runtimeP2p && (
                   <Segmented
                     value={installedTab}
-                    onChange={(value) => changeInstalledTab(value as 'mods' | 'schematics' | 'modpacks')}
+                    onChange={(value) => changeInstalledTab(value as 'mods' | 'blueprints' | 'modpacks')}
                     items={[
                       ['mods', t('installed.tab.mods')],
                       ['modpacks', t('installed.tab.modpacks')],
-                      ...((settings.modulePreferences?.schematics?.enabled ?? activeData.schematicsEnabled)
-                        ? ([['schematics', t('installed.tab.schematics')]] as [string, string][])
+                      ...((settings.modulePreferences?.blueprints?.enabled ?? activeData.blueprintsEnabled)
+                        ? ([['blueprints', t('installed.tab.blueprints')]] as [string, string][])
                         : []),
                     ]}
                   />
@@ -1015,14 +1010,23 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                   remoteTarget={remoteTarget}
                   update={activeModUpdate || undefined}
                   updateQueued={activeModUpdateQueued}
-                  onEnableRequest={rememberThemeEffectRequest}
                 />}
               </>
             ) : (
               <Page
                 id={page}
+                setupMenu={Boolean(targets && targets.index < 0)}
                 launchControls={
-                  <div className="launch-controls">
+                  targets && targets.index < 0 ? <div className="setup-menu-actions">
+                    <p>{t('desktop.choose')}</p>
+                    {targets.entries.map(entry => <button key={entry.id} type="button" className="setup-menu-path button"
+                      disabled={targets.busy} onClick={() => void targets.choose(entry.id)}>{entry.root}</button>)}
+                    <div className="setup-menu-links">
+                      <button type="button" className="button" disabled={targets.busy} onClick={targets.addLocal}>{t('updater.root.choose')}</button>
+                      <button type="button" className="button ghost" disabled={targets.busy} onClick={() => targets.connect()}>{t('nav.serverManagement')}</button>
+                      <button type="button" className="button ghost" onClick={() => window.close()}>{t('common.close')}</button>
+                    </div>
+                  </div> : <div className="launch-controls">
                     {page !== 'play' && gameModeControls}
                     {isDesktop && remoteTarget === 'client' && activeData.installationTarget === 'client' && activeData.installationId &&
                       <button type="button" className="button" disabled={activeData.gameRunning}
@@ -1073,11 +1077,10 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                 openInstalled={pageVisible('installed') ? () => navigate('installed') : undefined}
                 openDiscover={pageVisible('discover') ? openDiscoverProject : undefined}
                 playOptions={gameModeControls}
+                playNotices={page === 'play' && runtimeNotices}
                 updatesVisible={pageVisible('updates')}
                 themeTarget={remoteTarget}
                 selectedTheme={selectedTheme}
-                christmasEnabled={christmasEnabled}
-                onChristmasChange={changeChristmas}
                 onThemeChange={changeTheme}
                 onThemeTargetChange={changeRemoteTarget}
                 compatibilityTab={compatibilityTab}
@@ -1161,7 +1164,7 @@ window.addEventListener('unhandledrejection', (event) =>
 createRoot(document.getElementById('root')!).render(
   <I18nProvider>
     <UiErrorBoundary>
-      {isDesktop ? <Desktop>{targets => <App key={`${targets.entries[targets.index].id}:${targets.session}`} targets={targets} />}</Desktop> : <App />}
+      {isDesktop ? <Desktop>{targets => <App key={`${targets.entries[targets.index]?.id ?? 'setup'}:${targets.session}`} targets={targets} />}</Desktop> : <App />}
     </UiErrorBoundary>
   </I18nProvider>,
 )

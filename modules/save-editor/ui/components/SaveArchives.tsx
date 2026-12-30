@@ -552,7 +552,7 @@ export function SaveArchivesCard({ gameId }: { gameId: string }) {
           rows={q.data ?? []}
           rowKey={(a) => a.id}
           rowHeight={46}
-          empty={<EmptyState icon={<Archive />} title={tr("saveArchives.none")} hint={tr("saveArchives.noneHint")} />}
+          empty={<EmptyState framed icon={<Archive />} title={tr("saveArchives.none")} hint={tr("saveArchives.noneHint")} />}
         />
       )}
       <RestoreArchiveModal

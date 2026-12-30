@@ -26,12 +26,12 @@ pub fn create(lua: &mlua::Lua, r#mod: &Mod) -> mlua::Result<Table> {
         .info()
         .capabilities
         .contains(&mod_loader::Capability::Export);
-    let authorize_schematics = lua.create_function(move |lua, ()| {
+    let authorize_blueprints = lua.create_function(move |lua, ()| {
         let state = lua
             .app_data_ref::<crate::env::AppState>()
             .ok_or_else(|| mlua::Error::runtime("runtime state is unavailable"))?;
         if !can_export || !state.has_feature(crate::env::AppFeatures::EXPORT) {
-            return Err(mlua::Error::runtime("schematic export access is disabled"));
+            return Err(mlua::Error::runtime("blueprint export access is disabled"));
         }
         Ok(state
             .env()
@@ -41,8 +41,8 @@ pub fn create(lua: &mlua::Lua, r#mod: &Mod) -> mlua::Result<Table> {
             .into_owned())
     })?;
     table.raw_set(
-        "schematics",
-        shroudforge_schematics::lua_api::create(lua, authorize_schematics)?,
+        "blueprints",
+        shroudforge_blueprints::lua_api::create(lua, authorize_blueprints)?,
     )?;
     table.raw_set("mod_id", r#mod.info().id.as_str())?;
 

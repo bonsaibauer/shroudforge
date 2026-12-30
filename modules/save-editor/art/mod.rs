@@ -33,7 +33,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-pub use character::{CharacterOptions, extract_character};
+pub use character::{extract_character, CharacterOptions};
 pub use editor::EditorOptions;
 pub use res::LayoutSource;
 

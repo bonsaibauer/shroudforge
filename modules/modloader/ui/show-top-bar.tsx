@@ -9,9 +9,6 @@ import { Icon } from '../../ui-resources/show-icon'
 import { ModeBadge } from '../../ui-resources/show-mode-badge'
 import { WikiHelp } from '../../wiki/ui/show-wiki-help'
 import type { WikiModuleSettings } from '../../wiki/mediawiki-api'
-import { ChristmasSleigh } from './themes/christmas-sleigh'
-
-const christmasDecorationEnabled = false
 
 export function TopBar({
   data,
@@ -32,7 +29,6 @@ export function TopBar({
   wikiAvailable,
   editorAvailable,
   onNavigate,
-  christmasEnabled,
   isWikiPage,
 }: {
   data: Snapshot
@@ -53,7 +49,6 @@ export function TopBar({
   wikiAvailable: boolean
   editorAvailable: boolean
   onNavigate(page: PageId): void
-  christmasEnabled: boolean
   isWikiPage: boolean
 }) {
   const { t } = useI18n()
@@ -158,7 +153,6 @@ export function TopBar({
           </div>}
         </div>
       </nav>
-      {christmasDecorationEnabled && christmasEnabled && <ChristmasSleigh />}
       <LanguageMenu />
       <ModeBadge
         mode={data.mode}

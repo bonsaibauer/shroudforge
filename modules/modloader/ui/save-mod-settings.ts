@@ -22,10 +22,7 @@ type ModChangeRequest = {
   modId: string
 }
 
-export function useModSettings(
-  mod: ModInfo,
-  onEnableRequest?: (requestId: string | void) => void,
-) {
+export function useModSettings(mod: ModInfo) {
   const [enabled, setLocalEnabled] = useState(mod.enabled)
   const initial = () => settingsValues(mod)
   const [values, setValues] = useState<Record<string, unknown>>(initial)
@@ -170,12 +167,11 @@ export function useModSettings(
   }
   const setEnabled = (next: boolean) => {
     setLocalEnabled(next)
-    const requestId = request('set-mod-enabled', {
+    request('set-mod-enabled', {
       modId: mod.instanceKey ?? mod.id,
       enabled: next,
       revision: revisionRef.current,
     })
-    if (next) onEnableRequest?.(requestId)
   }
   return { enabled, values, save, updateSetting, setEnabled }
 }

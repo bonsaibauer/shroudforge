@@ -33,7 +33,7 @@
             "debugConsole": true,
             "worldEditor": true,
             "modloaderUi": true,
-            "schematics": true,
+            "blueprints": true,
             "wiki": true,
             "network": true,
             "runtimeDiagnostics": true,
@@ -60,7 +60,7 @@
             "debugConsole": true,
             "worldEditor": true,
             "modloaderUi": true,
-            "schematics": true,
+            "blueprints": true,
             "wiki": false,
             "network": true,
             "runtimeDiagnostics": true,
@@ -303,7 +303,7 @@
     }
   },
   "modules": {
-    "schematics": {
+    "blueprints": {
       "enabled": true,
       "conversionMode": "automatic"
     },
@@ -351,9 +351,8 @@
       }
     },
     "themes": {
-      "clientTheme": "flameborn",
-      "serverTheme": "frostwing",
-      "christmas": true
+      "clientTheme": "embervale",
+      "serverTheme": "embervale"
     },
     "wiki": {
       "enabled": true,
@@ -410,7 +409,7 @@
         "latestUpdates": [],
         "lastCheckResult": null
       },
-      "schematics": {
+      "blueprints": {
         "lastCheckAt": null,
         "latestUpdates": [],
         "lastCheckResult": null

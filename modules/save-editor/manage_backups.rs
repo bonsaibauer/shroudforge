@@ -119,19 +119,38 @@ pub fn restore_editor(
 ) -> Result<Value, String> {
     let target = selected_save(text(value, "target")?)?;
     let source = text(value, "src")?;
-    let data = if source.starts_with("save-") {
+    let (data, storage_sidecar) = if source.starts_with("save-") {
         let meta = metadata(root, source)?;
         if meta["source"].as_str().map(Path::new) != Some(target.as_path()) {
             return Err("This backup belongs to a different character".into());
         }
         let store = store(root, source)?;
         let set = sets::read(&store)?;
-        let entry = set
-            .entries
-            .first()
-            .filter(|_| set.entries.len() == 1)
-            .ok_or("Invalid character backup")?;
-        sets::bytes(&store.join("objects").join(&entry.sha256))?
+        if set.entries.len() == 1 {
+            let entry = &set.entries[0];
+            (
+                sets::bytes(&store.join("objects").join(&entry.sha256))?,
+                None,
+            )
+        } else if set.entries.len() == 2 {
+            let character = target.file_name().unwrap().to_string_lossy();
+            let save = set
+                .entries
+                .iter()
+                .find(|entry| entry.dir == "editor" && entry.file == character)
+                .ok_or("Invalid character and storage backup")?;
+            let sidecar = set
+                .entries
+                .iter()
+                .find(|entry| entry.dir == "editor" && entry.file == "storage-sidecar.json")
+                .ok_or("Invalid character and storage backup")?;
+            (
+                sets::bytes(&store.join("objects").join(&save.sha256))?,
+                Some(sets::bytes(&store.join("objects").join(&sidecar.sha256))?),
+            )
+        } else {
+            return Err("Invalid character backup".into());
+        }
     } else {
         let source = Path::new(source).canonicalize().map_err(message)?;
         let folder = target
@@ -148,14 +167,18 @@ pub fn restore_editor(
         {
             return Err("This rolling backup belongs to a different save".into());
         }
-        sets::bytes(&source)?
+        (sets::bytes(&source)?, None)
     };
     super::validate_save(&data)?;
-    backup_file(root, &target)?;
     if running()? {
         return Err("Close Enshrouded before restoring a save".into());
     }
-    config::write_bytes(&target, &data)?;
+    if let Some(sidecar) = storage_sidecar {
+        super::player_storage::restore_pair(root, &target, &data, &sidecar)?;
+    } else {
+        backup_file(root, &target)?;
+        config::write_bytes(&target, &data)?;
+    }
     Ok(Value::Null)
 }
 fn delete(root: &Path, id: &str) -> Result<Value, String> {

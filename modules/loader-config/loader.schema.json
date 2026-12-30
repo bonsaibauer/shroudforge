@@ -619,6 +619,11 @@
     "modules": {
       "type": "object",
       "properties": {
+        "schematics": {
+          "type": "object",
+          "description": "Legacy configuration retained for compatibility with installations that still have the removed schematics module.",
+          "additionalProperties": true
+        },
         "modDetection": {
           "type": "object",
           "properties": {
@@ -784,7 +789,7 @@
           },
           "additionalProperties": false
         },
-        "schematics": {
+        "blueprints": {
           "type": "object",
           "properties": {
             "enabled": { "type": "boolean" },
@@ -795,9 +800,8 @@
         "themes": {
           "type": "object",
           "properties": {
-            "clientTheme": { "enum": ["standard", "flameborn", "embervale"] },
-            "serverTheme": { "enum": ["standard", "frostwing", "embervale"] },
-            "christmas": { "type": "boolean" }
+            "clientTheme": { "enum": ["embervale"] },
+            "serverTheme": { "enum": ["embervale"] }
           },
           "additionalProperties": false
         },
@@ -1140,7 +1144,7 @@
               },
               "additionalProperties": false
             },
-            "schematics": {
+            "blueprints": {
               "type": "object",
               "properties": {
                 "lastCheckAt": { "type": ["integer", "null"], "minimum": 0 },
@@ -1337,14 +1341,14 @@
     },
     "uiTargetModules": {
       "type": "object",
-      "required": ["modDetection", "dllManager", "debugConsole", "worldEditor", "modloaderUi", "schematics", "wiki", "network", "runtimeDiagnostics", "gameProfileDiscovery", "updates"],
+      "required": ["modDetection", "dllManager", "debugConsole", "worldEditor", "modloaderUi", "blueprints", "wiki", "network", "runtimeDiagnostics", "gameProfileDiscovery", "updates"],
       "properties": {
         "modDetection": { "type": "boolean" },
         "dllManager": { "type": "boolean" },
         "debugConsole": { "type": "boolean" },
         "worldEditor": { "type": "boolean" },
         "modloaderUi": { "type": "boolean" },
-        "schematics": { "type": "boolean" },
+        "blueprints": { "type": "boolean" },
         "wiki": { "type": "boolean" },
         "network": { "type": "boolean" },
         "runtimeDiagnostics": { "type": "boolean" },

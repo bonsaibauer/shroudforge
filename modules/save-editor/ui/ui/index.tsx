@@ -18,8 +18,8 @@ export function Card({ title, sub, actions, children, flush }: Props) {
 }
 export function Page({ children }: Props) { return <div className="sf-save-page">{children}</div> }
 export function PageHeader({ title, sub, actions, meta }: Props) {
-  return <><NativeHeader eyebrow="ShroudForge" title={title} subtitle={sub ?? ''} />
-    {(actions || meta) && <div className="sf-save-actions">{meta}{actions}</div>}</>
+  return <><NativeHeader title={title} subtitle={sub ?? ''} actions={actions} />
+    {meta && <div className="sf-save-actions">{meta}</div>}</>
 }
 export function Tabs({ value, onChange, items, ...props }: Props) {
   return <div {...props}><NativeTabs value={value} onChange={onChange} items={items.map((item: any) => [item.id, <>{item.label}{item.count !== undefined ? ` (${item.count})` : ''}</>])} /></div>
@@ -30,7 +30,7 @@ export function Banner({ title, children, tone = 'info', actions }: Props) {
     {title && <strong>{title}</strong>}{children && <div>{children}</div>}{actions}</div>
 }
 export function Badge({ children, tone = 'neutral', ...props }: Props) { return <span {...props} className={`state-pill ${tone === 'warn' ? 'warning' : 'neutral'}`}>{children}</span> }
-export function EmptyState({ title, hint, icon }: Props) { return <div className="sf-save-empty">{icon}<h3>{title}</h3>{hint && <p className="hint">{hint}</p>}</div> }
+export function EmptyState({ title, hint, icon, framed = false }: Props) { return <div className={`sf-save-empty${framed ? ' framed' : ''}`}>{icon}<h3>{title}</h3>{hint && <p className="hint">{hint}</p>}</div> }
 export function Skeleton({ lines = 2 }: Props) { return <p role="status">{t('editor.page.opening')}{' ·'.repeat(lines)}</p> }
 export function Field({ label, hint, children, htmlFor }: Props) { return <label className="field" htmlFor={htmlFor}><span>{label}</span>{children}{hint && <small className="hint">{hint}</small>}</label> }
 export function TextInput({ mono, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { mono?: boolean }) { return <input {...props} className={mono ? 'k-mono' : ''} /> }

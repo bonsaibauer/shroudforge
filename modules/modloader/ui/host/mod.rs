@@ -37,7 +37,8 @@ mod log_configuration_changes;
 mod log_configuration_errors;
 #[cfg(windows)]
 mod log_player_name_detection;
-mod manage_schematic;
+mod manage_blueprint;
+mod import_package;
 #[cfg(windows)]
 mod mark_control_action;
 #[cfg(windows)]

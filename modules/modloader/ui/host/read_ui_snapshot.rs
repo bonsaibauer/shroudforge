@@ -157,7 +157,6 @@ pub(crate) fn read_ui_snapshot(
         central["modules"].clone()
     };
     module_preferences["modloaderUi"]["remoteTarget"] = remote_target.into();
-    module_preferences["themes"]["christmas"] = central["modules"]["themes"]["christmas"].clone();
     let notification_mods: Vec<_> = mods
         .iter()
         .map(|item| shroudforge_news::ModNotification {
@@ -169,7 +168,7 @@ pub(crate) fn read_ui_snapshot(
         })
         .collect();
     let hotkey_conflicts = hotkey_conflicts(&central, &mods, server);
-    let schematics = shroudforge_schematics::schematic_library::list(root).unwrap_or_default();
+    let blueprints = shroudforge_blueprints::blueprint_library::list(root).unwrap_or_default();
     let snapshot = Snapshot {
         vanilla_session: (!desktop).then_some(vanilla_session),
         installation_target: if server { "server" } else { "client" },
@@ -202,12 +201,12 @@ pub(crate) fn read_ui_snapshot(
         notices: shroudforge_news::read_notifications(root, &notification_mods),
         mods,
         modpacks: read_installed_packs(root),
-        schematics,
-        schematics_path: shroudforge_schematics::schematic_library::directory(root)
+        blueprints,
+        blueprints_path: shroudforge_blueprints::blueprint_library::directory(root)
             .display()
             .to_string(),
-        schematics_enabled: central
-            .pointer("/modules/schematics/enabled")
+        blueprints_enabled: central
+            .pointer("/modules/blueprints/enabled")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(true),
         hotkey_conflicts,

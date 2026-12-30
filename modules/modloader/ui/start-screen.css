@@ -2,6 +2,14 @@
 html, body { margin: 0; background: #050c15; }
 
 #start-screen {
+  --sf-start-ink: #eef6ff;
+  --sf-start-muted: #a4b7c8;
+  --sf-start-accent: #79bad7;
+  --sf-start-outline: #91bfd759;
+  --sf-start-hover: #b5dfff14;
+  --sf-start-glow: #2ba5e524;
+  --sf-start-halo: radial-gradient(ellipse, #128fc226, transparent 70%);
+  --sf-start-surface: radial-gradient(ellipse at 50% 48%, #0c2333 0%, #07131f 38%, #050b13 76%);
   position: fixed;
   inset: 0;
   z-index: 10000;
@@ -9,7 +17,7 @@ html, body { margin: 0; background: #050c15; }
   place-items: center;
   overflow: hidden;
   isolation: isolate;
-  background: radial-gradient(ellipse at 50% 48%, #0c2333 0%, #07131f 38%, #050b13 76%);
+  background: var(--sf-start-surface);
   opacity: 1;
   transition: opacity 240ms ease;
 }
@@ -19,13 +27,55 @@ html, body { margin: 0; background: #050c15; }
 
 .start-screen-depth {
   position: absolute;
-  inset: -12%;
+  inset: 0;
+  z-index: -1;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse at 46% 44%, #128fc226 0%, #1485bc0b 24%, transparent 48%),
-    radial-gradient(ellipse at 64% 58%, #207abe15 0%, transparent 37%),
-    radial-gradient(ellipse at 31% 65%, #159bce0e 0%, transparent 30%);
-  filter: blur(clamp(20px, 5vmin, 64px));
+  background: var(--sf-start-halo);
+}
+
+.start-screen-stage {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: clamp(12px, 3vmin, 24px);
+  color: var(--sf-start-ink);
+}
+.start-screen-emblem { position: relative; display: grid; place-items: center; }
+.start-screen-emblem::before {
+  content: '';
+  position: absolute;
+  inset: 3%;
+  border: 1px solid var(--sf-start-outline);
+  border-radius: 50%;
+  box-shadow: 0 0 32px var(--sf-start-glow), inset 0 0 48px var(--sf-start-glow);
+}
+.start-screen-wordmark {
+  text-align: center;
+  padding-inline: 8px;
+  text-shadow: 0 3px 14px #000;
+}
+.start-screen-wordmark strong {
+  display: block;
+  font: 400 clamp(26px, 6vmin, 54px)/1 var(--sf-start-display, Georgia, serif);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.start-screen-wordmark small {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  color: var(--sf-start-muted);
+  font: 400 clamp(9px, 1.65vmin, 13px)/1 "Segoe UI", sans-serif;
+  letter-spacing: .4em;
+  text-transform: uppercase;
+}
+.start-screen-wordmark small::before,
+.start-screen-wordmark small::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--sf-start-outline);
 }
 
 .start-screen-hammer {
@@ -36,7 +86,7 @@ html, body { margin: 0; background: #050c15; }
   object-fit: contain;
   user-select: none;
   pointer-events: none;
-  filter: drop-shadow(0 0 22px #2ba5e524);
+  filter: drop-shadow(0 0 22px var(--sf-start-glow));
 }
 
 #start-screen.start-screen-running .start-screen-hammer {
@@ -47,7 +97,7 @@ html, body { margin: 0; background: #050c15; }
 .start-screen-error {
   max-width: 440px;
   margin: 64px 24px;
-  color: #eef6ff;
+  color: var(--sf-start-ink);
   font: 14px/1.6 "Segoe UI", sans-serif;
   text-align: center;
 }
@@ -62,6 +112,8 @@ html, body { margin: 0; background: #050c15; }
   display: flex;
   align-items: center;
   gap: 4px;
+  background: var(--sf-start-chrome, transparent);
+  border-bottom: 1px solid var(--sf-start-chrome-border, transparent);
 }
 
 .start-screen-drag { align-self: stretch; flex: 1; }
@@ -73,13 +125,13 @@ html, body { margin: 0; background: #050c15; }
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #91a5b7;
+  color: var(--sf-start-muted);
   font: 18px/1 "Segoe UI", sans-serif;
   cursor: pointer;
 }
-.start-screen-chrome button:hover { background: #b5dfff14; color: #eef6ff; }
+.start-screen-chrome button:hover { background: var(--sf-start-hover); color: var(--sf-start-ink); }
 .start-screen-chrome button[data-start-command="hide"]:hover { background: #ff707825; }
-.start-screen-chrome button:focus-visible { outline: 2px solid #53c7ea; outline-offset: 2px; }
+.start-screen-chrome button:focus-visible { outline: 2px solid var(--sf-start-accent); outline-offset: 2px; }
 
 @keyframes shroudforge-start-turn {
   from { transform: rotate(0deg); }

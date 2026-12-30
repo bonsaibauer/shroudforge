@@ -1,4 +1,4 @@
--- World Editor integration through the Schematics API.
+-- World Editor integration through the blueprints API.
 return function(editor)
     function editor.finish_save_progress()
         local capture_save = editor.process_progress.operation == "Capture and save blueprint"
@@ -15,7 +15,7 @@ return function(editor)
 
     function editor.export_ready_for_capture(save_and_select)
         if not save_and_select then return true end
-        local ok, result = pcall(shroudforge.schematics.list)
+        local ok, result = pcall(shroudforge.blueprints.list)
         if not ok or type(result) ~= "table" then
             shroudforge.log.error(editor.format_keybind_hint("World Editor cannot start {{keybind:captureAndSave}} capture because blueprint export is unavailable: ") .. tostring(result))
             return false
@@ -26,15 +26,15 @@ return function(editor)
     -- Both local and server captures use one non-overwriting save path.
     function editor.save_capture()
         local name
-        local ok, schematics = pcall(shroudforge.schematics.list)
-        if not ok or type(schematics) ~= "table" then
-            editor.set_editor_message("ready", "Capture stopped. The schematic library could not be checked. Check the export folder and try {{keybind:captureAndSave}} again.")
-            editor.finish_process("error", "Could not inspect the schematic library: " .. tostring(schematics), "error")
+        local ok, blueprints = pcall(shroudforge.blueprints.list)
+        if not ok or type(blueprints) ~= "table" then
+            editor.set_editor_message("ready", "Capture stopped. The blueprint library could not be checked. Check the export folder and try {{keybind:captureAndSave}} again.")
+            editor.finish_process("error", "Could not inspect the blueprint library: " .. tostring(blueprints), "error")
             return false
         end
         local existing = {}
-        for _, schematic in ipairs(schematics) do
-            if type(schematic.name) == "string" then existing[schematic.name] = true end
+        for _, blueprint in ipairs(blueprints) do
+            if type(blueprint.name) == "string" then existing[blueprint.name] = true end
         end
         for index = 1, 999999 do
             local candidate = "capture-" .. tostring(index)
@@ -102,15 +102,15 @@ return function(editor)
         editor.process_step("Saving blueprint", capture_save and 4 or 2, capture_save and 5 or 3,
             string.format("Saving %s (%d bytes) to the local library.", name, #content))
         editor.save_step(2, "Saving blueprint")
-        local ok, err = pcall(shroudforge.schematics.save, name, content)
+        local ok, err = pcall(shroudforge.blueprints.save, name, content)
         if not ok then
             editor.set_editor_message("ready", "Save failed. Check that export storage is enabled, then try again.")
-            shroudforge.log.error("World Editor could not save schematic through the Modloader API: " .. tostring(err))
-            editor.finish_process("error", "Could not save the schematic: " .. tostring(err), "error")
+            shroudforge.log.error("World Editor could not save blueprint through the Modloader API: " .. tostring(err))
+            editor.finish_process("error", "Could not save the blueprint: " .. tostring(err), "error")
             return false
         end
         editor.save_step(3, "Updating library")
-        shroudforge.log.info("World Editor saved persistent schematic: " .. name)
+        shroudforge.log.info("World Editor saved persistent blueprint: " .. name)
         editor.process_step("Blueprint file written", capture_save and 4 or 2, capture_save and 5 or 3,
             "The blueprint was saved. Refreshing the list.")
         return true
@@ -157,18 +157,18 @@ return function(editor)
     end
 
     editor.refresh_blueprint_library = function()
-        local ok, schematics = pcall(shroudforge.schematics.list)
-        if not ok or type(schematics) ~= "table" then
-            shroudforge.log.warn("World Editor could not read the schematic library: " .. tostring(schematics))
+        local ok, blueprints = pcall(shroudforge.blueprints.list)
+        if not ok or type(blueprints) ~= "table" then
+            shroudforge.log.warn("World Editor could not read the blueprint library: " .. tostring(blueprints))
             return false
         end
         local entries = {}
-        for _, schematic in ipairs(schematics) do
-            local name = schematic.name
+        for _, blueprint in ipairs(blueprints) do
+            local name = blueprint.name
             if name and name:match("^[%w_-]+$") then
                 entries[#entries + 1] = {
                     name = name,
-                    image = schematic.image,
+                    image = blueprint.image,
                 }
             end
         end

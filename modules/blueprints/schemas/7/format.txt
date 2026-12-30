@@ -3,10 +3,10 @@ SFBP format 7 (legacy import)
 
 Extension: .sfbp
 Version marker: SHROUDFORGE_WORLD_BLUEPRINT_V7
-Current converter: modules/schematics/convert_schematic_v7.rs
-Archived decoder reference: modules/schematics/schemas/7/sfbp_v7.lua
+Current converter: modules/blueprints/convert_blueprint_v7.rs
+Archived decoder reference: modules/blueprints/schemas/7/sfbp_v7.lua
 
-Format 7 remains documented as a legacy import format. The Schematics module
+Format 7 remains documented as a legacy import format. The blueprints module
 converts valid V7 files to format 8 and validates the converted document before
 it is saved. A V7 file cannot be loaded, saved as the current format, or sent
 over multiplayer until conversion succeeds.
@@ -62,7 +62,7 @@ They cannot both be zero. Preserve them as strings or exact integers, never as
 floating-point numbers. The reader accepts uppercase and lowercase hex digits.
 
 The converter accepts at most 1,000,000 props and validates the converted
-format-8 document before saving it. Local schematic files are limited to
+format-8 document before saving it. Local blueprint files are limited to
 256 MiB. Applications may apply lower limits when placing props. Placement
 also depends on the active world and runtime, including voxel grid alignment
 and availability of the required operations.

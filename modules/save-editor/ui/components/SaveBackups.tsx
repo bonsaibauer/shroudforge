@@ -78,7 +78,7 @@ export function SaveBackups({
       {running && <div style={{ padding: "0 16px 12px" }}><Banner tone="warn">{t("saveBackups.running")}</Banner></div>}
       {q.error ? <EmptyState title={t("saveBackups.unavailable")} hint={errorText(q.error)} /> : (
         <Table aria-label={t("saveBackups.label")} columns={cols} rows={rows} rowKey={(b) => b.id} rowHeight={46}
-          empty={<EmptyState icon={<Archive />} title={t("saveBackups.none")} hint={t("saveBackups.noneHint")} />} />
+          empty={<EmptyState framed icon={<Archive />} title={t("saveBackups.none")} hint={t("saveBackups.noneHint")} />} />
       )}
       <BackupNow open={making} onClose={() => setMaking(false)} gameId={gameId} onDone={refresh} />
       <ConfirmDanger open={!!restore} onClose={() => setRestore(null)} title={t("saveBackups.restoreAsk")} word={t("common.confirmWord.restore")} action={t("saveBackups.restore")}

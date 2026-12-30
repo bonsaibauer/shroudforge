@@ -356,9 +356,9 @@ return function(editor)
         if not valid_name then shroudforge.log.warn("World Editor: " .. reason); return end
         local content = supplied_content
         if content == nil then
-            local ok, read_content = pcall(shroudforge.schematics.read, name)
+            local ok, read_content = pcall(shroudforge.blueprints.read, name)
             if not ok then
-                shroudforge.log.warn("World Editor could not load schematic through the Modloader API: " .. tostring(read_content))
+                shroudforge.log.warn("World Editor could not load blueprint through the Modloader API: " .. tostring(read_content))
                 return
             end
             content = read_content

@@ -17,7 +17,7 @@
 use crate::art::blob::Value;
 use crate::art::kfc::guid_text;
 use crate::art::{Error, ErrorCode, Result};
-use serde_json::{Map, Value as Json, json};
+use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 const Q21: f32 = ((1u32 << 21) - 1) as f32;

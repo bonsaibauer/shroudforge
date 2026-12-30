@@ -61,7 +61,7 @@ enum Action {
     MigrateLegacyBackups,
     MigrateLegacyUpdateFiles,
     MigrateLegacyMods,
-    MigrateLegacySchematics,
+    MigrateLegacyBlueprints,
     MigrateLegacyEventLevels,
     MigrateLegacyToggleKeys,
     MigrateLegacyShroudforgeDlls,
@@ -78,7 +78,7 @@ impl Action {
             Self::MigrateLegacyBackups
                 | Self::MigrateLegacyUpdateFiles
                 | Self::MigrateLegacyMods
-                | Self::MigrateLegacySchematics
+                | Self::MigrateLegacyBlueprints
                 | Self::MigrateLegacyEventLevels
                 | Self::MigrateLegacyToggleKeys
                 | Self::MigrateLegacyShroudforgeDlls
@@ -117,8 +117,8 @@ const REQUIRED_MIGRATIONS: [(Trigger, &str, Action, u32); 13] = [
     ),
     (
         Trigger::AfterInstall,
-        "migration.schematics-library-directory",
-        Action::MigrateLegacySchematics,
+        "migration.blueprints-library-directory",
+        Action::MigrateLegacyBlueprints,
         1,
     ),
     (
@@ -214,8 +214,8 @@ const DEFAULT_JOBS: &[(&str, &str)] = &[
         include_str!("migrate-legacy-event-levels.json"),
     ),
     (
-        "migrate-legacy-schematics.json",
-        include_str!("migrate-legacy-schematics.json"),
+        "migrate-legacy-blueprints.json",
+        include_str!("migrate-legacy-blueprints.json"),
     ),
     (
         "migrate-debug-console-log-settings.json",
@@ -515,8 +515,8 @@ pub(crate) fn execute(root: &Path, item: &serde_json::Value) -> Result<(), Strin
             migrate_legacy_update_files(root)?;
         }
         Action::MigrateLegacyMods => migrate_legacy_mods(root)?,
-        Action::MigrateLegacySchematics => {
-            shroudforge_schematics::schematic_library::migrate_legacy_directory(root, || {
+        Action::MigrateLegacyBlueprints => {
+            shroudforge_blueprints::blueprint_library::migrate_legacy_directory(root, || {
                 crate::check_update_cancelled(root)
             })?;
         }
@@ -553,7 +553,7 @@ fn action_from_item(item: &serde_json::Value) -> Result<Action, String> {
         Some("MigrateLegacyBackups") => Ok(Action::MigrateLegacyBackups),
         Some("MigrateLegacyUpdateFiles") => Ok(Action::MigrateLegacyUpdateFiles),
         Some("MigrateLegacyMods") => Ok(Action::MigrateLegacyMods),
-        Some("MigrateLegacySchematics") => Ok(Action::MigrateLegacySchematics),
+        Some("MigrateLegacyBlueprints") => Ok(Action::MigrateLegacyBlueprints),
         Some("MigrateLegacyEventLevels") => Ok(Action::MigrateLegacyEventLevels),
         Some("MigrateLegacyToggleKeys") => Ok(Action::MigrateLegacyToggleKeys),
         Some("MigrateLegacyShroudforgeDlls") => Ok(Action::MigrateLegacyShroudforgeDlls),

@@ -5468,6 +5468,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "shroudforge-blueprints",
  "shroudforge-compatibility",
  "shroudforge-game-assets",
  "shroudforge-hotkeys",
@@ -5477,13 +5478,26 @@ dependencies = [
  "shroudforge-package",
  "shroudforge-runtime-bridge",
  "shroudforge-runtime-diagnostics",
- "shroudforge-schematics",
  "shroudforge-steam-networking",
  "thiserror 2.0.20",
  "tracing",
  "uuid",
  "walkdir",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "shroudforge-blueprints"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "image",
+ "jsonschema",
+ "mlua",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "shroudforge-loader-config",
 ]
 
 [[package]]
@@ -5653,6 +5667,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "shroudforge-blueprints",
  "shroudforge-game-assets",
  "shroudforge-hotkeys",
  "shroudforge-loader-config",
@@ -5663,9 +5678,9 @@ dependencies = [
  "shroudforge-release-feed",
  "shroudforge-runtime-diagnostics",
  "shroudforge-save-editor",
- "shroudforge-schematics",
  "shroudforge-steam-networking",
  "shroudforge-ui-resources",
+ "shroudforge-updater",
  "shroudforge-window-management",
  "tao",
  "tempfile",
@@ -5774,20 +5789,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "shroudforge-schematics"
-version = "1.0.0"
-dependencies = [
- "base64 0.22.1",
- "image",
- "jsonschema",
- "mlua",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "shroudforge-loader-config",
-]
-
-[[package]]
 name = "shroudforge-server-management"
 version = "1.0.0"
 dependencies = [
@@ -5845,13 +5846,13 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "shroudforge-blueprints",
  "shroudforge-game-assets",
  "shroudforge-loader-config",
  "shroudforge-logging",
  "shroudforge-news",
  "shroudforge-package",
  "shroudforge-release-feed",
- "shroudforge-schematics",
  "shroudforge-ui-resources",
  "shroudforge-window-management",
  "tao",

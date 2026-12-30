@@ -29,8 +29,7 @@ pub(crate) fn apply_loader_setting(
                 .map(|target| target == "server")
         }))
         .unwrap_or(false);
-    let local_setting = (module.as_deref() == Some("modloaderUi") && key == "remoteTarget")
-        || (module.as_deref() == Some("themes") && key == "christmas");
+    let local_setting = module.as_deref() == Some("modloaderUi") && key == "remoteTarget";
     let remote_config = (selected_server && !arguments.server && scope == "module" && !local_setting)
         .then(|| shroudforge_loader_config::paths::remote_server_config(&arguments.root));
 
