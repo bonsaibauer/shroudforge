@@ -56,8 +56,8 @@ pub(crate) fn read_ui_snapshot(
     let release_snapshot = read_release_status(root, &central, release);
     let version = release_snapshot["currentVersion"]
         .as_str()
-        .unwrap_or(env!("CARGO_PKG_VERSION"))
-        .to_owned();
+        .map(str::to_owned)
+        .unwrap_or_else(|| shroudforge_package::installed_version(root));
     let username_mode = central
         .pointer("/general/usernameMode")
         .and_then(|value| value.as_str())

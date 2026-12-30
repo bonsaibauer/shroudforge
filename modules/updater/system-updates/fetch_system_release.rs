@@ -125,7 +125,7 @@ pub fn has_migratable_legacy_manifest(root: &Path) -> bool {
     let Ok(version) = semver::Version::parse(version.trim_start_matches('v')) else {
         return false;
     };
-    let current_version = option_env!("SHROUDFORGE_DESKTOP_VERSION").unwrap_or("1.9.0");
+    let current_version = shroudforge_package::release_version();
     let Ok(current) = semver::Version::parse(current_version) else {
         return false;
     };

@@ -268,11 +268,7 @@ fn installed_release(root: &Path) -> (String, u64) {
     let value = fs::read(shroudforge_loader_config::paths::version_file(root))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
-    let version = value
-        .as_ref()
-        .and_then(|value| value["version"].as_str())
-        .unwrap_or(env!("CARGO_PKG_VERSION"))
-        .to_owned();
+    let version = shroudforge_package::installed_version(root);
     let build = value
         .as_ref()
         .and_then(|value| {

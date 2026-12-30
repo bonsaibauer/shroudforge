@@ -16,6 +16,7 @@ $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $output = Join-Path $root 'build/platform-packages'
 New-Item -ItemType Directory -Force -Path $output | Out-Null
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'
+$env:SHROUDFORGE_VERSION = $Version
 $env:SHROUDFORGE_DESKTOP_VERSION = $Version
 $env:SHROUDFORGE_DESKTOP_BUILD = $BuildNumber
 $release = Join-Path $env:CARGO_TARGET_DIR 'release'

@@ -72,7 +72,7 @@ pub mod config {
 }
 pub mod compatibility_status;
 mod installed_version;
-pub use installed_version::installed_version;
+pub use installed_version::{installed_version, release_version};
 mod require_shroudforge_release;
 pub use require_shroudforge_release::{
     SHROUDFORGE_RELEASE_DEPENDENCY, installed_release, release_dependency_status,
