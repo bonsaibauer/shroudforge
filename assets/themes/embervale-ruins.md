@@ -6,6 +6,12 @@ Final generation prompt:
 
 > Create a clean standalone scenic BACKGROUND ART asset by extracting and extending the misty ruined forest world from the provided approved ShroudForge UI design reference. The reference is a composition and art direction reference. Output ONLY the scenery, remove EVERY UI element, text, logo, icon, line, border, button, card, menu and sidebar. The result is a single continuous high quality panoramic fantasy landscape approximately 2048x1024. Recreate faithfully the beautiful background from that design: enormous ancient weathered stone aqueduct arches and a ruined tower on a forested rocky ridge toward the RIGHT half, ragged small faded ochre cloth banners hanging from the arches, moss and ferns, layered conifer forest and blue-green misty ravines stretching into the distance. The LEFT third is darker, quiet deep petrol forest and atmospheric fog with no prominent focal structures, usable as negative space behind readable UI text later. Upper right softly illuminated pale teal fog, lower area naturally falls into very dark forest teal shadows. Sophisticated cinematic matte painting with detailed stone and botanical textures, Enshrouded-inspired enchanted medieval wilderness mood. Muted charcoal-petrol and cool teal haze, hints of antique gold vegetation and banners. No people, creatures, weapons or foreground items. No words or symbols. No interface. No watermark. No border. Edge-to-edge scenery. Preserve the reference's restrained atmosphere and ruins composition, not a completely different location.
 
+## Launch card
+
+`embervale-play-panorama.jpg` supplies the wide desktop header. Its crop follows the reference from the bottom of the navigation to the top of the action row. The three lines of type are rendered by the launcher. Narrower layouts use the taller scene above to accommodate stacked actions.
+
+The launch card uses a separate panorama, `embervale-launch-ruins.jpg`. It was restored from the reference card with its lettering, frame and play tile removed. The landscape fills the card at every window size. The play tile, translated action label and mode description are rendered independently.
+
 ## Brand export
 
 The active template uses the existing blue hammer from assets/shroudedit-hammer.png. embervale-brand.svg combines that original image with editable ivory serif text and the tracked MODLOADER caption. The application renders its wordmark as live text through the shared Brand component.

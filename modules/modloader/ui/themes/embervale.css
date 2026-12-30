@@ -82,11 +82,11 @@
   --sf-card-shape: polygon(6px 0, calc(100% - 6px) 0, calc(100% - 5px) 3px, calc(100% - 3px) 5px, 100% 6px, 100% calc(100% - 6px), calc(100% - 3px) calc(100% - 5px), calc(100% - 5px) calc(100% - 3px), calc(100% - 6px) 100%, 6px 100%, 5px calc(100% - 3px), 3px calc(100% - 5px), 0 calc(100% - 6px), 0 6px, 3px 5px, 5px 3px);
   --sf-nav-shape: var(--sf-card-shape);
   --sf-play-icon-background: linear-gradient(135deg, #ac914b, #69582e);
-  --sf-brand-size: clamp(18px, 1.55vw, 31px);
+  --sf-brand-size: clamp(17px, 1.48vw, 30px);
   --sf-play-intro-height: clamp(190px, 17.3vw, 352px);
   --sf-play-background: linear-gradient(180deg, transparent 65%, #081816 100%), linear-gradient(90deg, rgba(4, 25, 23, .42), transparent 68%), var(--sf-scene-image);
-  --sf-play-background-position: center 26%;
-  --sf-launch-background: url('../../../../assets/themes/embervale-launch-ruins.png') right center / auto 100% no-repeat, var(--sf-panel-background);
+  --sf-play-background-position: center 16%;
+  --sf-launch-background: url('../../../../assets/themes/embervale-launch-ruins.jpg') center / cover no-repeat #0b211e;
 }
 .theme-preview-embervale {
   position: relative;
@@ -112,8 +112,17 @@
   stroke: url(#play-action-metal);
   stroke-width: 1.65;
 }
-.theme-active-embervale .play-start-card .launch-controls > .button { --sf-card-image-size: auto 100%, auto, 252px 328px; }
-.theme-active-embervale .play-start-card .launch-controls > .button::before { background-position: right center, center, center; }
+.theme-active-embervale .topbar .brand {
+  box-sizing: border-box;
+  justify-content: center;
+  gap: clamp(6px, .7vw, 14px);
+  padding-inline: clamp(7px, 1vw, 20px);
+}
+.theme-active-embervale .topbar .brand strong { letter-spacing: .025em; }
+.theme-active-embervale .play-start-card .launch-controls > .button {
+  padding-inline: clamp(18px, 2.15vw, 44px);
+}
+.theme-active-embervale .play-start-card .launch-controls > .button::before { border-radius: 0; }
 .theme-active-embervale .play-start-card .launch-icon-tile {
   background: url('../../../../assets/themes/embervale-play-tile.png') center / 100% 100% no-repeat;
   box-shadow: none;
@@ -189,9 +198,23 @@
   .theme-active-embervale .nav-group-modloader h2 { margin-bottom: clamp(5px, .63vw, 13px); }
   .theme-active-embervale .nav-group-modloader .nav-item > .icon { margin-right: 0; }
   .theme-active-embervale .play-intro { padding-inline-start: .7vw; }
-  .theme-active-embervale .play-eyebrow { margin-bottom: clamp(9px, .92vw, 19px); letter-spacing: .36em; }
-  .theme-active-embervale .play-subtitle { margin-top: clamp(4px, .42vw, 9px); }
+  .theme-active-embervale .play-eyebrow { margin-bottom: clamp(7px, .65vw, 13px); letter-spacing: .36em; }
+  .theme-active-embervale .play-subtitle { margin-top: 0; font-size: clamp(17px, 1.75vw, 36px); }
   .theme-active-embervale .play-mods { margin-top: clamp(18px, 1.7vw, 35px); padding-top: clamp(13px, 1.2vw, 24px); }
   .theme-active-embervale .play-mods > header { margin-bottom: clamp(8px, .85vw, 17px); }
   .theme-active-embervale .play-actions .play-action small { line-height: 1.25; }
+}
+@media (min-width: 1201px) {
+  .shell.theme-active-embervale .content[data-page=play] {
+    --sf-play-end: max(4px, calc(1.18vw - 10px));
+    padding-inline-end: var(--sf-play-end);
+    background: var(--sf-content-background);
+  }
+  .theme-active-embervale .play-page::before {
+    inset-inline-end: calc(-1 * var(--sf-play-end));
+    height: calc(var(--sf-content-top) + var(--sf-play-intro-height) + 2px);
+    background: url('../../../../assets/themes/embervale-play-panorama.jpg') center / cover no-repeat;
+  }
+  .theme-active-embervale .play-actions .play-action,
+  .theme-active-embervale .play-start-card .launch-controls > .button { padding-block: clamp(10px, 1.1vw, 22px); }
 }
