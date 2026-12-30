@@ -430,7 +430,7 @@ async fn host(
         .map(|(_, session)| session.clone())
         .ok_or("Installation changed")?;
     let worker = session.clone();
-    let action = tauri::async_runtime::spawn_blocking(move || {
+    let action = tauri::async_runtime::spawn_blocking(move || -> Result<DesktopAction, String> {
         let _profile = shroudforge_loader_config::client_profiles::acquire(worker.root(), false)?;
         if worker.root().join("enshrouded.exe").is_file()
             && !matches!(
