@@ -478,6 +478,7 @@ export function Icon({ name }: { name: string }) {
   return (
     <svg
       className="icon"
+      data-icon={name}
       viewBox="0 0 24 24"
       aria-hidden
       fill="none"

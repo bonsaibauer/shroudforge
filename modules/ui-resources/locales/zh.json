@@ -1263,6 +1263,7 @@
   "play.eyebrow": "你的冒险",
   "play.title": "准备前往余烬谷",
   "play.subtitle": "你的世界。你的模组。你的冒险。",
+  "play.withActiveMods": "使用已启用的模组",
   "play.start": "启动 Enshrouded",
   "play.manageMods": "管理模组",
   "play.modsDescription": "安装、禁用和配置",

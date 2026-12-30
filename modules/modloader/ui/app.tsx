@@ -831,6 +831,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
             >
               <Nav
                 icon="launcher-compass"
+                suggested={!activeMod && page === 'play'}
                 label={t('nav.discover')}
                 disabled={!pageVisible('discover')}
                 active={!activeMod && page === 'discover'}
@@ -1064,7 +1065,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                       <button type="button" className="button" disabled={activeData.gameRunning}
                         onClick={() => launchGame(activeData.installationId!)}>
                         <span className="launch-icon-tile" aria-hidden="true"><Icon name="launcher-play" /></span><span>{t('play.start')}</span>
-                        <small className="launch-mode-label">{t(vanillaRequested ? 'vanilla.button' : 'vanilla.enable')}</small>
+                        <small className="launch-mode-label">{t(vanillaRequested ? 'vanilla.button' : 'play.withActiveMods')}</small>
                       </button>}
                   </div>
                 }

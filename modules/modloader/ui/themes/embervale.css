@@ -36,7 +36,7 @@
   --sf-nav-height: clamp(40px, 2.85vw, 58px);
   --sf-nav-icon-size: clamp(19px, 1.35vw, 27px);
   --sf-sidebar-icon-size: clamp(22px, 1.6vw, 32px);
-  --sf-sidebar-row-height: clamp(42px, 2.65vw, 54px);
+  --sf-sidebar-row-height: clamp(34px, 2.5vw, 51px);
   --sf-sidebar-mod-size: clamp(42px, 3vw, 61px);
   --sf-card-height: clamp(86px, 6.7vw, 136px);
   --sf-card-padding: clamp(18px, 1.6vw, 32px);
@@ -55,6 +55,22 @@
   --sf-nav-surface: linear-gradient(180deg, transparent, rgba(0, 7, 6, .1)), var(--sf-material-layer) #081815;
   --sf-nav-radius: 3px;
   --sf-nav-marker-opacity: 1;
+  --sf-tab-radius: 0;
+  --sf-rail-padding: 0 clamp(5px, .7vw, 14px);
+  --sf-tab-selection: radial-gradient(ellipse at 50% 105%, rgba(234, 176, 64, .22), transparent 76%);
+  --sf-tab-shadow: none;
+  --sf-marker-stroke: 2px;
+  --sf-marker-bottom: -5px;
+  --sf-selection-light-height: 2px;
+  --sf-selection-light: linear-gradient(90deg, transparent, #e3b15b 10%, #ffe6a9 48%, #e3b15b 90%, transparent);
+  --sf-side-item-inset: clamp(16px, 1.4vw, 28px);
+  --sf-side-item-gap: clamp(12px, 1vw, 20px);
+  --sf-side-hover: radial-gradient(ellipse at left, rgba(224, 184, 98, .08), transparent 85%);
+  --sf-side-selected: transparent;
+  --sf-side-selected-border: transparent;
+  --sf-side-selected-shadow: none;
+  --sf-selection-width: 7px 15px;
+  --sf-selection-image: url('../../../../assets/themes/embervale-selection.png');
   --sf-frame-width: 8px;
   --sf-frame-slice: 10;
   --sf-frame-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M8 .75H32Q32 6 39.25 8V32Q34 32 32 39.25H8Q8 34 .75 32V8Q6 8 8 .75Z' fill='none' stroke='%237b9080' stroke-width='1.25'/%3E%3C/svg%3E");
@@ -66,9 +82,8 @@
   --sf-brand-size: clamp(18px, 1.55vw, 31px);
   --sf-play-intro-height: clamp(190px, 17.3vw, 352px);
   --sf-play-background: linear-gradient(180deg, transparent 65%, #081816 100%), var(--sf-scene-image);
-  --sf-play-background-size: 100% calc(var(--sf-content-top) + var(--sf-play-intro-height) + var(--sf-card-height));
-  --sf-play-background-position: center top;
-  --sf-launch-background: linear-gradient(100deg, rgba(7, 24, 19, .48), rgba(7, 24, 19, .24)), var(--sf-scene-image);
+  --sf-play-background-position: center 26%;
+  --sf-launch-background: url('../../../../assets/themes/embervale-launch-ruins.png') right center / auto 100% no-repeat, var(--sf-panel-background);
 }
 .theme-preview-embervale {
   position: relative;
@@ -87,4 +102,72 @@
 }
 @media (max-width: 760px) {
   .launcher-shell.theme-active-embervale { --sf-sidebar-width: 64px; --sf-content-gutter: 14px; }
+}
+
+/* Individual ornaments from the approved artwork keep their native highlights at UI scale. */
+.theme-active-embervale .icon[data-icon^="launcher-"] {
+  background: currentColor;
+  mask: url('../../../../assets/themes/embervale-glyphs.png') var(--glyph-x, 0%) center / 1300% 100% no-repeat;
+}
+.theme-active-embervale [data-icon="launcher-play"] { --glyph-x: 0.00000%; }
+.theme-active-embervale [data-icon="launcher-news"] { --glyph-x: 8.33333%; }
+.theme-active-embervale [data-icon="launcher-layers"] { --glyph-x: 16.66667%; }
+.theme-active-embervale [data-icon="launcher-editor"] { --glyph-x: 25.00000%; }
+.theme-active-embervale [data-icon="launcher-server"] { --glyph-x: 33.33333%; }
+.theme-active-embervale [data-icon="launcher-wiki"] { --glyph-x: 41.66667%; }
+.theme-active-embervale [data-icon="launcher-toolbox"] { --glyph-x: 50.00000%; }
+.theme-active-embervale [data-icon="launcher-settings"] { --glyph-x: 58.33333%; }
+.theme-active-embervale [data-icon="launcher-compass"] { --glyph-x: 66.66667%; }
+.theme-active-embervale [data-icon="launcher-shield"] { --glyph-x: 75.00000%; }
+.theme-active-embervale [data-icon="launcher-updates"] { --glyph-x: 83.33333%; }
+.theme-active-embervale .play-actions [data-icon="launcher-layers"] { --glyph-x: 91.66667%; }
+.theme-active-embervale .play-actions [data-icon="launcher-updates"] { --glyph-x: 100%; }
+.theme-active-embervale .play-actions .play-action > .icon:first-child {
+  background: linear-gradient(165deg, #fff0ae 4%, #dbb766 38%, #a87938 66%, #ebc786 88%);
+}
+.theme-active-embervale .play-start-card .launch-controls > .button { --sf-card-image-size: auto 100%, auto, 252px 328px; }
+.theme-active-embervale .play-start-card .launch-controls > .button::before { background-position: right center, center, center; }
+.theme-active-embervale .play-start-card .launch-icon-tile {
+  background: url('../../../../assets/themes/embervale-play-tile.png') center / 100% 100% no-repeat;
+  box-shadow: none;
+  clip-path: none;
+}
+.theme-active-embervale .play-start-card .launch-icon-tile::after,
+.theme-active-embervale .play-start-card .launch-icon-tile .icon { display: none; }
+.theme-active-embervale .launcher-nav-button[data-page=server]::after {
+  clip-path: polygon(0 0, 100% 0, 100% 2px, 0 2px, 0 calc(100% - 2px), 100% calc(100% - 2px), 100% 100%, 0 100%);
+}
+.theme-active-embervale .launcher-settings:hover,
+.theme-active-embervale .launcher-settings.active { background: transparent; }
+@media (min-width: 961px) {
+  .theme-active-embervale .launcher-nav-button { font-size: clamp(14px, 1.15vw, 23px); }
+  .theme-active-embervale .nav-group h2 { margin-inline-start: clamp(12px, 1.15vw, 23px); letter-spacing: .21em; }
+  .theme-active-embervale .window-control { width: clamp(25px, 2.1vw, 43px); font-size: clamp(16px, 1.15vw, 23px); }
+  .theme-active-embervale .launcher-settings .icon { width: clamp(22px, 1.5vw, 30px); height: clamp(22px, 1.5vw, 30px); }
+}
+
+.theme-active-embervale .nav-group-modloader { display: grid; gap: clamp(2px, .15vw, 3px); }
+.theme-active-embervale .nav-group-modloader .nav-item { margin-block: 0; color: #f0e5d1; }
+.theme-active-embervale .nav-group-modloader .nav-item:is(.active, [data-suggested]):not(:disabled) {
+  color: #ffe4a3;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.theme-active-embervale .nav-group-version,
+.theme-active-embervale .nav-group-modloader .nav-item:has([data-icon="launcher-layers"]) > em {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.theme-active-embervale .nav-group-mods { margin-inline: clamp(3px, .6vw, 12px); }
+.theme-active-embervale .nav-group-mods .nav-item { align-items: center; }
+.theme-active-embervale .nav-group-mods .mod-nav-avatar {
+  height: clamp(36px, 2.95vw, 60px);
+  width: clamp(45px, 3.65vw, 74px);
+  flex-basis: clamp(45px, 3.65vw, 74px);
+  border: 1px solid var(--sf-line-strong);
 }

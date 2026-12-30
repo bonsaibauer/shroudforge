@@ -1263,6 +1263,7 @@
   "play.eyebrow": "あなたの冒険",
   "play.title": "エンバーヴェイルへ",
   "play.subtitle": "あなたの世界。あなたのMod。あなたの冒険。",
+  "play.withActiveMods": "有効なModで起動",
   "play.start": "Enshroudedを起動",
   "play.manageMods": "Modを管理",
   "play.modsDescription": "インストール、無効化、設定",

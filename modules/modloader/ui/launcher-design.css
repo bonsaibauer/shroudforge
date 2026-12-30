@@ -96,7 +96,7 @@
   max-width: none;
   gap: 0;
   margin: 0 auto 0 var(--sf-content-gutter);
-  padding: 4px;
+  padding: var(--sf-rail-padding, 4px);
   border: 1px solid transparent;
   border-radius: var(--sf-nav-radius);
   background: transparent;
@@ -124,25 +124,28 @@
   transition: var(--sf-transition), box-shadow var(--sf-speed) ease;
 }
 .launcher-shell .launcher-nav-button { position: relative; flex: 1 1 auto; min-height: var(--sf-nav-height, 36px); cursor: pointer; }
+.launcher-shell .launcher-navigation > .launcher-nav-button,
+.launcher-shell .launcher-tools > .launcher-nav-button { border-radius: var(--sf-tab-radius, var(--sf-surface-radius)); }
 .launcher-shell .launcher-nav-button span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .launcher-shell .launcher-nav-button .icon { flex: 0 0 auto; width: var(--sf-nav-icon-size, 17px); height: var(--sf-nav-icon-size, 17px); color: currentColor; stroke-width: 1.6; }
-.launcher-shell .launcher-nav-button:hover:not(:disabled),
+.launcher-shell .launcher-nav-button:hover:not(:disabled) { color: var(--sf-gold-bright); }
 .launcher-shell .launcher-nav-button.active {
   border-color: transparent;
   color: var(--sf-gold-bright);
-  background: linear-gradient(180deg, transparent, var(--sf-gold-soft));
-  box-shadow: inset 0 -1px var(--sf-gold);
+  background: var(--sf-tab-selection, linear-gradient(180deg, transparent, var(--sf-gold-soft)));
+  box-shadow: var(--sf-tab-shadow, inset 0 -1px var(--sf-gold));
 }
 .launcher-shell .launcher-nav-button.active .icon { filter: drop-shadow(0 0 4px var(--sf-gold-soft)); }
 .launcher-shell .launcher-navigation > .launcher-nav-button.active:not([data-page=server])::after,
 .launcher-shell .launcher-tools > .launcher-nav-button.active::after {
   content: '';
   position: absolute;
-  bottom: -5px;
+  bottom: var(--sf-marker-bottom, -5px);
+  z-index: 3;
   left: calc(50% - 3px);
   width: 6px;
   height: 6px;
-  border: 1px solid var(--sf-gold-bright);
+  border: var(--sf-marker-stroke, 1px) solid var(--sf-gold-bright);
   background: var(--sf-bg);
   box-shadow: 0 0 10px var(--sf-gold);
   transform: rotate(45deg);
@@ -188,7 +191,21 @@
 .launcher-shell .launch-controls > .button .launch-mode-label { display: none; }
 
 /* Playing is one functional page in every theme. Artwork is a preset value. */
-.shell.launcher-shell .content[data-page=play] { background: var(--sf-play-background); background-position: var(--sf-play-background-position, center top); background-size: var(--sf-play-background-size, cover); background-repeat: no-repeat; background-color: var(--sf-bg); background-attachment: local; }
+.shell.launcher-shell .content[data-page=play] { background: var(--sf-bg); }
+.launcher-shell .play-page { position: relative; isolation: isolate; }
+.play-page::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  top: calc(-1 * var(--sf-content-top, 36px));
+  inset-inline: calc(-1 * var(--sf-content-gutter));
+  height: calc(var(--sf-content-top, 36px) + var(--sf-play-intro-height) + var(--sf-card-height, 126px));
+  background: var(--sf-play-background);
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: var(--sf-play-background-position, center top);
+}
 .launcher-shell .content > .play-page { max-width: none; }
 .play-intro { display: flex; flex-direction: column; justify-content: flex-start; min-height: var(--sf-play-intro-height); padding: clamp(16px, 1.8vw, 36px) 10px 42px; }
 .play-eyebrow { position: relative; align-self: flex-start; margin: 0 0 22px; padding-bottom: 10px; border-bottom: 1px solid var(--sf-line-strong); color: var(--sf-text-strong); font: 400 clamp(12px, 1.05vw, 21px) var(--sf-font-display); letter-spacing: .3em; text-transform: uppercase; }
@@ -296,8 +313,51 @@
 .play-start-card .launch-controls > .button:focus-visible { outline-offset: -3px; }
 .launcher-shell.deck-mode .workspace { grid-template-columns: minmax(0, 1fr); }
 
+
+/* The side rail uses a single selection plate. Hover and focus have their own cues. */
+.launcher-shell .nav-group-modloader .nav-item {
+  position: relative;
+  isolation: isolate;
+  align-items: center;
+  padding-inline: var(--sf-side-item-inset, 11px);
+  gap: var(--sf-side-item-gap, 10px);
+}
+.launcher-shell .nav-group-modloader .nav-item:hover:not(.active):not(:disabled) {
+  background: var(--sf-side-hover, var(--sf-gold-soft));
+  border-color: transparent;
+  box-shadow: none;
+}
+.launcher-shell .nav-group-modloader .nav-item.active::before,
+.launcher-shell .nav-group-modloader .nav-item[data-suggested]:not(:disabled)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  inset: -1px;
+  border: var(--sf-selection-width, 0) solid transparent;
+  border-image-source: var(--sf-selection-image, none);
+  border-image-slice: 10 20 fill;
+}
+.launcher-shell .nav-group-modloader .nav-item.active {
+  background: var(--sf-side-selected, linear-gradient(90deg, var(--sf-gold-soft), transparent));
+  border-color: var(--sf-side-selected-border, var(--sf-line-strong));
+  box-shadow: var(--sf-side-selected-shadow, inset 2px 0 var(--sf-gold));
+}
+.launcher-shell .launcher-navigation > button.active:not([data-page=server])::before,
+.launcher-shell .launcher-tools > button.active::before {
+  content: '';
+  position: absolute;
+  z-index: 2;
+  bottom: -2px;
+  inset-inline: 0;
+  height: var(--sf-selection-light-height, 0);
+  background: var(--sf-selection-light);
+  box-shadow: 0 0 9px var(--sf-gold);
+  pointer-events: none;
+}
+
 @media (max-width: 1380px) {
-  .launcher-shell .launcher-nav-button { gap: 5px; padding-inline: 6px; font-size: 12px; }
+  .launcher-shell .launcher-nav-button { gap: 5px; padding-inline: 6px; font-size: var(--sf-nav-font-size, 12px); }
   .launcher-shell .language { margin-left: 10px; padding-left: 6px; }
   .launcher-shell .language > button { padding-inline: 6px; font: 500 11px var(--sf-font); }
   .launcher-shell .mode-badge { margin-inline: 2px; padding-inline: 7px; }
