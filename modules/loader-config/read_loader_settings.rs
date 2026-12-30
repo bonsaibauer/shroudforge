@@ -30,6 +30,19 @@ pub(crate) fn read_loader_unvalidated(root: &Path) -> Result<Value, String> {
         Err(error) => return Err(error.to_string()),
     };
     if let Some(loaded) = loaded.as_mut() {
+        // The former Flameborn preset was renamed to Embervale. Normalize old
+        // per-target values before schema validation so unrelated settings,
+        // such as switching the active client or server, remain writable.
+        if let Some(themes) = loaded
+            .pointer_mut("/modules/themes")
+            .and_then(Value::as_object_mut)
+        {
+            for key in ["clientTheme", "serverTheme"] {
+                if themes.get(key).and_then(Value::as_str) == Some("flameborn") {
+                    themes.insert(key.into(), Value::String("embervale".into()));
+                }
+            }
+        }
         if let Some(modules) = loaded
             .pointer_mut("/modules")
             .and_then(Value::as_object_mut)

@@ -44,7 +44,12 @@ pub(crate) fn save_settings(root: &Path, settings: &UiSettings) -> Result<(), St
                 ),
                 (
                     "modloaderUi",
-                    &["enabled", "startPage", "toggleKey", "refreshMilliseconds"][..],
+                    &[
+                        "enabled",
+                        "startPage",
+                        "toggleKey",
+                        "refreshMilliseconds",
+                    ][..],
                 ),
                 (
                     "wiki",
