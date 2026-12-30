@@ -6,7 +6,7 @@ use std::{
 };
 
 pub const GITHUB_API_BASE_URL: &str = "https://api.github.com";
-pub const SHROUDFORGE_PROJECT_ID: &str = "bonsaibauer/shroudforge";
+pub const SHROUDFORGE_PROJECT_ID: &str = "Shroudtools/shroudforge";
 
 #[derive(Clone, Debug)]
 pub struct ReleaseMetadata {
