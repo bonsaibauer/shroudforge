@@ -42,6 +42,15 @@ export function PlayPage({
   const recommendations = (catalog?.items ?? []).filter(item => item.projectType === 'mod').slice(0, 4)
   return (
     <div className="play-page">
+      <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id="play-action-metal" x1="0" y1="0" x2="0.35" y2="1">
+            <stop stopColor="var(--sf-metal-light, currentColor)" />
+            <stop offset=".45" stopColor="var(--sf-metal-mid, currentColor)" />
+            <stop offset="1" stopColor="var(--sf-metal-shadow, currentColor)" />
+          </linearGradient>
+        </defs>
+      </svg>
       <header className="play-intro">
         <p className="play-eyebrow">{t('play.eyebrow')}</p>
         <h1>{t('play.title')}</h1>

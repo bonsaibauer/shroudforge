@@ -875,6 +875,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                 {displayedMods.map((mod) => (
                   <button
                     key={mod.instanceKey ?? mod.id}
+                    title={mod.packId ? `${mod.name} · ${mod.packId}` : mod.name}
                     className={`nav-item ${activeMod?.instanceKey === mod.instanceKey ? 'active' : ''}`}
                     onClick={() => {
                       setInstalledTab('mods')
@@ -882,7 +883,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                     }}
                   >
                     <ModIcon mod={mod} variant="nav" />
-                    <span className="mod-nav-copy"><span>{mod.name}{mod.packId ? ` · ${mod.packId}` : ''}</span><small>{mod.version}</small></span>
+                    <span className="mod-nav-name">{mod.name}{mod.packId ? ` · ${mod.packId}` : ''}</span>
                   </button>
                 ))}
               </div>

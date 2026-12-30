@@ -9,9 +9,9 @@ export const iconPaths: Record<string, React.ReactNode> = {
   'launcher-server': <><path d="M3 2.5h18v8H3zM3 13.5h18v8H3z" /><path d="M6 6.5h.2M9 6.5h.2M6 17.5h.2M9 17.5h.2M15 7.7h3M15 18.7h3" /></>,
   'launcher-wiki': <><path d="M12 4.1C9.3 1.7 5.6 1.3 1.8 2.5v17c3.7-1.2 7.5-.8 10.2 1.7 2.7-2.5 6.5-2.9 10.2-1.7v-17C18.4 1.3 14.7 1.7 12 4.1Zm0 0v17" /></>,
   'launcher-toolbox': <><path d="M2 7h20v14H2zM8 7V3.5h8V7M2 11.5h20M6 7v14M18 7v14" /><path d="M10.5 11.5v2h3v-2" /></>,
-  'launcher-compass': <><circle cx="12" cy="12" r="10.2" /><path d="m18.7 5.3-4.1 9.3-9.3 4.1 4.1-9.3 9.3-4.1Z" /><path d="m18.7 5.3-6.7 6.7-2.6-2.6Z" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" /></>,
+  'launcher-compass': <><circle cx="12" cy="12" r="10.2" /><path d="M18.5 5.5 14 14 5.5 18.5 10 10Z" /><path d="M18.5 5.5 12 12 10 10Z" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" /></>,
   'launcher-shield': <><path d="M12 1.6C8.5 4 5 4.8 2.5 4.6v7.5c0 4.8 4.4 8.2 9.5 10.3 5.1-2.1 9.5-5.5 9.5-10.3V4.6C19 4.8 15.5 4 12 1.6Z" /><path d="m7.7 11.8 3.1 3.3 5.6-6.7" /></>,
-  'launcher-updates': <><path d="M2 9.4a10.1 10.1 0 0 1 17.3-4.7L21 6.5M22 14.6a10.1 10.1 0 0 1-17.3 4.7L3 17.5" /><path d="m21.1 2.7-.1 4-4.2-.1M2.9 21.3l.1-4 4.2.1" /></>,
+  'launcher-updates': <><path d="M1.9 9.6C3.1 4 8.5 1 13.8 2.2c3 .7 5.7 2.7 8.1 5.5M22.1 14.4C20.9 20 15.5 23 10.2 21.8c-3-.7-5.7-2.7-8.1-5.5" /><path d="M21.9 3.5v4.3h-4.4M2.1 20.5v-4.3h4.4" /></>,
   'launcher-settings': <path d="m11 1 2 .1 1.1 3.2 2.4 1 3.1-1.4 1.5 1.5-1.4 3.1 1 2.4 3.2 1.1-.1 2-3.2 1.1-1 2.4 1.4 3.1-1.5 1.5-3.1-1.4-2.4 1-1.1 3.2-2-.1-1.1-3.2-2.4-1-3.1 1.4-1.5-1.5 1.4-3.1-1-2.4L1 13l.1-2 3.2-1.1 1-2.4-1.4-3.1 1.5-1.5 3.1 1.4 2.4-1Z" transform="translate(1 1) scale(.91)" />,
   code: (
     <>

@@ -83,8 +83,7 @@
 .launcher-shell .nav-group-mods .nav-item { height: auto; min-height: 48px; margin-block: 4px; padding-block: 7px; }
 .launcher-shell .nav-group-mods .nav-item > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .launcher-shell .nav-group-mods .mod-nav-avatar { flex: 0 0 var(--sf-sidebar-mod-size, 24px); width: var(--sf-sidebar-mod-size, 24px); height: var(--sf-sidebar-mod-size, 24px); border-radius: var(--sf-radius-xs); }
-.launcher-shell .mod-nav-copy { display: grid; gap: 5px; }
-.launcher-shell .mod-nav-copy small { color: var(--sf-text); font-size: .82em; }
+.launcher-shell .sidebar-mods .mod-nav-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .launcher-shell .launcher-navigation {
   position: relative;
   isolation: isolate;
@@ -327,6 +326,7 @@
   border-color: transparent;
   box-shadow: none;
 }
+.launcher-shell:where(.theme-active-embervale) .sidebar-mods .nav-item.active::before,
 .launcher-shell .nav-group-modloader .nav-item.active::before,
 .launcher-shell .nav-group-modloader .nav-item[data-suggested]:not(:disabled)::before {
   content: '';
