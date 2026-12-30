@@ -1187,7 +1187,7 @@
   "runtime.profileDiscovery.betaBadge": "Creato automaticamente",
   "runtime.profileDiscovery.openGuide": "Che cos’è un profilo di gioco?",
   "serverAdmin.title": "Amministrazione del server",
-  "serverManagement.profiles": "Profili",
+  "serverManagement.profiles": "Profili server",
   "serverManagement.subtitle": "Controlli e impostazioni del server nel Modloader.",
   "serverManagement.bannerTitle": "Le funzioni server sono in preparazione",
   "serverManagement.description": "Qui verranno sviluppate funzioni per controllare il server e le sue impostazioni dal Modloader.",

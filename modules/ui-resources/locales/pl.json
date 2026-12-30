@@ -1187,7 +1187,7 @@
   "runtime.profileDiscovery.betaBadge": "Utworzono automatycznie",
   "runtime.profileDiscovery.openGuide": "Czym jest profil gry?",
   "serverAdmin.title": "Administracja serwerem",
-  "serverManagement.profiles": "Profile",
+  "serverManagement.profiles": "Profile serwera",
   "serverManagement.subtitle": "Sterowanie serwerem i jego ustawieniami w Modloaderze.",
   "serverManagement.bannerTitle": "Funkcje serwera są w przygotowaniu",
   "serverManagement.description": "Tutaj powstaną funkcje umożliwiające sterowanie serwerem i jego ustawieniami z Modloadera.",

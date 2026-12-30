@@ -1187,7 +1187,7 @@
   "runtime.profileDiscovery.betaBadge": "已自动创建",
   "runtime.profileDiscovery.openGuide": "什么是游戏配置文件？",
   "serverAdmin.title": "服务器管理",
-  "serverManagement.profiles": "配置文件",
+  "serverManagement.profiles": "服务器配置",
   "serverManagement.subtitle": "在 Modloader 中管理服务器功能和设置。",
   "serverManagement.bannerTitle": "服务器功能正在开发中",
   "serverManagement.description": "此处将开发可通过 Modloader 控制服务器及其设置的功能。",
