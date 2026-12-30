@@ -32,7 +32,6 @@ export function Nav({
   status,
   statusLabel,
   active,
-  suggested = false,
   disabled = false,
   onClick,
 }: {
@@ -42,12 +41,11 @@ export function Nav({
   status?: NavigationStatus
   statusLabel?: string
   active: boolean
-  suggested?: boolean
   disabled?: boolean
   onClick(): void
 }) {
   return (
-    <button className={`nav-item ${active ? 'active' : ''}`} data-suggested={suggested || undefined} aria-current={active ? 'page' : undefined} disabled={disabled} onClick={onClick}>
+    <button className={`nav-item ${active ? 'active' : ''}`} aria-current={active ? 'page' : undefined} disabled={disabled} onClick={onClick}>
       <Icon name={icon} />
       <span>{label}</span>
       {status && status !== 'neutral' ? (

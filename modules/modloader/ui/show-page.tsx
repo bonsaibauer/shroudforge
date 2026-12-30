@@ -23,12 +23,14 @@ import { ThemesSettings } from './themes/show-themes'
 import type { ThemeId, ThemeTarget } from './themes/theme-types'
 import { SaveTools } from '../../save-editor/ui/show-save-tools'
 import { PlayPage } from './show-play'
-import type { ModInfo } from './mod-types'
 
 export function Page({
   id,
   launchControls,
   discoverHomeRequest,
+  discoverNotice,
+  toolsNavigation,
+  profilePicker,
   data,
   settings,
   setSettings,
@@ -50,7 +52,6 @@ export function Page({
   openUpdates,
   openInstalled,
   openDiscover,
-  visibleMods,
   playOptions,
   updatesVisible,
   compatibilityTab,
@@ -68,6 +69,9 @@ export function Page({
   id: PageId
   launchControls: ReactNode
   discoverHomeRequest: number
+  discoverNotice?: ReactNode
+  toolsNavigation?: ReactNode
+  profilePicker?: ReactNode
   data: Snapshot
   settings: Settings
   setSettings(v: Settings): void
@@ -89,7 +93,6 @@ export function Page({
   openUpdates(): void
   openInstalled?: () => void
   openDiscover?: (projectId?: string) => void
-  visibleMods: ModInfo[]
   playOptions: ReactNode
   updatesVisible: boolean
   compatibilityTab: CompatibilityTab
@@ -108,12 +111,12 @@ export function Page({
   const wikiModuleSettings = data.uiVanilla ? { ...wikiPreferences, enabled: false } : wikiPreferences
   if (id === 'editor' || id === 'saves') return <SaveTools page={id} snapshot={data} />
   if (id === 'play')
-    return <PlayPage mods={visibleMods} catalog={data.catalog} playOptions={playOptions} launchControls={launchControls} selectMod={selectMod}
+    return <PlayPage catalog={data.catalog} profilePicker={profilePicker} playOptions={playOptions} launchControls={launchControls}
       catalogEnabled={data.release.updaterAvailable === true && data.settings.modulePreferences?.updates?.enabled === true}
       onUpdaterCommand={onUpdaterCommand}
       openInstalled={openInstalled} openDiscover={openDiscover} openUpdates={updatesVisible ? openUpdates : undefined} />
   if (id === 'activity')
-    return <ActivityPage activity={data.activity} mods={data.mods} />
+    return <ActivityPage activity={data.activity} mods={data.mods} navigation={toolsNavigation} />
   if (id === 'news')
     return (
       <NewsPage
@@ -128,6 +131,7 @@ export function Page({
   if (id === 'discover')
     return (
       <Discover
+        notice={discoverNotice}
         fileServer={data.release.fileServer}
         homeRequest={discoverHomeRequest}
         catalog={data.catalog}
@@ -196,6 +200,7 @@ export function Page({
     const recycleBin = settings.modulePreferences?.updates?.recycleBin
     return (
       <RecycleBin
+        navigation={toolsNavigation}
         retentionDays={recycleBin?.retentionDays ?? 30}
         automaticCleanup={recycleBin?.automaticCleanup !== false}
         updaterAvailable={data.release.updaterAvailable === true}

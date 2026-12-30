@@ -63,7 +63,6 @@ export function Updates({
   return (
     <>
       <PageHeader
-        eyebrow={t('nav.modsManagement')}
         title={t('updates.title')}
         subtitle={t('updates.subtitle')}
         actions={

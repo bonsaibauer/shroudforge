@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '../../ui-resources/i18n'
 import type { Snapshot } from './ui-snapshot'
 import type { DesktopTargets } from './desktop'
@@ -7,7 +7,12 @@ import { canLeaveSaveEditor } from '../../save-editor/ui/editor/kiln/pending'
 export type ClientProfileState = { active: string; revision: number; entries: { id: string; name: string }[] }
 type Invoke = <T>(name: string, args?: Record<string, unknown>) => Promise<T>
 
-export function ClientProfiles({ targets, snapshot, invoke }: { targets: DesktopTargets; snapshot: Snapshot; invoke: Invoke }) {
+export function ClientProfiles({ targets, snapshot, invoke, children }: {
+  targets: DesktopTargets
+  snapshot: Snapshot
+  invoke: Invoke
+  children?: (profilePicker: ReactNode) => ReactNode
+}) {
   const { t } = useI18n()
   const profiles = snapshot.clientProfiles ?? { active: 'default', revision: 0, entries: [{ id: 'default', name: 'Profil 1' }] }
   const [dialog, setDialog] = useState(false)
@@ -39,6 +44,7 @@ export function ClientProfiles({ targets, snapshot, invoke }: { targets: Desktop
     setDialog(true)
   }
   useEffect(() => {
+    if (!children) return
     const request = (event: Event) => {
       const { action, profile, installationId } = (event as CustomEvent).detail
       if (installationId !== snapshot.installationId || disabled) return
@@ -47,9 +53,17 @@ export function ClientProfiles({ targets, snapshot, invoke }: { targets: Desktop
     }
     window.addEventListener('shroudforge-client-profile-action', request)
     return () => window.removeEventListener('shroudforge-client-profile-action', request)
-  }, [snapshot.installationId, profiles, disabled, name])
+  }, [snapshot.installationId, profiles, disabled, name, children])
   return <>
-    <select className="installation-picker" value={`profile:${profiles.active}`} aria-label={t('clientProfiles.title')}
+    {children ? children(
+      <label className="play-profile-picker">
+        <span>{t('play.profileSelect')}</span>
+        <select className="installation-picker" value={profiles.active} disabled={disabled}
+          onChange={event => void change('select', event.currentTarget.value)}>
+          {profiles.entries.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+        </select>
+      </label>,
+    ) : <select className="installation-picker" value={`profile:${profiles.active}`} aria-label={t('clientProfiles.title')}
       title={active.root} onChange={event => {
         const value = event.target.value
         if (value === 'manage') manage()
@@ -64,7 +78,7 @@ export function ClientProfiles({ targets, snapshot, invoke }: { targets: Desktop
       {targets.entries.filter(entry => !entry.server && entry.id !== active.id).map(entry =>
         <option key={entry.id} value={entry.id}>{entry.root}</option>)}
       <option value="local">+ {t('updater.root.choose')}</option>
-    </select>
+    </select>}
     {dialog && <div className="overlay"><section className="modal server-admin-modal" role="dialog" aria-modal="true" aria-labelledby="client-profile-title">
       <header><h2 id="client-profile-title">{t('clientProfiles.title')}</h2></header>
       <div className="modal-body">

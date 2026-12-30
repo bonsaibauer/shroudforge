@@ -433,7 +433,7 @@ export function WikiPage({
   )
 
   return <>
-    <PageHeader eyebrow={t('nav.modloader')} title={t('nav.wiki')} subtitle={t('wiki.subtitle')}
+    <PageHeader title={t('nav.wiki')} subtitle={t('wiki.subtitle')}
       actions={<WikiActions
         notifyCommandResult={notifyCommandResult}
         refreshDisabled={!apiSettings.enabled || (!selected && (loadingPages || refreshingPages))}

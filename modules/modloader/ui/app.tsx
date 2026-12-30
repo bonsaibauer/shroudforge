@@ -1,4 +1,4 @@
-import { Desktop, isDesktop, launchGame, type DesktopTargets } from './desktop'
+import { Desktop, DesktopClientProfiles, isDesktop, launchGame, type DesktopTargets } from './desktop'
 import { useDeckNavigation } from './use-deck-navigation'
 import type { Settings } from '../../loader-config/ui/loader-settings'
 import {
@@ -35,7 +35,6 @@ import type { TranslationKey } from '../../ui-resources/i18n'
 import { DEFAULT_WIKI_CATEGORY } from '../../wiki/mediawiki-api'
 import { createRoot } from 'react-dom/client'
 import flyingDragon from '../../../assets/branding/new/shroudforge-dragon-flight.svg'
-import shroudEditHammer from '../../../assets/shroudedit-hammer.png'
 import { ThemeEffects } from './themes/theme-effects'
 import {
   SentryConsentDialog,
@@ -50,7 +49,6 @@ import './styles.css'
 import './launcher-design.css'
 import './themes/embervale.css'
 
-const SHOW_SHROUDEDIT_COMING_SOON = true
 const SHROUDEDIT_SUPPORT_EMAIL = 'support@shroudedit.com'
 
 function runtimeProblemMessage(code: RuntimeProblemCode | undefined): TranslationKey {
@@ -780,6 +778,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
 
   return (
     <main className={`shell launcher-shell${data.deckMode ? ' deck-mode' : ''} ${remoteTarget === 'server' ? 'server-target-active' : ''}${selectedTheme !== 'standard' ? ` theme-active-${selectedTheme}` : ''}`}>
+      <DesktopClientProfiles targets={targets} snapshot={activeData}>{profilePicker => <>
       <ThemeEffects theme={selectedTheme} burst={themeBurst} reducedMotion={settings.reducedMotion} />
       {dragonFlight > 0 && (
         <img key={dragonFlight} className="modded-dragon-flight"
@@ -831,7 +830,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
             >
               <Nav
                 icon="launcher-compass"
-                suggested={!activeMod && page === 'play'}
                 label={t('nav.discover')}
                 disabled={!pageVisible('discover')}
                 active={!activeMod && page === 'discover'}
@@ -889,43 +887,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
               </div>
             </NavGroup>}
           </aside>
-          <section className="content" data-page={activeMod ? undefined : page}>
-            {!activeMod && (page === 'activity' || page === 'recycle-bin') && <Segmented
-              value={page}
-              onChange={value => navigate(value as PageId)}
-              items={([
-                ['activity', t('nav.activity')],
-                ['recycle-bin', t('nav.recycleBin')],
-              ] as [PageId, string][]).filter(([id]) => pageVisible(id))}
-            />}
-            {page === 'discover' && !activeMod && SHOW_SHROUDEDIT_COMING_SOON && (
-              <FeatureBanner
-                variant="promo"
-                brand="SHROUDEDIT"
-                title={t('discover.teaser.title')}
-                titleId="shroudedit-teaser-title"
-                description={t('discover.teaser.description')}
-                media={<img src={shroudEditHammer} alt="" />}
-                badge={t('discover.teaser.badge')}
-              >
-                <p className="feature-banner-contact">
-                  {t('discover.teaser.contact')}
-                </p>
-                <div className="feature-banner-actions">
-                  <button
-                    className="button ghost"
-                    type="button"
-                    onClick={() =>
-                      postRequest('open-url', {
-                        url: `mailto:${SHROUDEDIT_SUPPORT_EMAIL}`,
-                      })
-                    }
-                  >
-                    {SHROUDEDIT_SUPPORT_EMAIL}
-                  </button>
-                </div>
-              </FeatureBanner>
-            )}
+          <section className="content" data-page={activeMod ? 'mod-detail' : page}>
             {showVanillaBanner && (
               <FeatureBanner
                 variant="warning"
@@ -1071,6 +1033,24 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                   </div>
                 }
                 discoverHomeRequest={discoverHomeRequest}
+                toolsNavigation={(page === 'activity' || page === 'recycle-bin') && <Segmented
+                  value={page}
+                  onChange={value => navigate(value as PageId)}
+                  items={([
+                    ['activity', t('nav.activity')],
+                    ['recycle-bin', t('nav.recycleBin')],
+                  ] as [PageId, string][]).filter(([id]) => pageVisible(id))}
+                />}
+                discoverNotice={page === 'discover' && <details className="discover-notice">
+                  <summary>{t('discover.teaser.title')}</summary>
+                  <p>{t('discover.teaser.description')}</p>
+                  <p>{t('discover.teaser.contact')}</p>
+                  <button className="button ghost" type="button" onClick={() =>
+                    postRequest('open-url', { url: `mailto:${SHROUDEDIT_SUPPORT_EMAIL}` })}>
+                    {SHROUDEDIT_SUPPORT_EMAIL}
+                  </button>
+                </details>}
+                profilePicker={remoteTarget === 'client' && profilePicker}
                 data={activeData}
                 settings={settings}
                 setSettings={setSettings}
@@ -1092,7 +1072,6 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
                 openUpdates={() => navigate('updates')}
                 openInstalled={pageVisible('installed') ? () => navigate('installed') : undefined}
                 openDiscover={pageVisible('discover') ? openDiscoverProject : undefined}
-                visibleMods={displayedMods}
                 playOptions={gameModeControls}
                 updatesVisible={pageVisible('updates')}
                 themeTarget={remoteTarget}
@@ -1162,6 +1141,7 @@ export function App({ targets }: { targets?: DesktopTargets } = {}) {
           </section>
         </div>
       )}
+      </>}</DesktopClientProfiles>
     </main>
   )
 }

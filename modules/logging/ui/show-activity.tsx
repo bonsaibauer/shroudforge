@@ -1,7 +1,7 @@
 import { writeClipboardText } from '../../ui-resources/copy-to-clipboard'
 import type { Activity } from './log-entry'
 import { postRequest } from '../../transport/ui/send-host-command'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useI18n } from '../../ui-resources/i18n'
 
 import { Card } from '../../ui-resources/show-card'
@@ -14,9 +14,11 @@ import { Segmented } from '../../ui-resources/choose-segment'
 export function ActivityPage({
   activity,
   mods,
+  navigation,
 }: {
   activity: Activity[]
   mods: Array<{ id: string; ecosystem: 'EML' | 'SF' }>
+  navigation?: ReactNode
 }) {
   const { t } = useI18n()
   const [filter, setFilter] = useState('all')
@@ -62,7 +64,6 @@ export function ActivityPage({
   return (
     <>
       <PageHeader
-        eyebrow={t('nav.modloader')}
         title={t('activity.title')}
         subtitle={t('activity.subtitle')}
         actions={
@@ -88,6 +89,7 @@ export function ActivityPage({
           </>
         }
       />
+      {navigation}
       <Segmented
         value={filter}
         onChange={setFilter}

@@ -143,7 +143,6 @@ export function SettingsPage({
   return (
     <>
       <PageHeader
-        eyebrow={t('nav.modloader')}
         title={t('settings.title')}
         subtitle={t('settings.subtitle')}
         actions={

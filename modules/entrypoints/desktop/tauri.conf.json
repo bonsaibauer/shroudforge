@@ -19,7 +19,8 @@
       "height": 800,
       "minWidth": 800,
       "minHeight": 540,
-      "decorations": false
+      "decorations": false,
+      "shadow": true
     }]
   },
   "bundle": {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { postRequest } from '../../transport/ui/send-host-command'
 import { Empty } from '../../ui-resources/show-empty-state'
 import { Icon } from '../../ui-resources/show-icon'
@@ -29,11 +29,13 @@ export function RecycleBin({
   automaticCleanup,
   updaterAvailable,
   enabled,
+  navigation,
 }: {
   retentionDays: number
   automaticCleanup: boolean
   updaterAvailable: boolean
   enabled: boolean
+  navigation?: ReactNode
 }) {
   const { t } = useI18n()
   const [entries, setEntries] = useState<Entry[] | null>(null)
@@ -123,7 +125,6 @@ export function RecycleBin({
   return (
     <>
       <PageHeader
-        eyebrow={t('nav.modsManagement')}
         title={t('recycleBin.title')}
         subtitle={
           automaticCleanup
@@ -149,6 +150,7 @@ export function RecycleBin({
           </>
         }
       />
+      {navigation}
       <UpdaterAvailability
         updaterAvailable={updaterAvailable}
         enabled={enabled}

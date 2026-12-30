@@ -231,6 +231,15 @@ export function Desktop({ children }: { children: (targets: DesktopTargets) => R
   </>
 }
 
+export function DesktopClientProfiles({ targets, snapshot, children }: {
+  targets?: DesktopTargets
+  snapshot: Snapshot
+  children: (profilePicker?: ReactNode) => ReactNode
+}) {
+  if (!invoke || !targets || targets.runtimeP2p || targets.entries[targets.index]?.server) return children()
+  return <ClientProfiles targets={targets} snapshot={snapshot} invoke={invoke}>{children}</ClientProfiles>
+}
+
 export function InstallationPicker({ targets, snapshot }: { targets: DesktopTargets; snapshot: Snapshot }) {
   const { t } = useI18n()
   const { entries, index, choose } = targets

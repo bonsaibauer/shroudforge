@@ -472,7 +472,6 @@ export function Compatibility({
   return (
     <>
       <PageHeader
-        eyebrow={t('nav.modloader')}
         title={t('compatibility.title')}
         subtitle={t('compatibility.subtitle')}
         actions={

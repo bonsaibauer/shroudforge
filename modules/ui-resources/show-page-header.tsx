@@ -56,7 +56,7 @@ export function PageHeader({
   links,
   actions,
 }: {
-  eyebrow: string
+  eyebrow?: string
   title: React.ReactNode
   subtitle: string
   links?: React.ReactNode
@@ -78,7 +78,7 @@ export function PageHeader({
   return (
     <header className="page-header">
       <div>
-        <small>{eyebrow}</small>
+        {eyebrow && <small>{eyebrow}</small>}
         <h1>{title}</h1>
         {links}
         <p>{subtitle}</p>

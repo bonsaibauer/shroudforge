@@ -1,28 +1,24 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useI18n } from '../../ui-resources/i18n'
 import { Icon } from '../../ui-resources/show-icon'
-import { ModIcon } from './show-mod-icon'
-import type { ModInfo } from './mod-types'
 import type { Catalog, UpdaterCommand } from '../../updater/ui/update-types'
 import { CatalogIcon } from '../../updater/ui/show-catalog-icon'
 
 export function PlayPage({
-  mods,
   catalog,
+  profilePicker,
   playOptions,
   launchControls,
-  selectMod,
   openInstalled,
   openDiscover,
   openUpdates,
   catalogEnabled,
   onUpdaterCommand,
 }: {
-  mods: ModInfo[]
   catalog?: Catalog
+  profilePicker?: ReactNode
   playOptions: ReactNode
   launchControls: ReactNode
-  selectMod(id: string): void
   openInstalled?: () => void
   openDiscover?: (projectId?: string) => void
   openUpdates?: () => void
@@ -51,23 +47,35 @@ export function PlayPage({
           </linearGradient>
         </defs>
       </svg>
-      <header className="play-intro">
-        <p className="play-eyebrow">{t('play.eyebrow')}</p>
-        <h1>{t('play.title')}</h1>
-        <p className="play-subtitle">{t('play.subtitle')}</p>
-      </header>
-      <div className="play-actions">
-        <div className="play-start-card"><span className="play-runtime-title">Enshrouded</span>{launchControls}</div>
-        <button type="button" className="play-action" disabled={!openInstalled} onClick={openInstalled}>
-          <Icon name="launcher-layers" />
-          <span><strong>{t('play.manageMods')}</strong><small>{t('play.modsDescription')}</small></span>
-          <Icon name="chevron" />
-        </button>
-        <button type="button" className="play-action" disabled={!openUpdates} onClick={openUpdates}>
-          <Icon name="launcher-updates" />
-          <span><strong>{t('play.checkUpdates')}</strong><small>{t('play.updatesDescription')}</small></span>
-          <Icon name="chevron" />
-        </button>
+      <div className="play-hero">
+        <header className="play-intro">
+          <p className="play-eyebrow">{t('play.eyebrow')}</p>
+          <h1>{t('play.title')}</h1>
+          <p className="play-subtitle">{t('play.subtitle')}</p>
+        </header>
+        <div className="play-actions">
+          <div className="play-start-card"><span className="play-runtime-title">Enshrouded</span>{launchControls}</div>
+          <button type="button" className="play-action" disabled={!openInstalled} onClick={openInstalled}>
+            <Icon name="launcher-layers" />
+            <span><strong>{t('play.manageMods')}</strong><small>{t('play.modsDescription')}</small></span>
+            <Icon name="chevron" />
+          </button>
+          <button type="button" className="play-action" disabled={!openUpdates} onClick={openUpdates}>
+            <Icon name="launcher-updates" />
+            <span><strong>{t('play.checkUpdates')}</strong><small>{t('play.updatesDescription')}</small></span>
+            <Icon name="chevron" />
+          </button>
+        </div>
+      </div>
+      <div className="play-options-grid">
+        {profilePicker && <div className="play-option">
+          <Icon name="users" />
+          {profilePicker}
+        </div>}
+        <div className="play-option">
+          <Icon name="launcher-play" />
+          <div className="play-option-content"><h2>{t('play.gameMode')}</h2>{playOptions}</div>
+        </div>
       </div>
       <section className="play-mods" aria-labelledby="play-mods-title">
         <header>
@@ -76,11 +84,12 @@ export function PlayPage({
             {t('play.allMods')}<Icon name="chevron" />
           </button>
         </header>
-        {recommendations.length > 0 ? <div className="play-mod-grid play-recommendations">
-          {recommendations.map(mod => <button type="button" className="play-mod-card play-catalog-card" key={mod.id}
+        {recommendations.length > 0 ? <div className="play-recommendations">
+          {recommendations.map(mod => <button type="button" className="play-mod-card" key={mod.id}
             disabled={!openDiscover} onClick={() => openDiscover?.(mod.id)}>
-            <CatalogIcon url={mod.gallery[0] || mod.iconUrl} className="play-catalog-art" />
-            <span><strong>{mod.name}</strong><small>{mod.summary}</small></span>
+            <CatalogIcon url={mod.gallery[0] === mod.iconUrl ? undefined : mod.gallery[0]} className="play-catalog-art"
+              fallback={<CatalogIcon url={mod.iconUrl} className="play-catalog-icon" fallback={<Icon name="launcher-layers" />} />} />
+            <span className="play-catalog-copy"><strong>{mod.name}</strong><small>{mod.summary}</small></span>
             <Icon name="chevron" />
           </button>)}
         </div> : <button type="button" className="play-action play-catalog-empty" disabled={!openDiscover} onClick={() => openDiscover?.()}>
@@ -90,26 +99,6 @@ export function PlayPage({
           )}</small></span>
           <Icon name="chevron" />
         </button>}
-      </section>
-      <section className="play-options" aria-label={`${t('vanilla.enable')} / ${t('vanilla.button')}`}>
-        <Icon name="launcher-play" />
-        <div><h2>{t('play.gameMode')}</h2>{playOptions}</div>
-      </section>
-      <section className="play-mods" aria-labelledby="play-installed-title">
-        <header><h2 id="play-installed-title">{t('play.modsTitle')}</h2></header>
-        {mods.length > 0 ? <div className="play-mod-grid">
-          {mods.slice(0, 6).map(mod => (
-            <button type="button" className="play-mod-card" key={mod.instanceKey ?? mod.id}
-              onClick={() => selectMod(mod.instanceKey ?? mod.id)} disabled={!openInstalled}>
-              <ModIcon mod={mod} variant="list" />
-              <span><strong>{mod.name}</strong><small>{mod.version}</small></span>
-              <Icon name="chevron" />
-            </button>
-          ))}
-        </div> : <div className="play-empty">
-          <Icon name="installed" />
-          <div><h3>{t('installed.empty.title')}</h3><p>{t('installed.empty.text')}</p></div>
-        </div>}
       </section>
     </div>
   )

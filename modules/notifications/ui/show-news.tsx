@@ -33,7 +33,6 @@ export function NewsPage({
   return (
     <>
       <PageHeader
-        eyebrow={t('nav.modloader')}
         title={t('news.title')}
         subtitle={t('news.subtitle')}
         actions={

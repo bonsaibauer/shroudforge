@@ -176,7 +176,6 @@ export function ServerManagement({
   return (
     <>
       <PageHeader
-        eyebrow={t('nav.modloader')}
         title={t('nav.serverManagement')}
         subtitle={t('serverManagement.subtitle')}
       />

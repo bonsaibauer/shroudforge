@@ -38,7 +38,6 @@ export function Installed({
   return (
     <>
       <PageHeader
-        eyebrow={t('nav.modsManagement')}
         title={t('installed.title')}
         subtitle={t('installed.subtitle')}
       />

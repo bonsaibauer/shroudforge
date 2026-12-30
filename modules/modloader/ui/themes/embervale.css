@@ -23,6 +23,9 @@
   --sf-line: rgba(173, 188, 162, .17);
   --sf-line-strong: rgba(202, 170, 103, .4);
   --sf-font-display: Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+  --sf-page-title-size: clamp(29px, 2.4vw, 46px);
+  --sf-section-heading-font: var(--sf-font-display);
+  --sf-section-heading-weight: 400;
   --sf-nav-font: var(--sf-font-display);
   --sf-nav-font-size: clamp(14px, 1.15vw, 23px);
   --sf-sidebar-label-size: clamp(14px, 1.12vw, 23px);
@@ -68,12 +71,10 @@
   --sf-selection-light: linear-gradient(90deg, transparent, #e3b15b 10%, #ffe6a9 48%, #e3b15b 90%, transparent);
   --sf-side-item-inset: clamp(13px, 1.3vw, 26px);
   --sf-side-item-gap: clamp(12px, 1vw, 20px);
-  --sf-side-hover: radial-gradient(ellipse at left, rgba(224, 184, 98, .08), transparent 85%);
   --sf-side-selected: transparent;
   --sf-side-selected-border: transparent;
   --sf-side-selected-shadow: none;
-  --sf-selection-width: clamp(6px, .49vw, 10px) clamp(12px, .98vw, 20px);
-  --sf-selection-image: url('../../../../assets/themes/embervale-selection.png');
+  --sf-side-light: linear-gradient(90deg, #fff0b5 0 2px, #d3a762 3px, rgba(200, 150, 62, .27) 9px, rgba(186, 152, 78, .15) 48%, rgba(128, 117, 62, .1));
   --sf-frame-width: 8px;
   --sf-frame-slice: 10;
   --sf-frame-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M8 .75H32Q32 6 39.25 8V32Q34 32 32 39.25H8Q8 34 .75 32V8Q6 8 8 .75Z' fill='none' stroke='%237b9080' stroke-width='1.25'/%3E%3C/svg%3E");
@@ -84,10 +85,39 @@
   --sf-play-icon-background: linear-gradient(135deg, #ac914b, #69582e);
   --sf-brand-size: clamp(17px, 1.48vw, 30px);
   --sf-play-intro-height: clamp(190px, 17.3vw, 352px);
-  --sf-play-background: linear-gradient(180deg, transparent 65%, #081816 100%), linear-gradient(90deg, rgba(4, 25, 23, .42), transparent 68%), var(--sf-scene-image);
-  --sf-play-background-position: center 16%;
+  --sf-scene-overhang: clamp(18px, 2.7vw, 56px);
+  --sf-play-background: linear-gradient(180deg, transparent 64%, #081816 100%), linear-gradient(90deg, rgba(4, 25, 23, .38), transparent 68%), var(--sf-scene-image);
+  --sf-play-background-position: center top;
   --sf-launch-background: url('../../../../assets/themes/embervale-launch-ruins.jpg') center / cover no-repeat #0b211e;
+  --sf-hero-panel: linear-gradient(155deg, rgba(13, 35, 30, .71), rgba(7, 22, 19, .93) 80%);
 }
+.theme-active-embervale .content[data-page=discover] {
+  --sf-page-art: url('../../../../assets/themes/embervale-market.jpg');
+}
+.theme-active-embervale .content:is([data-page=installed], [data-page=saves], [data-page=recycle-bin]) {
+  --sf-page-art: url('../../../../assets/themes/embervale-vault.jpg');
+}
+.theme-active-embervale .content:is([data-page=compatibility], [data-page=mod-detail], [data-page=activity]) {
+  --sf-page-art: url('../../../../assets/themes/embervale-forge.jpg');
+}
+.theme-active-embervale .content:is([data-page=server-management], [data-page=updates], [data-page=news]) {
+  --sf-page-art: url('../../../../assets/themes/embervale-watchtower.jpg');
+}
+.theme-active-embervale .content[data-page=wiki] {
+  --sf-page-art: url('../../../../assets/themes/embervale-library.jpg');
+}
+.theme-active-embervale .content:is([data-page=editor], [data-page=settings], [data-page=themes]) {
+  --sf-page-art: url('../../../../assets/themes/embervale-hall.jpg');
+}
+.shell.theme-active-embervale .content:not([data-page=play]) {
+  --sf-page-scene-size: min(100%, 1000px) 440px;
+  background:
+    linear-gradient(90deg, #081816, rgba(8, 24, 22, .82) 24%, rgba(8, 24, 22, .26)) right top / var(--sf-page-scene-size) no-repeat,
+    linear-gradient(0deg, #081816 2%, rgba(8, 24, 22, .18) 72%) right top / 100% 440px no-repeat,
+    var(--sf-page-art, none) right top / var(--sf-page-scene-size) no-repeat,
+    var(--sf-content-background);
+}
+.theme-active-embervale .play-actions > .play-action { --sf-card-fill: var(--sf-hero-panel); }
 .theme-preview-embervale {
   position: relative;
   border-color: rgba(202, 170, 103, .45);
@@ -131,7 +161,26 @@
 .theme-active-embervale .play-start-card .launch-icon-tile::after,
 .theme-active-embervale .play-start-card .launch-icon-tile .icon { display: none; }
 .theme-active-embervale .launcher-nav-button[data-page=server]::after {
-  clip-path: polygon(0 0, 100% 0, 100% 2px, 0 2px, 0 calc(100% - 2px), 100% calc(100% - 2px), 100% 100%, 0 100%);
+  inset: -1px 5px;
+  padding: 0;
+  opacity: 1;
+  mask: none;
+  background:
+    radial-gradient(ellipse, #fff5d0 4%, #ffc96f 24%, transparent 70%) 0 top / 65% 3px no-repeat,
+    radial-gradient(ellipse, #fff5d0 4%, #ffc96f 24%, transparent 70%) 100% bottom / 65% 3px no-repeat;
+  filter: drop-shadow(0 0 4px #ffc96f);
+  animation: embervale-server-light 3s ease-in-out infinite alternate;
+}
+@keyframes embervale-server-light {
+  to { background-position: 100% top, 0 bottom; }
+}
+.theme-active-embervale .launcher-nav-button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--sf-tab-selection);
+  outline-offset: -3px;
+}
+body.reduced-motion .theme-active-embervale .launcher-nav-button[data-page=server]::after { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .theme-active-embervale .launcher-nav-button[data-page=server]::after { animation: none; }
 }
 .theme-active-embervale .launcher-settings:hover,
 .theme-active-embervale .launcher-settings.active { background: transparent; }
@@ -144,12 +193,32 @@
 
 .theme-active-embervale .nav-group-modloader { display: grid; gap: clamp(2px, .15vw, 3px); }
 .theme-active-embervale .nav-group-modloader .nav-item { margin-block: 0; color: #f0e5d1; }
-.theme-active-embervale .nav-group-modloader .nav-item:is(.active, [data-suggested]):not(:disabled) {
-  color: #ffe4a3;
+.theme-active-embervale .sidebar .nav-item {
+  position: relative;
+  isolation: isolate;
+}
+.theme-active-embervale .sidebar .nav-item:is(.active, :hover, :focus-visible):not(:disabled) {
+  color: var(--sf-gold-bright);
   background: transparent;
   border-color: transparent;
   box-shadow: none;
 }
+.theme-active-embervale .sidebar .nav-item::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  pointer-events: none;
+  clip-path: var(--sf-card-shape);
+  border: var(--sf-frame-width) solid transparent;
+  border-image: var(--sf-frame-accent-image) var(--sf-frame-slice);
+  background: var(--sf-side-light), var(--sf-material-layer);
+  box-shadow: inset 3px 0 8px rgba(235, 179, 87, .28);
+  opacity: 0;
+  transition: opacity var(--sf-speed) ease;
+}
+.theme-active-embervale .sidebar .nav-item:is(:hover, :focus-visible):not(:disabled)::before { opacity: .46; }
+.theme-active-embervale .sidebar .nav-item.active::before { opacity: 1; }
 .theme-active-embervale .nav-group-version,
 .theme-active-embervale .nav-group-modloader .nav-item:has([data-icon="launcher-layers"]) > em {
   position: absolute;
@@ -173,12 +242,6 @@
   padding: 3px 4px;
   gap: 9px;
   font-size: clamp(13px, .92vw, 17px);
-}
-.theme-active-embervale .sidebar-mods .nav-item.active {
-  color: #ffe4a3;
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
 }
 .theme-active-embervale .sidebar-mods .mod-nav-avatar {
   width: clamp(30px, 2.25vw, 42px);
@@ -210,10 +273,13 @@
     padding-inline-end: var(--sf-play-end);
     background: var(--sf-content-background);
   }
-  .theme-active-embervale .play-page::before {
+  .theme-active-embervale .play-hero::before {
     inset-inline-end: calc(-1 * var(--sf-play-end));
-    height: calc(var(--sf-content-top) + var(--sf-play-intro-height) + 2px);
-    background: url('../../../../assets/themes/embervale-play-panorama.jpg') center / cover no-repeat;
+    background-image:
+      linear-gradient(180deg, transparent 64%, #081816),
+      linear-gradient(90deg, rgba(4, 25, 23, .37), transparent 68%),
+      url('../../../../assets/themes/embervale-play-panorama.jpg');
+    background-position: center, center, 76% top;
   }
   .theme-active-embervale .play-actions .play-action,
   .theme-active-embervale .play-start-card .launch-controls > .button { padding-block: clamp(10px, 1.1vw, 22px); }

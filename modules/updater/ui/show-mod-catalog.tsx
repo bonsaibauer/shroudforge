@@ -169,6 +169,7 @@ function compactNumber(value: number, locale: string) {
 }
 
 export function Discover({
+  notice,
   homeRequest,
   fileServer,
   catalog: currentCatalog,
@@ -183,6 +184,7 @@ export function Discover({
   gameVersion,
   onCommand,
 }: {
+  notice?: React.ReactNode
   homeRequest: number
   fileServer?: boolean
   catalog?: Catalog
@@ -601,7 +603,6 @@ export function Discover({
       className={`discover-page${selectedProjectId ? ' project-open' : ''}`}
     >
       <PageHeader
-        eyebrow={t('nav.modsManagement')}
         title={t('discover.title')}
         subtitle={t('discover.subtitle')}
         actions={
@@ -1032,6 +1033,7 @@ export function Discover({
           icon="search"
         />
       ))}
+      {!selectedProjectId && notice}
     </div>
   )
 }
